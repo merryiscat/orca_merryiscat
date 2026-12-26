@@ -67,3 +67,9 @@ Every change must consider these areas:
 ## Git / GitHub
 
 If changing code around `git`, `gh`, source-control, or review behavior read [`docs/agents-md-refs/git-workflow.md`](./docs/agents-md-refs/git-workflow.md).
+
+<!-- ohmypm:start -->
+## ohmyPM
+- 이 프로젝트는 ohmyPM이 관리한다. 주간보고·현황·제안에 관한 질문을 받으면 `ohmypm/` 폴더의 state.md·progress.md를 먼저 읽고, 주간보고 몫(weekly.md)·랩실 제안(proposals.md)은 있으면 함께 읽는다(해당 기능이 처음 돌 때 생긴다).
+- 작업을 매듭지을 때 `ohmypm/state.md`의 '지금 상태' 절을 한두 줄로 갱신한다.
+<!-- ohmypm:end -->
