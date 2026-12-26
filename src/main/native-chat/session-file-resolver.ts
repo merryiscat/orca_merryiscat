@@ -1,188 +1,320 @@
-import { existsSync } from 'node:fs'
-import { homedir } from 'node:os'
-import { basename, extname, join } from 'node:path'
-import type { AgentType } from '../../shared/native-chat-types'
-import { resolveNativeChatTranscriptAgent } from '../../shared/native-chat-agent-support'
-import { walkSessionFiles } from '../ai-vault/session-scanner-discovery'
-import { OMP_SESSION_ARTIFACT_DIR_PATTERN } from '../ai-vault/session-scanner-omp-subagent-transcripts'
-import { normalizeAgentSessionsDir } from '../ai-vault/session-scanner-values'
-import { getOrcaManagedCodexHomePath } from '../codex/codex-home-paths'
+import { claudeProfileHistoryDirs } from '../claude-accounts/profiles/routing/claude-profile-installed-router'
+import { join } from 'node:path'
+import type { AgentType } from '../../shared/agent-status/contracts/agent-status-types'
 import {
-  findGrokChatHistoryBySessionId,
-  resolveGrokSessionsDir
-} from '../../shared/grok-session-paths'
+  resolveNativeChatTranscriptAgent,
+  type NativeChatTranscriptAgent
+} from '../../shared/native-chat/native-chat-agent-support'
+import { resolveMuseSessionsDir } from '../../shared/agent-hook-listener/providers/muse/muse-session-log'
+import { isWslUncPath } from '../../shared/file-access/wsl-paths'
+import {
+  claudeProjectsHostDirs,
+  codexHomeSessionsDir,
+  copilotSessionsHostDirs,
+  ompSessionsRootDirs,
+  uniqueDirs
+} from '../ai-vault/discovery/session-scanner-roots'
+import { resolveOrcaManagedCodexHomePath } from '../codex/configuration/homes/codex-home-paths'
+import { resolveGrokSessionTiers } from './transcript-discovery/session-file-resolver-grok-tiers'
+import {
+  isAcceptedHookTranscriptPath,
+  resolveCodexSessionTiers,
+  resolveHookTranscriptPath
+} from './transcript-discovery/codex-transcript-path-resolution'
+import {
+  hostAdditionalCodexHomePaths,
+  needsWslHostResolution,
+  toHostReadableTranscriptPath,
+  wslAgentSessionsDirs
+} from './transcript-discovery/host-readable-transcript-path'
+import type { SessionIdLookupAgent } from './transcript-discovery/session-file-id-layouts'
+import { findWslSessionPath } from './transcript-discovery/wsl-session-path-scan'
+import { findClaudeCwdSessionFile } from './transcript-discovery/session-file-resolver-claude-probe'
+import {
+  findHostSessionFile,
+  type HostSessionLookupOptions
+} from './transcript-discovery/session-file-host-lookup'
+import { parseSshTranscriptPath } from './transcript-filesystem/ssh-transcript-path'
+import { wslTranscriptFsRefusal } from './transcript-filesystem/wsl-transcript-fs-error'
+import type { WslTranscriptFsError } from './transcript-filesystem/wsl-transcript-fs-error'
 
-// Why: these mirror the path constants in ai-vault/session-scanner.ts. Reads
-// run in the main process against the runtime's own home directory; over SSH
-// the remote main resolves its local home, so we never hardcode an absolute
-// user path — homedir()/CODEX_HOME resolution stays runtime-relative and is
-// computed per call (not at module load) so it tracks the live home.
-function claudeProjectsDir(): string {
-  return join(homedir(), '.claude', 'projects')
+// Read shared discovery roots per call; preference order prevents cross-account matches.
+function claudeProjectsDirs(): string[] {
+  return uniqueDirs([...claudeProjectsHostDirs(), ...claudeProfileHistoryDirs('projects')])
 }
 
-// Why: Orca launches Codex with ORCA_CODEX_HOME pointing at its own managed
-// runtime home, so Orca-started Codex rollout files land under
-// `<managed home>/sessions`, NOT `~/.codex/sessions`. Search the managed home
-// first (that's where this main process's Codex sessions actually live), then
-// fall back to CODEX_HOME/~/.codex so a non-Orca Codex transcript still resolves.
-// Duplicates are filtered so a managed-home symlink to ~/.codex isn't scanned twice.
+// Search managed Codex before user homes; use the path-only getter to avoid launch-time mkdirSync on polls.
 function codexSessionsDirs(): string[] {
-  const candidates = [
-    join(getOrcaManagedCodexHomePath(), 'sessions'),
-    join(process.env.CODEX_HOME?.trim() || join(homedir(), '.codex'), 'sessions')
-  ]
-  return candidates.filter((dir, index) => candidates.indexOf(dir) === index)
+  return uniqueDirs([join(resolveOrcaManagedCodexHomePath(), 'sessions'), codexHomeSessionsDir()])
 }
 
-function grokSessionsDir(): string {
-  return resolveGrokSessionsDir(process.env, homedir())
+// Enumerate account homes only after common roots miss to avoid unnecessary disk work.
+function codexAccountSessionsDirs(): string[] {
+  try {
+    return hostAdditionalCodexHomePaths().map((home) => join(home, 'sessions'))
+  } catch (error) {
+    // Account enumeration failure must still allow the WSL tier.
+    console.warn('[session-file-resolver] could not list Codex account homes:', error)
+    return []
+  }
 }
 
-/** Mirrors the AI Vault scanner so an OMP_CODING_AGENT_DIR override resolves the
- *  same root for both, rather than leaving native chat pointed at the default. */
-function ompSessionsDir(): string {
-  return normalizeAgentSessionsDir(
-    process.env.OMP_CODING_AGENT_DIR?.trim() || join(homedir(), '.omp', 'agent', 'sessions'),
-    '.omp'
-  )
+/** Every host Codex home the default lookup searches, without its WSL tier. */
+export function hostCodexSessionsDirs(): string[] {
+  return uniqueDirs([...codexSessionsDirs(), ...codexAccountSessionsDirs()])
 }
 
 export type ResolveSessionFileOptions = {
-  /** Override the Claude projects root (used by tests / isolated scans). */
+  strictErrors?: boolean
+  assertCurrent?: () => void
   claudeProjectsDir?: string
-  /** Override the Codex sessions roots, searched in order (tests / isolated
-   *  scans). Defaults to the orca-managed home then CODEX_HOME/~/.codex. */
+  /** Claude and Grok: probe this cwd's project bucket or session group first in each host root. */
+  cwd?: string
+  /** Claude only: probe just the cwd's own buckets, as given and resolved, never every bucket. */
+  cwdBucketOnly?: boolean
+  /** Defaults to managed Codex then CODEX_HOME/~/.codex, in order. */
   codexSessionsDirs?: string[]
-  /** Override the Grok sessions root (`~/.grok/sessions`). */
+  /** Codex only: a host store's `.jsonl.zst` counts when it holds no plain rollout. */
+  includeCompressedCodex?: boolean
+  copilotSessionsDir?: string
   grokSessionsDir?: string
-  /** Override the omp sessions root (`~/.omp/agent/sessions`). */
   ompSessionsDir?: string
-  /** Authoritative transcript path reported by the agent hook
-   *  (`providerSession.transcriptPath`). When set and the file exists, it is used
-   *  directly — recent Claude Code names the transcript with a UUID that differs
-   *  from the hook session_id, so the id-based glob below would miss it. */
+  museSessionsDir?: string
+  /** Hook paths are authoritative: Claude filenames may differ from its reported session ID. */
   transcriptPath?: string
+  /** Restrict exact-path resolution to this attested guest. */
+  wslDistro?: string
+  /** Search only this machine's stores, never running WSL distros. */
+  hostOnly?: boolean
 }
 
-/**
- * Resolve the on-disk JSONL transcript path for a given agent + session id.
- *
- * Prefers the hook-reported `transcriptPath` when it exists on disk (authoritative).
- * Otherwise: Claude nests transcripts by project slug
- * (`~/.claude/projects/<slug>/<id>.jsonl`), so we glob the projects subdirs for
- * `<id>.jsonl`. Codex stores rollout files under date-nested dirs whose file name
- * embeds the session id, so we match by the session id appearing in the file name.
- * Returns null when no matching transcript exists.
- */
+/** Prefer hook paths, then provider-specific ID lookup; null means no matching transcript. */
 export async function resolveSessionFilePath(
   agent: AgentType,
   sessionId: string,
-  options: ResolveSessionFileOptions = {}
+  options: ResolveSessionFileOptions = {},
+  signal?: AbortSignal
 ): Promise<string | null> {
+  signal?.throwIfAborted()
   const transcriptAgent = resolveNativeChatTranscriptAgent(agent)
-  if (!transcriptAgent) {
+  if (!transcriptAgent || transcriptAgent === 'opencode') {
     return null
   }
-  // Why: the hook's transcript_path is the exact file the agent is writing, so it
-  // beats reconstructing a path from the session id. Guard with existsSync so a
-  // stale/remote path falls through to the id-based search rather than returning
-  // a non-existent file.
+  let unavailable: WslTranscriptFsError | undefined
   const hookPath = options.transcriptPath?.trim()
-  if (hookPath && extname(hookPath) === '.jsonl' && existsSync(hookPath)) {
-    return hookPath
+  const allowCompressedCodex =
+    transcriptAgent === 'codex' && options.includeCompressedCodex === true
+  const jsonlHookPath =
+    hookPath && isAcceptedHookTranscriptPath(hookPath, allowCompressedCodex) ? hookPath : undefined
+  // SSH paths are readable only on their attested host; never fall back to this machine.
+  if (hookPath && parseSshTranscriptPath(hookPath)) {
+    return jsonlHookPath ?? null
+  }
+  if (jsonlHookPath) {
+    try {
+      const hostReadable = await resolveHookTranscriptPath(
+        jsonlHookPath,
+        allowCompressedCodex,
+        (candidate) =>
+          toHostReadableTranscriptPath(candidate, { signal, wslDistro: options.wslDistro }),
+        signal
+      )
+      if (hostReadable) {
+        return hostReadable
+      }
+    } catch (error) {
+      signal?.throwIfAborted()
+      // Preserve incomplete-probe refusal unless ID lookup finds a valid hit.
+      unavailable = wslTranscriptFsRefusal(error)
+    }
   }
 
+  // Guest hook paths remain authoritative without attestation; never cross to host/other-distro ID matches.
+  if (hookPath && needsWslHostResolution(hookPath)) {
+    if (unavailable) {
+      throw unavailable
+    }
+    return null
+  }
+
+  // Attested WSL sessions cannot fall back to host or other-distro ID matches.
+  if (options.wslDistro?.trim()) {
+    if (unavailable) {
+      throw unavailable
+    }
+    return null
+  }
+
+  // Host hook paths prove a host-launched agent, so its transcript cannot be in a guest.
+  const wslTier = !jsonlHookPath && !options.hostOnly
+  const resolved = await resolveSessionFileById(
+    transcriptAgent,
+    sessionId,
+    options,
+    wslTier,
+    signal
+  )
+  if (!resolved && unavailable) {
+    throw unavailable
+  }
+  return resolved
+}
+
+async function resolveSessionFileById(
+  transcriptAgent: NativeChatTranscriptAgent,
+  sessionId: string,
+  options: ResolveSessionFileOptions,
+  wslTier: boolean,
+  signal?: AbortSignal
+): Promise<string | null> {
+  if (transcriptAgent === 'opencode') {
+    return null
+  }
   const trimmedId = sessionId.trim()
   if (!trimmedId) {
     return null
   }
 
+  // Explicit roots pin an account; fallback could silently read another account’s transcript.
   if (transcriptAgent === 'claude') {
-    return resolveClaudeSessionFile(trimmedId, options.claudeProjectsDir ?? claudeProjectsDir())
+    const override = options.claudeProjectsDir
+    return resolveTiered('claude', trimmedId, override ? [override] : claudeProjectsDirs(), {
+      wslTier: wslTier && !override,
+      cwd: options.cwd,
+      cwdBucketOnly: options.cwdBucketOnly,
+      signal,
+      assertCurrent: options.assertCurrent,
+      strictErrors: options.strictErrors
+    })
   }
   if (transcriptAgent === 'codex') {
-    return resolveCodexSessionFile(trimmedId, options.codexSessionsDirs ?? codexSessionsDirs())
-  }
-  if (transcriptAgent === 'grok') {
-    return resolveGrokSessionFile(trimmedId, options.grokSessionsDir ?? grokSessionsDir())
-  }
-  if (transcriptAgent === 'omp') {
-    return resolveOmpSessionFile(trimmedId, options.ompSessionsDir ?? ompSessionsDir())
-  }
-  return null
-}
-
-async function resolveClaudeSessionFile(
-  sessionId: string,
-  projectsDir: string
-): Promise<string | null> {
-  const targetName = `${sessionId}.jsonl`
-  const files = await walkSessionFiles(projectsDir, 'claude', [], {
-    extensions: new Set(['.jsonl']),
-    filePredicate: (path) => basename(path) === targetName
-  })
-  return files[0] ?? null
-}
-
-async function resolveCodexSessionFile(
-  sessionId: string,
-  sessionsDirs: string[]
-): Promise<string | null> {
-  // Codex rollout file names embed the session id (rollout-<ts>-<id>.jsonl), so
-  // match the id as a suffix of the file's base name rather than an exact name.
-  // Search each candidate root (managed home first) and stop at the first match.
-  for (const sessionsDir of sessionsDirs) {
-    if (!existsSync(sessionsDir)) {
-      continue
-    }
-    const files = await walkSessionFiles(sessionsDir, 'codex', [], {
-      extensions: new Set(['.jsonl']),
-      filePredicate: (path) => {
-        const name = basename(path, extname(path))
-        return name === sessionId || name.endsWith(`-${sessionId}`)
+    const override = options.codexSessionsDirs
+    return resolveCodexSessionTiers({
+      primaryDirs: override ?? codexSessionsDirs(),
+      override,
+      includeCompressed: options.includeCompressedCodex,
+      wslTier,
+      accountDirs: codexAccountSessionsDirs,
+      findInDirs: (dirs, lookupOptions, resolveHit) =>
+        findFirstInDirs('codex', trimmedId, dirs, lookupOptions, resolveHit),
+      lookupBase: {
+        signal,
+        assertCurrent: options.assertCurrent,
+        strictErrors: options.strictErrors
       }
     })
-    if (files[0]) {
-      return files[0]
-    }
   }
+  if (transcriptAgent === 'copilot') {
+    const override = options.copilotSessionsDir
+    return resolveTiered('copilot', trimmedId, override ? [override] : copilotSessionsHostDirs(), {
+      wslTier: wslTier && !override,
+      signal,
+      strictErrors: options.strictErrors
+    })
+  }
+  if (transcriptAgent === 'grok') {
+    const lookupOptions = { cwd: options.cwd, signal, strictErrors: options.strictErrors }
+    return resolveGrokSessionTiers(
+      (agent, hostDirs, includeWsl) =>
+        resolveTiered(agent, trimmedId, hostDirs, { ...lookupOptions, wslTier: includeWsl }),
+      options.grokSessionsDir,
+      wslTier
+    )
+  }
+  if (transcriptAgent === 'omp') {
+    const override = options.ompSessionsDir
+    return resolveTiered('omp', trimmedId, ompSessionsRootDirs({ ompSessionsDir: override }), {
+      wslTier: wslTier && override === undefined,
+      signal,
+      strictErrors: options.strictErrors
+    })
+  }
+  if (transcriptAgent === 'muse') {
+    return resolveTiered('muse', trimmedId, [resolveMuseSessionsDir(options.museSessionsDir)], {
+      wslTier: false,
+      signal,
+      strictErrors: options.strictErrors
+    })
+  }
+  transcriptAgent satisfies never
   return null
 }
 
-async function resolveGrokSessionFile(
+/** Search preferred host roots, account roots, then running WSL distros. */
+async function resolveTiered(
+  agent: SessionIdLookupAgent,
   sessionId: string,
-  sessionsDir: string
+  hostDirs: readonly string[],
+  options: HostSessionLookupOptions & {
+    wslTier: boolean
+    accountDirs?: () => readonly string[]
+  }
 ): Promise<string | null> {
-  // Why: Native Chat runs on the main thread; use the bounded async direct-layout
-  // lookup instead of blocking, then repeating, a recursive full-tree scan.
-  const history = await findGrokChatHistoryBySessionId(sessionsDir, sessionId)
-  return history
+  const { signal } = options
+  const hit = await findFirstInDirs(agent, sessionId, hostDirs, options)
+  if (hit) {
+    return hit
+  }
+  const accountDirs = (options.accountDirs?.() ?? []).filter((dir) => !hostDirs.includes(dir))
+  const accountHit = await findFirstInDirs(agent, sessionId, accountDirs, options)
+  // Muse has no WSL tier: its root follows XDG_DATA_HOME.
+  if (accountHit || !options.wslTier || agent === 'muse') {
+    return accountHit
+  }
+  signal?.throwIfAborted()
+  // Defer WSL process/filesystem discovery until host roots miss.
+  const wslDirs = (await wslAgentSessionsDirs(agent)).filter((dir) => !hostDirs.includes(dir))
+  signal?.throwIfAborted()
+  return findFirstInDirs(agent, sessionId, wslDirs, options)
 }
 
-// omp keeps one directory per working directory (`-Documents-dog-app`) with the
-// transcript inside it, named `<ISO timestamp>_<session id>.jsonl` — so match the
-// id as a base-name suffix, the way Codex rollout files are matched, and let the
-// walk cover the per-cwd subdirectories.
-async function resolveOmpSessionFile(
+async function findWslDirSessionFile(
+  agent: SessionIdLookupAgent,
+  dir: string,
   sessionId: string,
-  sessionsDir: string
+  options: HostSessionLookupOptions
 ): Promise<string | null> {
-  const files = await walkSessionFiles(sessionsDir, 'omp', [], {
-    extensions: new Set(['.jsonl']),
-    // Why: a session's task-subagent transcripts live in its same-named
-    // `<stamp>_<uuid>/` artifact dir, and a label-named child can still end in
-    // `_<session id>` — so descending would let a subagent transcript win the
-    // suffix match over its own parent. Prune the subtree exactly as the AI
-    // Vault scanner does (session-scanner-source-discovery.ts): it keeps the
-    // walk at one readdir per workspace dir regardless of how much the session
-    // delegated. Depth 0 is the workspace dir, which is never an artifact dir.
-    directoryPredicate: (name, depth) =>
-      depth === 0 || !OMP_SESSION_ARTIFACT_DIR_PATTERN.test(name),
-    filePredicate: (path) => {
-      const name = basename(path, extname(path))
-      return name === sessionId || name.endsWith(`_${sessionId}`)
+  if (agent === 'claude') {
+    const cwdHit = await findClaudeCwdSessionFile(dir, sessionId, options)
+    if (cwdHit || options.cwdBucketOnly) {
+      return cwdHit
     }
-  })
-  return files[0] ?? null
+  }
+  return findWslSessionPath(agent, dir, sessionId, options.signal, options.includeCompressed)
+}
+
+// Each root finishes (cwd bucket, then every bucket) before the next, so account order still wins.
+async function findFirstInDirs(
+  agent: SessionIdLookupAgent,
+  sessionId: string,
+  dirs: readonly string[],
+  options: HostSessionLookupOptions,
+  resolveHit?: (hit: string, dir: string) => Promise<string | null>
+): Promise<string | null> {
+  const { signal, strictErrors } = options
+  let unavailable: WslTranscriptFsError | undefined
+  for (const dir of dirs) {
+    try {
+      const hit = isWslUncPath(dir)
+        ? await findWslDirSessionFile(agent, dir, sessionId, options)
+        : await findHostSessionFile(agent, dir, sessionId, options)
+      if (hit) {
+        const resolved = resolveHit ? await resolveHit(hit, dir) : hit
+        if (resolved) {
+          return resolved
+        }
+      }
+    } catch (error) {
+      signal?.throwIfAborted()
+      if (strictErrors) {
+        throw error
+      }
+      unavailable = wslTranscriptFsRefusal(error)
+    }
+  }
+  // An incomplete scan cannot prove absence.
+  if (unavailable) {
+    throw unavailable
+  }
+  return null
 }

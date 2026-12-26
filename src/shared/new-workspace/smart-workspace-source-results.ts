@@ -1,24 +1,30 @@
-import type {
-  BaseRefSearchResult,
-  GitHubWorkItem,
-  GitLabWorkItem,
-  JiraIssue,
-  LinearCollectionResult,
-  LinearIssue
-} from '../types'
-import { isClipboardTextByteLengthOverLimit } from '../clipboard-text'
-import { JIRA_ISSUE_KEY_PATTERN, parseJiraIssueUrl } from '../jira-issue-url'
+import type { GitHubWorkItem } from '../github/work-items/work-item-types'
+import type { GitLabWorkItem } from '../gitlab/gitlab-types'
+import type { JiraIssue } from '../jira/jira-types'
+import type { LinearIssue } from '../linear/issue-types'
+import type { LinearCollectionResult } from '../linear/workspace-types'
+import type { BaseRefSearchResult } from '../repository/repo-types'
+import { branchRefLabel, branchRefLabels } from '../git/refs/branch-ref-label'
+import { REPO_SEARCH_REFS_MAX_LIMIT } from '../git/refs/repo-search-limits'
+import { parseJiraIssueUrl } from '../jira/jira-issue-url'
+import { buildJiraTextMatchJql } from '../jira/jira-search-input-jql'
+import type { GitHubIssueOrPRLink } from '../github/repositories/links'
+import {
+  buildSmartWorkspaceUrlSourceRows,
+  type SmartWorkspaceGitLabUrlIntent
+} from './smart-workspace-url-source-results'
+import { isSmartWorkspaceSourceQueryWithinLimit } from './smart-workspace-source-query'
+
+export { isSmartWorkspaceSourceQueryWithinLimit } from './smart-workspace-source-query'
 
 export type SmartNameMode = 'smart' | 'github' | 'gitlab' | 'branches' | 'linear' | 'jira' | 'text'
-
-export const SMART_WORKSPACE_SOURCE_QUERY_MAX_BYTES = 2048
 
 export type SmartWorkspaceSourceRow =
   | { kind: 'use-name'; value: string; name: string }
   | { kind: 'create-branch'; value: string; name: string }
   | { kind: 'github'; value: string; item: GitHubWorkItem }
   | { kind: 'gitlab'; value: string; item: GitLabWorkItem }
-  | { kind: 'branch'; value: string; refName: string; localBranchName: string }
+  | { kind: 'branch'; value: string; refName: string; localBranchName: string; label?: string }
   | { kind: 'linear'; value: string; issue: LinearIssue }
   | { kind: 'jira'; value: string; issue: JiraIssue }
 
@@ -38,31 +44,41 @@ export function getSmartWorkspaceEmptyHint(mode: SmartNameMode): string {
   return EMPTY_HINT_BY_MODE[mode]
 }
 
-export function isSmartWorkspaceSourceQueryWithinLimit(
-  query: string,
-  maxBytes = SMART_WORKSPACE_SOURCE_QUERY_MAX_BYTES
-): boolean {
-  return !isClipboardTextByteLengthOverLimit(query, maxBytes)
-}
-
-export function buildJiraIssueSearchJql(query: string): string | null {
+/** The trimmed query when it is short enough and has words to search for; null otherwise. */
+export function getJiraIssueSearchQuery(query: string): string | null {
   const trimmed = query.trim()
-  if (!trimmed || !isSmartWorkspaceSourceQueryWithinLimit(trimmed)) {
-    return null
-  }
-  if (JIRA_ISSUE_KEY_PATTERN.test(trimmed)) {
-    return `key = "${trimmed.toUpperCase()}"`
-  }
-  const escaped = trimmed.replaceAll('\\', '\\\\').replaceAll('"', '\\"')
-  return `text ~ "${escaped}*"`
+  return isSmartWorkspaceSourceQueryWithinLimit(trimmed) && buildJiraTextMatchJql(trimmed)
+    ? trimmed
+    : null
 }
 
 export function isBlockingJiraUrlIntent(mode: SmartNameMode, value: string): boolean {
   return (mode === 'smart' || mode === 'jira') && parseJiraIssueUrl(value) !== null
 }
 
+export function isBlockingTaskUrlResolution({
+  sourceIntent,
+  isQueryStale,
+  githubLoading,
+  gitlabLoading
+}: {
+  sourceIntent: 'github' | 'gitlab' | null
+  isQueryStale: boolean
+  githubLoading: boolean
+  gitlabLoading: boolean
+}): boolean {
+  if (sourceIntent === null) {
+    return false
+  }
+  return isQueryStale || (sourceIntent === 'github' ? githubLoading : gitlabLoading)
+}
+
 function toJiraSourceRow(issue: JiraIssue): SmartWorkspaceSourceRow {
   return { kind: 'jira', value: `jira-${issue.siteId ?? ''}-${issue.key}`, issue }
+}
+
+function toGitHubSourceRow(item: GitHubWorkItem): SmartWorkspaceSourceRow {
+  return { kind: 'github', value: `github-${item.repoId}-${item.type}-${item.number}`, item }
 }
 
 export function getBranchSearchRequest({
@@ -72,7 +88,8 @@ export function getBranchSearchRequest({
   mode,
   selectedRepoId,
   query,
-  limit
+  limit,
+  excludedCount = 0
 }: {
   branchesEnabled?: boolean
   disabled: boolean
@@ -81,6 +98,7 @@ export function getBranchSearchRequest({
   selectedRepoId: string | null
   query: string
   limit: number
+  excludedCount?: number
 }): { repoId: string; query: string; limit: number } | null {
   if (
     branchesEnabled === false ||
@@ -96,14 +114,11 @@ export function getBranchSearchRequest({
   if (!shouldSearchBranches) {
     return null
   }
-  return { repoId: selectedRepoId, query: trimmedQuery, limit }
+  const fetchLimit = Math.min(limit + Math.max(0, excludedCount), REPO_SEARCH_REFS_MAX_LIMIT)
+  return { repoId: selectedRepoId, query: trimmedQuery, limit: fetchLimit }
 }
 
-/**
- * Why: provider arrays lag the live input (200ms debounce). Keep them while the
- * user is still typing, but hide immediately when the field is cleared so prior
- * non-empty results cannot stay selectable until debounce catches up.
- */
+/** Hold provider results during 200ms debounce, but clear immediately on empty input so stale rows cannot remain selectable. */
 export function getVisibleHeldProviderResults<T>({
   items,
   value,
@@ -147,9 +162,7 @@ export function getVisibleBranchResults({
     return []
   }
   const currentQuery = value.trim()
-  // Why: hold the last settled list while the user extends/trims the query so the
-  // dropdown does not blank between debounced keystrokes. Drop the hold when the
-  // query diverges (e.g. "feat" → "bug") so unrelated rows do not linger.
+  // Retain settled rows for prefix edits during debounce; drop unrelated queries such as feat → bug.
   if (currentQuery === '') {
     return resultQuery === '' ? branches : []
   }
@@ -162,12 +175,8 @@ export function getVisibleBranchResults({
 /** Max |live − settled| length while still treating a prefix as "still typing". */
 const SOURCE_RESULT_HOLD_MAX_DELTA = 4
 
-/**
- * Why: prefix-only hold lets a settled "f" stick under "fix-unrelated-…" for the
- * whole next debounce. Cap the length delta so hold covers fast typing, not long
- * continuations of a short settled query.
- */
-export function shouldHoldSourceResultsForQuery({
+/** Bound prefix-hold length delta: a settled f must not remain under a long unrelated continuation for the full debounce. */
+function shouldHoldSourceResultsForQuery({
   resultQuery,
   value
 }: {
@@ -187,27 +196,35 @@ export function shouldHoldSourceResultsForQuery({
 
 export function buildSmartWorkspaceSourceRows({
   branches,
+  excludedBranchNames,
   githubItems,
+  githubUrlIntent,
   gitlabAvailable,
   gitlabItems,
+  gitlabUrlIntent,
   jiraIntent = false,
   jiraIssue,
   jiraIssues = [],
   linearAvailable,
   linearIssues,
+  linearUrlIntentOwnsResults = false,
   mode,
   resultLimit,
   value
 }: {
   branches: BaseRefSearchResult[]
+  excludedBranchNames?: ReadonlySet<string>
   githubItems: GitHubWorkItem[]
+  githubUrlIntent?: GitHubIssueOrPRLink | null
   gitlabAvailable: boolean
   gitlabItems: GitLabWorkItem[]
+  gitlabUrlIntent?: SmartWorkspaceGitLabUrlIntent | null
   jiraIntent?: boolean
   jiraIssue?: JiraIssue | null
   jiraIssues?: JiraIssue[]
   linearAvailable: boolean
   linearIssues: LinearIssueSourceInput
+  linearUrlIntentOwnsResults?: boolean
   mode: SmartNameMode
   resultLimit: number
   value: string
@@ -219,6 +236,28 @@ export function buildSmartWorkspaceSourceRows({
   if (!isSmartWorkspaceSourceQueryWithinLimit(value)) {
     return []
   }
+  const resolvedLinearIssues = Array.isArray(linearIssues)
+    ? linearIssues
+    : Array.isArray(linearIssues?.items)
+      ? linearIssues.items
+      : []
+  // Why: a full task URL is unambiguous, so unrelated held rows must never remain selectable.
+  const urlSourceRows = buildSmartWorkspaceUrlSourceRows({
+    githubItems,
+    githubUrlIntent,
+    gitlabAvailable,
+    gitlabItems,
+    gitlabUrlIntent,
+    linearAvailable,
+    linearIssues: resolvedLinearIssues,
+    linearUrlIntentOwnsResults,
+    mode,
+    resultLimit,
+    value
+  })
+  if (urlSourceRows !== null) {
+    return urlSourceRows
+  }
   const trimmed = value.trim()
   const nextRows: SmartWorkspaceSourceRow[] = []
   if (trimmed && mode === 'smart') {
@@ -229,13 +268,7 @@ export function buildSmartWorkspaceSourceRows({
     return nextRows
   }
   if (mode === 'smart' || mode === 'github') {
-    nextRows.push(
-      ...githubItems.map((item) => ({
-        kind: 'github' as const,
-        value: `github-${item.repoId}-${item.type}-${item.number}`,
-        item
-      }))
-    )
+    nextRows.push(...githubItems.map(toGitHubSourceRow))
   }
   if (gitlabAvailable && (mode === 'smart' || mode === 'gitlab')) {
     nextRows.push(
@@ -248,29 +281,32 @@ export function buildSmartWorkspaceSourceRows({
   }
   const shouldShowBranches = mode === 'branches' || (mode === 'smart' && trimmed.length > 0)
   if (shouldShowBranches) {
-    const branchExactMatch = branches.some(
-      (branch) => branch.refName === trimmed || branch.localBranchName === trimmed
-    )
+    const branchExactMatch =
+      Boolean(excludedBranchNames?.has(trimmed)) ||
+      branches.some((b) => branchRefLabel(b.refName) === trimmed || b.localBranchName === trimmed)
     if (trimmed && mode === 'branches' && !branchExactMatch) {
       nextRows.push({ kind: 'create-branch', value: 'create-branch', name: trimmed })
     }
-    nextRows.push(
-      ...branches.map((branch) => ({
-        kind: 'branch' as const,
-        value: `branch-${branch.refName}`,
-        refName: branch.refName,
-        localBranchName: branch.localBranchName
-      }))
-    )
+    const visibleBranches = excludedBranchNames?.size
+      ? branches.filter(
+          (b) =>
+            !(b.refName.startsWith('refs/heads/') && excludedBranchNames.has(b.localBranchName))
+        )
+      : branches
+    const labels = branchRefLabels(visibleBranches.map((b) => b.refName))
+    for (const b of visibleBranches) {
+      const label = labels.get(b.refName)
+      nextRows.push({
+        kind: 'branch',
+        value: `branch-${b.refName}`,
+        refName: b.refName,
+        ...(label !== branchRefLabel(b.refName) ? { label } : {}),
+        localBranchName: b.localBranchName
+      })
+    }
   }
   if (linearAvailable && (mode === 'smart' || mode === 'linear')) {
-    // Why: mixed-version runtime responses may briefly carry the paginated
-    // collection shape into this render path; rendering must stay recoverable.
-    const resolvedLinearIssues = Array.isArray(linearIssues)
-      ? linearIssues
-      : Array.isArray(linearIssues?.items)
-        ? linearIssues.items
-        : []
+    // Recover from mixed-version responses briefly returning paginated collections in this array render path.
     nextRows.push(
       ...resolvedLinearIssues.map((issue) => ({
         kind: 'linear' as const,

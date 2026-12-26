@@ -1,204 +1,235 @@
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import type {
   ArtifactCloudOperation,
   ArtifactCloudOptions,
   ArtifactListOptions,
   ArtifactListPage,
   ArtifactListItem,
+  ArtifactPublishedLink,
+  ArtifactPublishResult,
   ArtifactWriteRequest
-} from '../../shared/artifacts'
+} from '../../shared/artifacts/artifacts'
+import {
+  ArtifactSharingBlockedByTeamError,
+  assertArtifactSharingAllowed
+} from '../../shared/artifacts/artifact-sharing-gate'
 import { ensureActiveOrcaProfile } from '../orca-profiles/profile-index-store'
-import { getOrcaCloudAuthConfig } from '../orca-profiles/profile-cloud-auth-config'
-import { OrcaCloudRequestError } from '../orca-profiles/profile-cloud-client'
-import { runWithFreshOrcaCloudSession } from '../orca-profiles/profile-cloud-session-refresh'
+import { getOrcaCloudAuthConfig } from '../orca-profiles/cloud-auth/profile-cloud-auth-config'
+import { prepareArtifactCloudUse } from '../orca-profiles/cloud-auth/profile-artifact-cloud-cleanup'
+import { runWithFreshOrcaCloudSession } from '../orca-profiles/cloud-session/profile-cloud-session-refresh'
 import {
   allowsArtifactCloudAuthOverride,
   resolveArtifactCloudApiUrl
 } from './artifact-cloud-config'
 import {
-  type ArtifactShareScope,
-  captureArtifactShareLifecycle,
   getArtifactShareRecord,
-  isArtifactShareLifecycleCurrent,
   refreshArtifactShareRecordExpiration,
-  removeArtifactShareRecords,
-  saveArtifactShareRecord
+  removeArtifactShareRecords
 } from './artifact-share-record-store'
-import type { ActiveOrcaProfileState } from '../orca-profiles/profile-index-store'
+import { artifactRequest, artifactWriteBody } from './artifact-cloud-request'
+import { ArtifactPublisher } from './artifact-publisher'
+import { OrcaCloudRequestError } from '../orca-profiles/cloud-auth/profile-cloud-client'
+import { isTeamFeatureBlocked } from '../orca-profiles/cloud-auth/active-team-capabilities'
+import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../shared/orca-profiles/orca-cloud-team-policy'
 
-type ArtifactCreateResponse = ArtifactListItem & { editToken: string }
+import {
+  type ArtifactAuthContext,
+  createArtifactRateLimitAllowance,
+  explicitTokenAuthContext,
+  storedSessionAuthContext
+} from './artifact-cloud-auth-context'
 
-type ArtifactAuthContext = {
-  profileId: string
-  scope: ArtifactShareScope
-  assertCurrent: () => void
-}
-
-function tokenFingerprint(token: string): string {
-  return createHash('sha256').update(token).digest('hex')
-}
-
-function authContext(
-  active: ActiveOrcaProfileState,
-  scope: ArtifactShareScope,
-  userDataPath: string,
-  expectedCloud?: { userId: string; profileId: string; organizationId: string }
-): ArtifactAuthContext {
-  const lifecycleGeneration = captureArtifactShareLifecycle(active.profile.id, userDataPath)
-  return {
-    profileId: active.profile.id,
-    scope,
-    assertCurrent: () => {
-      const current = ensureActiveOrcaProfile(userDataPath)
-      const cloudCurrent =
-        !expectedCloud ||
-        (current.profile.cloud?.userId === expectedCloud.userId &&
-          current.profile.cloud.cloudProfileId === expectedCloud.profileId &&
-          (current.profile.cloud.activeOrgId ?? '') === expectedCloud.organizationId)
-      if (
-        current.profile.id !== active.profile.id ||
-        !cloudCurrent ||
-        !isArtifactShareLifecycleCurrent(active.profile.id, userDataPath, lifecycleGeneration)
-      ) {
-        throw new Error(
-          'The signed-in Orca account changed while the artifact request was running.'
-        )
-      }
-    }
-  }
-}
-
-function storedSessionAuthContext(
-  active: ActiveOrcaProfileState,
-  apiOrigin: string,
-  userDataPath: string
-): ArtifactAuthContext {
-  if (!active.profile.cloud) {
-    throw new Error('The active Orca profile is not linked to a cloud account.')
-  }
-  return authContext(
-    active,
-    {
-      cloudUserId: active.profile.cloud.userId,
-      cloudProfileId: active.profile.cloud.cloudProfileId,
-      cloudOrganizationId: active.profile.cloud.activeOrgId ?? '',
-      apiOrigin
-    },
-    userDataPath,
-    {
-      userId: active.profile.cloud.userId,
-      profileId: active.profile.cloud.cloudProfileId,
-      organizationId: active.profile.cloud.activeOrgId ?? ''
-    }
-  )
-}
-
-function explicitTokenAuthContext(
-  active: ActiveOrcaProfileState,
-  apiOrigin: string,
+async function deleteArtifactRequest(
+  apiUrl: string,
   token: string,
-  userDataPath: string
-): ArtifactAuthContext {
-  const fingerprint = tokenFingerprint(token)
-  return authContext(
-    active,
-    {
-      cloudUserId: `token:${fingerprint}`,
-      cloudProfileId: `token:${fingerprint}`,
-      cloudOrganizationId: `token:${fingerprint}`,
-      apiOrigin
-    },
-    userDataPath
-  )
+  path: string,
+  auth: ArtifactAuthContext,
+  editToken?: string
+): Promise<void> {
+  try {
+    await artifactRequest<void>(apiUrl, token, path, {
+      method: 'DELETE',
+      rateLimitReplay: auth.rateLimitReplay,
+      ...(editToken ? { editToken } : {})
+    })
+  } catch (error) {
+    if (
+      !(error instanceof OrcaCloudRequestError) ||
+      error.statusCode !== 404 ||
+      error.errorCode !== 'artifact_not_found'
+    ) {
+      throw error
+    }
+  }
 }
 
 export class ArtifactCloudService {
-  constructor(private readonly userDataPath: string) {}
+  private readonly publisher: ArtifactPublisher
+
+  /** Read the publish gate per request; revoking old links remains available when publishing is disabled. */
+  constructor(
+    private readonly userDataPath: string,
+    private readonly isSharingEnabled: () => boolean,
+    /** Names a headless publishing server in refusals; null keeps a desktop's device wording. */
+    private readonly publishingServerName: () => string | null = () => null
+  ) {
+    this.publisher = new ArtifactPublisher(userDataPath)
+  }
 
   list(options: ArtifactListOptions): Promise<ArtifactCloudOperation<ArtifactListPage>> {
-    return this.withAuth(options, async (token, apiUrl) => {
+    return this.withAuth(options, async (token, apiUrl, auth) => {
       const query = options.cursor ? `?cursor=${encodeURIComponent(options.cursor)}` : ''
-      return artifactRequest<ArtifactListPage>(apiUrl, token, query)
+      return artifactRequest<ArtifactListPage>(apiUrl, token, query, {
+        rateLimitReplay: auth.rateLimitReplay
+      })
     })
   }
 
-  share(request: ArtifactWriteRequest): Promise<ArtifactCloudOperation<ArtifactListItem>> {
-    const idempotencyKey = randomUUID()
-    return this.withAuth(request, async (token, apiUrl, auth) => {
-      const response = await artifactRequest<ArtifactCreateResponse>(apiUrl, token, '', {
-        method: 'POST',
-        body: writeBody(request),
-        idempotencyKey
-      })
-      auth.assertCurrent()
-      saveArtifactShareRecord(auth.profileId, this.userDataPath, request.sourceKey, {
-        slug: response.artifact.slug,
-        editToken: response.editToken,
-        shareUrl: response.shareUrl,
-        expiresAt: response.artifact.expiresAt,
-        ...auth.scope
-      })
-      return { artifact: response.artifact, shareUrl: response.shareUrl }
-    })
-  }
-
-  update(request: ArtifactWriteRequest): Promise<ArtifactCloudOperation<ArtifactListItem>> {
-    return this.withAuth(request, async (token, apiUrl, auth) => {
-      const record = getArtifactShareRecord(
+  getPublishedLink(
+    request: ArtifactCloudOptions & { sourceKey: string }
+  ): Promise<ArtifactCloudOperation<ArtifactPublishedLink | null>> {
+    return this.withAuth(request, async (_token, _apiUrl, auth) => {
+      const record = await getArtifactShareRecord(
         auth.profileId,
         this.userDataPath,
         request.sourceKey,
         auth.scope
       )
-      if (!record) {
-        throw new Error('This file has not been shared from the active Orca profile.')
-      }
-      const response = await artifactRequest<ArtifactListItem>(apiUrl, token, `/${record.slug}`, {
-        method: 'PUT',
-        editToken: record.editToken,
-        body: writeBody(request)
-      })
+      // The read waited on the disk; a sign-out meanwhile must not hand back its link.
       auth.assertCurrent()
-      refreshArtifactShareRecordExpiration(
-        auth.profileId,
-        this.userDataPath,
-        request.sourceKey,
-        auth.scope,
-        record,
-        response.artifact.expiresAt
-      )
-      return response
+      return record ? { shareUrl: record.shareUrl } : null
     })
+  }
+
+  // Keep gate failures asynchronous for callers’ promise chains.
+  async share(request: ArtifactWriteRequest): Promise<ArtifactCloudOperation<ArtifactListItem>> {
+    const idempotencyKey = randomUUID()
+    return this.withSharingAuth(request, (token, apiUrl, auth) =>
+      this.publisher.share(request, token, apiUrl, auth, idempotencyKey)
+    )
+  }
+
+  async publish(
+    request: ArtifactWriteRequest
+  ): Promise<ArtifactCloudOperation<ArtifactPublishResult>> {
+    const idempotencyKey = randomUUID()
+    return this.withSharingAuth(request, (token, apiUrl, auth) =>
+      this.publisher.publish(request, token, apiUrl, auth, idempotencyKey)
+    )
+  }
+
+  async update(request: ArtifactWriteRequest): Promise<ArtifactCloudOperation<ArtifactListItem>> {
+    return this.withSharingAuth(request, (token, apiUrl, auth) =>
+      this.publisher.runForSource(request.sourceKey, auth, async () => {
+        auth.assertCurrent()
+        const record = await getArtifactShareRecord(
+          auth.profileId,
+          this.userDataPath,
+          request.sourceKey,
+          auth.scope
+        )
+        if (!record) {
+          throw new Error('This file has not been shared from the active Orca profile.')
+        }
+        return this.publisher.runForSlug(record.slug, auth, async () => {
+          auth.assertCanSend()
+          const response = await artifactRequest<ArtifactListItem>(
+            apiUrl,
+            token,
+            `/${record.slug}`,
+            {
+              method: 'PUT',
+              editToken: record.editToken,
+              body: artifactWriteBody(request),
+              rateLimitReplay: auth.rateLimitReplay
+            }
+          )
+          await refreshArtifactShareRecordExpiration(
+            auth.profileId,
+            this.userDataPath,
+            request.sourceKey,
+            auth.scope,
+            record,
+            response.artifact.expiresAt,
+            auth.assertCurrent
+          )
+          return response
+        })
+      })
+    )
   }
 
   unshare(
     request: ArtifactCloudOptions & { sourceKey: string }
   ): Promise<ArtifactCloudOperation<void>> {
-    return this.withAuth(request, async (token, apiUrl, auth) => {
-      const record = getArtifactShareRecord(
-        auth.profileId,
-        this.userDataPath,
-        request.sourceKey,
-        auth.scope
-      )
-      if (!record) {
-        throw new Error('This file has not been shared from the active Orca profile.')
-      }
-      await artifactRequest<void>(apiUrl, token, `/${record.slug}`, {
-        method: 'DELETE',
-        editToken: record.editToken
+    return this.withAuth(request, (token, apiUrl, auth) =>
+      this.publisher.runForSource(request.sourceKey, auth, async () => {
+        auth.assertCurrent()
+        const record = await getArtifactShareRecord(
+          auth.profileId,
+          this.userDataPath,
+          request.sourceKey,
+          auth.scope
+        )
+        if (!record) {
+          throw new Error('This file has not been shared from the active Orca profile.')
+        }
+        return this.publisher.runForSlug(record.slug, auth, async () => {
+          auth.assertCanSend()
+          await deleteArtifactRequest(apiUrl, token, `/${record.slug}`, auth, record.editToken)
+          await removeArtifactShareRecords(
+            auth.profileId,
+            this.userDataPath,
+            auth.scope,
+            { sourceKey: request.sourceKey, slug: record.slug },
+            auth.assertCurrent
+          )
+        })
       })
-      removeArtifactShareRecords(auth.profileId, this.userDataPath, auth.scope, {
-        sourceKey: request.sourceKey,
-        slug: record.slug
-      })
-    })
+    )
   }
 
   delete(id: string, options: ArtifactCloudOptions): Promise<ArtifactCloudOperation<void>> {
-    return this.withAuth(options, async (token, apiUrl, auth) => {
-      await artifactRequest<void>(apiUrl, token, `/${encodeURIComponent(id)}`, { method: 'DELETE' })
-      removeArtifactShareRecords(auth.profileId, this.userDataPath, auth.scope, { slug: id })
+    return this.withAuth(options, (token, apiUrl, auth) =>
+      this.publisher.runForSlug(id, auth, async () => {
+        auth.assertCanSend()
+        await deleteArtifactRequest(apiUrl, token, `/${encodeURIComponent(id)}`, auth)
+        await removeArtifactShareRecords(
+          auth.profileId,
+          this.userDataPath,
+          auth.scope,
+          { slug: id },
+          auth.assertCurrent
+        )
+      })
+    )
+  }
+
+  private async withSharingAuth<T>(
+    options: ArtifactCloudOptions,
+    operation: (token: string, apiUrl: string, auth: ArtifactAuthContext) => Promise<T>
+  ): Promise<ArtifactCloudOperation<T>> {
+    const assertAllowed = (): void => {
+      if (isTeamFeatureBlocked(ORCA_CLOUD_TEAM_POLICY_FLAGS.artifactSharing)) {
+        throw new ArtifactSharingBlockedByTeamError()
+      }
+      assertArtifactSharingAllowed(this.isSharingEnabled, this.publishingServerName())
+    }
+    assertAllowed()
+    return this.withAuth(options, (token, apiUrl, auth) => {
+      assertAllowed()
+      // A replay after a rate-limit wait is a new public write; the switch or team may have changed.
+      const { assertCanReplay } = auth.rateLimitReplay
+      return operation(token, apiUrl, {
+        ...auth,
+        rateLimitReplay: {
+          ...auth.rateLimitReplay,
+          assertCanReplay: () => {
+            assertCanReplay()
+            assertAllowed()
+          }
+        }
+      })
     })
   }
 
@@ -208,6 +239,9 @@ export class ArtifactCloudService {
   ): Promise<ArtifactCloudOperation<T>> {
     const apiUrl = resolveArtifactCloudApiUrl(options.apiUrl)
     const active = ensureActiveOrcaProfile(this.userDataPath)
+    prepareArtifactCloudUse(active.profile, this.userDataPath)
+    // Outlives the 401 re-run below, so the whole operation gets one rate-limit wait.
+    const rateLimitAllowance = createArtifactRateLimitAllowance()
     if (options.authToken?.trim()) {
       if (!allowsArtifactCloudAuthOverride()) {
         throw new Error(
@@ -215,7 +249,13 @@ export class ArtifactCloudService {
         )
       }
       const token = options.authToken.trim()
-      const auth = explicitTokenAuthContext(active, apiUrl, token, this.userDataPath)
+      const auth = explicitTokenAuthContext(
+        active,
+        apiUrl,
+        token,
+        this.userDataPath,
+        rateLimitAllowance
+      )
       const value = await operation(token, apiUrl, auth)
       auth.assertCurrent()
       return {
@@ -232,7 +272,7 @@ export class ArtifactCloudService {
       active,
       this.userDataPath,
       async (session) => {
-        const auth = storedSessionAuthContext(active, apiUrl, this.userDataPath)
+        const auth = storedSessionAuthContext(active, apiUrl, this.userDataPath, rateLimitAllowance)
         const value = await operation(session.accessToken, apiUrl, auth)
         auth.assertCurrent()
         return value
@@ -242,41 +282,4 @@ export class ArtifactCloudService {
       ? { status: 'ok', value: result.value }
       : { status: 'reconnect-required' }
   }
-}
-
-function writeBody(request: ArtifactWriteRequest): Record<string, string> {
-  return {
-    content: request.content,
-    contentType: request.contentType,
-    fileName: request.fileName,
-    ...(request.title ? { title: request.title } : {})
-  }
-}
-
-async function artifactRequest<T>(
-  apiUrl: string,
-  token: string,
-  path: string,
-  options: { method?: string; body?: unknown; editToken?: string; idempotencyKey?: string } = {}
-): Promise<T> {
-  const response = await fetch(`${apiUrl}/v1/artifacts${path}`, {
-    method: options.method ?? 'GET',
-    headers: {
-      authorization: `Bearer ${token}`,
-      ...(options.editToken ? { 'x-orca-edit-token': options.editToken } : {}),
-      ...(options.idempotencyKey ? { 'idempotency-key': options.idempotencyKey } : {}),
-      ...(options.body ? { 'content-type': 'application/json' } : {})
-    },
-    body: options.body ? JSON.stringify(options.body) : undefined,
-    redirect: 'error',
-    signal: AbortSignal.timeout(20_000)
-  })
-  if (!response.ok) {
-    const body = (await response.json().catch(() => null)) as { code?: string } | null
-    throw new OrcaCloudRequestError(response.status, body?.code)
-  }
-  if (response.status === 204) {
-    return undefined as T
-  }
-  return (await response.json()) as T
 }
