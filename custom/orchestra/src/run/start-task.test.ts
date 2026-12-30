@@ -1,0 +1,162 @@
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { after, beforeEach, test } from 'node:test'
+import { parsePlan } from '../plan/plan.ts'
+import {
+  appendDecision,
+  loadOrchestra,
+  readDecisions,
+  RecordError,
+  saveOrchestra,
+  type Orchestra
+} from '../records/record-store.ts'
+import { NotNowError, recordResult, startTask } from './start-task.ts'
+
+// A stand-in Orca executable: what matters here is what we ask of it and in which order.
+const root = mkdtempSync(join(tmpdir(), 'orchestra-test-'))
+const calls = join(root, 'calls')
+const fake = join(root, 'orca')
+writeFileSync(
+  fake,
+  `#!/usr/bin/env node
+const fs = require('node:fs')
+const args = process.argv.slice(2)
+fs.appendFileSync(${JSON.stringify(calls)}, JSON.stringify(args) + '\\n')
+const mode = process.env.FAKE_START
+const ok = (result) => console.log(JSON.stringify({ ok: true, result }))
+const flag = (name) => args[args.indexOf(name) + 1]
+if (args[1] === 'task-create') ok({ taskId: 'task_1' })
+else if (args[1] === 'task-list') ok({ tasks: [{ id: 'task_1', status: mode === 'lost' ? 'dispatched' : 'ready' }] })
+else if (args[1] === 'worker-show') ok({ projection: { provider: { model: 'full-name' } } })
+else if (mode) { console.log(JSON.stringify({ ok: false, error: { code: mode } })); process.exit(1) }
+else ok({ dispatchId: 'ctx_1', agent: flag('--agent'), model: flag('--model'), effort: flag('--effort'), workspace: 'w' })
+`
+)
+chmodSync(fake, 0o755)
+process.env.ORCA_CLI_COMMAND = fake
+process.env.ORCA_CUSTOM_ENV_FILE = join(root, 'missing.env')
+after(() => rmSync(root, { recursive: true, force: true }))
+
+const task = (id: string, scope: string, waits: string[] = []): object => ({
+  id,
+  title: id,
+  goal: '문구를 고친다',
+  instructions: '고친다',
+  scope: [scope],
+  verify: 'pnpm test',
+  after: waits,
+  guess: 'normal'
+})
+let orchestra: Orchestra
+const started = (): string[][] =>
+  readFileSync(calls, 'utf8')
+    .split('\n')
+    .filter(Boolean)
+    .map((line): string[] => JSON.parse(line))
+    .filter((args) => args[1] === 'worker-start')
+const kinds = (): string[] => readDecisions(orchestra.id).map(({ kind }) => kind)
+const start = (index: number) => startTask(orchestra, orchestra.plan.tasks[index]!)
+
+let round = 0
+beforeEach(() => {
+  round += 1
+  delete process.env.FAKE_START
+  writeFileSync(calls, '')
+  const home = join(root, `home-${round}`)
+  process.env.ORCA_CUSTOM_HOME = home
+  const workspace = join(root, `repo-${round}`)
+  mkdirSync(workspace)
+  const git = (...args: string[]): void =>
+    void execFileSync('git', [
+      '-C',
+      workspace,
+      '-c',
+      'user.name=t',
+      '-c',
+      'user.email=t@t',
+      ...args
+    ])
+  git('init', '-q', '-b', 'topic')
+  git('commit', '-q', '--allow-empty', '-m', 'first')
+  const plan = parsePlan({
+    goal: '목적',
+    criteria: ['기준'],
+    tasks: [task('a', 'x'), task('b', 'y', ['a'])]
+  })
+  orchestra = { v: 1, id: `o-test${round}`, at: '', run: 'run_1', workspace, plan }
+  saveOrchestra(orchestra)
+})
+
+test('the decision is on disk before the worker, and links to what really ran', async () => {
+  await start(0)
+  const [assign, begun] = readDecisions(orchestra.id)
+  assert.ok(assign?.kind === 'assign' && begun?.kind === 'started')
+  assert.equal(begun.of, assign.id)
+  assert.equal(assign.judge?.ok, false)
+  assert.equal(
+    `${begun.used.model} ${begun.used.effort} ${begun.used.providerModel}`,
+    'opus medium full-name'
+  )
+  assert.equal(JSON.stringify(loadOrchestra(orchestra.id)), JSON.stringify(orchestra))
+})
+
+test('no record, no worker', async () => {
+  writeFileSync(join(root, 'plain-file'), '')
+  process.env.ORCA_CUSTOM_HOME = join(root, 'plain-file')
+  await assert.rejects(start(0), RecordError)
+  assert.equal(started().length, 0)
+})
+
+test('a task waits for the ones before it and never starts twice', async () => {
+  await assert.rejects(start(1), NotNowError)
+  await start(0)
+  await assert.rejects(start(0), NotNowError)
+  recordResult(orchestra, orchestra.plan.tasks[0]!, 'rejected')
+  await assert.rejects(start(1), NotNowError)
+  recordResult(orchestra, orchestra.plan.tasks[0]!, 'succeeded')
+  await start(1)
+  assert.equal(started().length, 2)
+})
+
+test('a failed start is repeated only when it surely left no worker', async () => {
+  process.env.FAKE_START = 'refused'
+  await assert.rejects(start(0))
+  process.env.FAKE_START = 'lost'
+  await assert.rejects(start(0))
+  delete process.env.FAKE_START
+  await assert.rejects(start(0), NotNowError)
+  assert.equal(started().length, 2)
+  assert.deepEqual(kinds(), ['assign', 'start_failed', 'assign', 'start_failed'])
+})
+
+test('a child workspace branches from the conductor and refuses to leave edits behind', async () => {
+  const parallel = parsePlan({
+    goal: '목적',
+    criteria: ['기준'],
+    tasks: [task('a', 'x'), task('b', 'y')]
+  })
+  orchestra = { ...orchestra, plan: parallel }
+  await start(0)
+  const args = started()[0]!
+  assert.equal(args[args.indexOf('--worktree') + 1], 'new-child')
+  assert.equal(args[args.indexOf('--base-branch') + 1], 'topic')
+  writeFileSync(join(orchestra.workspace, 'left'), '')
+  await assert.rejects(start(1), /commit first/)
+  assert.equal(started().length, 1)
+})
+
+test('a line cut short by a crash does not hide the others', () => {
+  const entry = { orchestra: orchestra.id, task: 'a', of: 'd-1' }
+  appendDecision({ kind: 'result', ...entry, result: 'failed', seconds: 1 })
+  const file = join(
+    process.env.ORCA_CUSTOM_HOME!,
+    'decisions',
+    `${new Date().toISOString().slice(0, 7)}.jsonl`
+  )
+  writeFileSync(file, `${readFileSync(file, 'utf8')}{"kind":"res\n`)
+  appendDecision({ kind: 'result', ...entry, result: 'succeeded', seconds: 2 })
+  assert.deepEqual(kinds(), ['result', 'result'])
+})

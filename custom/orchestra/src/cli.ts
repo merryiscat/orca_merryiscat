@@ -2,9 +2,37 @@ import { readFileSync } from 'node:fs'
 import { assignTask, type AssignRequest } from './assign-task.ts'
 import { loadJevSettings } from './judge/jev-settings.ts'
 import { ForbiddenFieldError } from './judge/outgoing-state.ts'
+import { concurrentPairs, parsePlan, placementOf, PlanError, type PlanTask } from './plan/plan.ts'
+import {
+  loadOrchestra,
+  newId,
+  readDecisions,
+  RecordError,
+  saveOrchestra,
+  type Orchestra,
+  type TaskResult
+} from './records/record-store.ts'
 import { TIERS } from './rules/assignment.ts'
+import { openConductor } from './run/open-conductor.ts'
+import {
+  createRun,
+  currentWorkspace,
+  NotNowError,
+  recordResult,
+  startTask
+} from './run/start-task.ts'
 
-const EXIT = { ok: 0, failed: 1, badInput: 2 } as const
+const EXIT = { failed: 1, badInput: 2, notNow: 3, notRecorded: 4 } as const
+const RESULTS: readonly TaskResult[] = ['succeeded', 'failed', 'rejected']
+
+const USAGE = `usage:
+  orchestra open <workspace> [request file]    open a conductor chat
+  orchestra plan [plan file]                   check a plan and make it startable
+  orchestra start <orchestra>/<task>           start one worker as assigned
+  orchestra result <orchestra>/<task> <succeeded|failed|rejected>
+  orchestra log <orchestra>                    decisions and results so far
+  orchestra assign [task file]                 show an assignment, start nothing
+A missing file means stdin.`
 
 class BadInputError extends Error {}
 
@@ -12,14 +40,26 @@ function isText(value: unknown): value is string {
   return typeof value === 'string'
 }
 
-function parseAssignRequest(text: string): AssignRequest {
-  let value: Partial<AssignRequest> | null
+function readInput(file: string | undefined): string {
   try {
-    value = JSON.parse(text)
+    return readFileSync(file ?? 0, 'utf8')
+  } catch {
+    throw new BadInputError('input could not be read')
+  }
+}
+
+function readJson(file: string | undefined): unknown {
+  const text = readInput(file)
+  try {
+    return JSON.parse(text)
   } catch {
     throw new BadInputError('input is not JSON')
   }
-  const { kind = 'work', summary, guess, seniorModel } = value ?? {}
+}
+
+function parseAssignRequest(input: unknown): AssignRequest {
+  const value: Partial<AssignRequest> = typeof input === 'object' && input !== null ? input : {}
+  const { kind = 'work', summary, guess, seniorModel } = value
   if (!['work', 'integrate', 'review', 'judge'].includes(kind)) {
     throw new BadInputError('kind must be work, integrate, review or judge')
   }
@@ -42,27 +82,106 @@ function parseAssignRequest(text: string): AssignRequest {
   return { kind, summary, guess, seniorModel }
 }
 
-async function run([command, file, ...rest]: string[]): Promise<number> {
-  if (command !== 'assign' || rest.length > 0) {
-    throw new BadInputError('usage: orchestra assign [file]   (reads stdin without a file)')
+function findOrchestra(id: string | undefined): Orchestra {
+  const orchestra = loadOrchestra(id ?? '')
+  if (!orchestra) {
+    throw new BadInputError(`no orchestra ${id ?? ''}`)
   }
-  let text: string
-  try {
-    text = readFileSync(file ?? 0, 'utf8')
-  } catch {
-    throw new BadInputError('input could not be read')
+  return orchestra
+}
+
+function findTask(reference: string | undefined): { orchestra: Orchestra; task: PlanTask } {
+  const [id, taskId] = (reference ?? '').split('/')
+  const orchestra = findOrchestra(id)
+  const task = orchestra.plan.tasks.find((candidate) => candidate.id === taskId)
+  if (!task) {
+    throw new BadInputError(`no task ${taskId ?? ''} in ${orchestra.id}`)
   }
-  const decision = await assignTask(parseAssignRequest(text), loadJevSettings())
-  process.stdout.write(`${JSON.stringify(decision, null, 2)}\n`)
-  return EXIT.ok
+  return { orchestra, task }
+}
+
+async function savePlan(file: string | undefined): Promise<unknown> {
+  const plan = parsePlan(readJson(file))
+  const workspace = await currentWorkspace()
+  const run = await createRun(plan.goal)
+  const orchestra: Orchestra = {
+    v: 1,
+    id: newId('o'),
+    at: new Date().toISOString(),
+    run,
+    workspace,
+    plan
+  }
+  saveOrchestra(orchestra)
+  const pairs = concurrentPairs(plan.tasks)
+  return {
+    orchestra: orchestra.id,
+    run,
+    tasks: plan.tasks.map((task) => ({
+      start: `${orchestra.id}/${task.id}`,
+      where: task.workspace ?? placementOf(plan, task),
+      after: task.after,
+      alongside: pairs
+        .filter((pair) => pair.includes(task))
+        .map(([a, b]) => (a === task ? b.id : a.id))
+    }))
+  }
+}
+
+async function run([command, first, second, ...rest]: string[]): Promise<unknown> {
+  if (rest.length > 0 || (second !== undefined && command !== 'open' && command !== 'result')) {
+    throw new BadInputError(USAGE)
+  }
+  switch (command) {
+    case 'assign':
+      return assignTask(parseAssignRequest(readJson(first)), loadJevSettings())
+    case 'plan':
+      return savePlan(first)
+    case 'start': {
+      const { orchestra, task } = findTask(first)
+      return startTask(orchestra, task)
+    }
+    case 'result': {
+      const { orchestra, task } = findTask(first)
+      const result = RESULTS.find((known) => known === second)
+      if (!result) {
+        throw new BadInputError(`result must be one of ${RESULTS.join(', ')}`)
+      }
+      return recordResult(orchestra, task, result)
+    }
+    case 'log':
+      return readDecisions(findOrchestra(first).id)
+    case 'open': {
+      const request = first ? readInput(second).trim() : ''
+      if (!first || !request) {
+        throw new BadInputError(USAGE)
+      }
+      return openConductor(first, request)
+    }
+    default:
+      throw new BadInputError(USAGE)
+  }
+}
+
+function exitCodeOf(error: unknown): number {
+  if (
+    error instanceof BadInputError ||
+    error instanceof ForbiddenFieldError ||
+    error instanceof PlanError
+  ) {
+    return EXIT.badInput
+  }
+  if (error instanceof NotNowError) {
+    return EXIT.notNow
+  }
+  return error instanceof RecordError ? EXIT.notRecorded : EXIT.failed
 }
 
 export async function main(argv: string[]): Promise<void> {
   try {
-    process.exitCode = await run(argv)
+    process.stdout.write(`${JSON.stringify(await run(argv), null, 2)}\n`)
   } catch (error) {
-    const badInput = error instanceof BadInputError || error instanceof ForbiddenFieldError
     process.stderr.write(`${error instanceof Error ? error.message : 'unexpected error'}\n`)
-    process.exitCode = badInput ? EXIT.badInput : EXIT.failed
+    process.exitCode = exitCodeOf(error)
   }
 }
