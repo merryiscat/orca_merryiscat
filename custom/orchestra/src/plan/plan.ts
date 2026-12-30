@@ -1,5 +1,11 @@
 import { findSecret } from '../judge/secret-scan.ts'
-import { TIERS, type TaskKind, type Tier } from '../rules/assignment.ts'
+import {
+  SENIOR_MODELS,
+  TIERS,
+  type SeniorModel,
+  type TaskKind,
+  type Tier
+} from '../rules/assignment.ts'
 import { normalizeScope, sharedScopes } from './scope-overlap.ts'
 
 export type PlanTask = {
@@ -13,6 +19,8 @@ export type PlanTask = {
   after: string[]
   guess: Tier
   notes?: string
+  /** Who reviews or judges; ordinary work is assigned instead. */
+  seniorModel?: SeniorModel
   repo?: string
   /** An existing workspace to use instead of the one the plan would pick. */
   workspace?: string
@@ -39,6 +47,7 @@ const TASK_FIELDS = new Set([
   'after',
   'guess',
   'notes',
+  'seniorModel',
   'repo',
   'workspace'
 ])
@@ -85,6 +94,10 @@ function readTask(value: unknown, position: number, problems: string[]): PlanTas
   if (!guess) {
     problem(`guess must be one of ${TIERS.join(', ')}`)
   }
+  const seniorModel = SENIOR_MODELS.find((known) => known === raw.seniorModel)
+  if (raw.seniorModel !== undefined && (!seniorModel || kind === 'work')) {
+    problem(`seniorModel is only for integrate, review and judge: ${SENIOR_MODELS.join(', ')}`)
+  }
   const entries = list('scope')
   // Reviews and judgements change nothing, so only they may leave the scope empty.
   if (entries.length === 0 && (kind === 'work' || kind === 'integrate')) {
@@ -108,6 +121,7 @@ function readTask(value: unknown, position: number, problems: string[]): PlanTas
     after: list('after'),
     guess: guess ?? 'normal',
     notes: optional('notes'),
+    seniorModel,
     repo: optional('repo'),
     workspace: optional('workspace')
   }

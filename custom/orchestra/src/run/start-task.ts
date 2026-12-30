@@ -102,7 +102,12 @@ export async function startTask(orchestra: Orchestra, task: PlanTask): Promise<D
 
   const { goal, scope, verify, notes } = task
   const decision = await assignTask(
-    { kind: task.kind, guess: task.guess, summary: { goal, scope, verify, notes } },
+    {
+      kind: task.kind,
+      guess: task.guess,
+      seniorModel: task.seniorModel,
+      summary: { goal, scope, verify, notes }
+    },
     loadJevSettings()
   )
 

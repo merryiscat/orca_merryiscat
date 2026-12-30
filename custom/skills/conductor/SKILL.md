@@ -44,7 +44,7 @@ description: 오케스트라 지휘자의 절차. 요청을 작업으로 나눠 
 - `goal`, `scope`, `verify`, `notes`로 난이도를 판단한다. 원인을 아는지, 어떻게 확인하는지를 `notes`와 `verify`에 적는다. 코드와 비밀 값은 넣지 않는다.
 - `guess`는 네 추정이다. `easy`는 문구·이름 변경이나 정해진 패턴 반복, `normal`은 범위가 분명한 기능이나 원인이 밝혀진 버그, `hard`는 원인 불명 버그나 여러 모듈의 설계 변경.
 - 다른 작업의 결과가 있어야 하면 `after`에 그 작업의 `id`를 적는다.
-- `kind`를 적지 않으면 일반 작업이다. 합치기는 `integrate`, 검토는 `review`, 판정은 `judge`.
+- `kind`를 적지 않으면 일반 작업이다. 합치기는 `integrate`, 검토는 `review`, 판정은 `judge`. 이 셋은 Fable이 맡고, Codex에게 맡기려면 `seniorModel`에 `gpt-6.3-astra`를 적는다.
 - 이미 있는 워크스페이스에서 해야 하면 `workspace`에, 다른 저장소의 일이면 `repo`에 오르카의 이름을 적는다.
 
 `orchestra plan <파일>`로 검사한다. 두 작업이 같은 파일을 고친다고 나오면 그 파일을 한 작업에만 주거나 `after`로 차례를 정해 다시 검사한다.

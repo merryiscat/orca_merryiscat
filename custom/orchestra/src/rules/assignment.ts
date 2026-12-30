@@ -6,7 +6,8 @@ export type Effort = (typeof EFFORTS)[number]
 
 export type TaskKind = 'work' | 'integrate' | 'review' | 'judge'
 export type Model = 'sonnet' | 'opus' | 'fable' | 'gpt-6.3-astra'
-export type SeniorModel = Extract<Model, 'fable' | 'gpt-6.3-astra'>
+export const SENIOR_MODELS = ['fable', 'gpt-6.3-astra'] as const satisfies readonly Model[]
+export type SeniorModel = (typeof SENIOR_MODELS)[number]
 
 /** Probabilities of the three options, lowest option first. */
 export type Triple = readonly [number, number, number]
