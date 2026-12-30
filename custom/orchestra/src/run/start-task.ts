@@ -14,6 +14,7 @@ import {
   type TaskResult,
   type UsedAssignment
 } from '../records/record-store.ts'
+import { readSpentLimits, withinLimits } from '../rules/model-limits.ts'
 import { isRecord, orca, OrcaError, textField, type OrcaResult } from './orca-command.ts'
 import { workerBrief } from './worker-brief.ts'
 
@@ -111,6 +112,9 @@ export async function startTask(orchestra: Orchestra, task: PlanTask): Promise<D
     loadJevSettings()
   )
 
+  const accounts = await orca(['account', 'list']).catch(() => null)
+  const rule = withinLimits(decision.rule, readSpentLimits(accounts))
+
   const folder = await mkdtemp(join(tmpdir(), 'orchestra-'))
   try {
     const brief = join(folder, 'brief.md')
@@ -137,9 +141,10 @@ export async function startTask(orchestra: Orchestra, task: PlanTask): Promise<D
       prev: previous?.id ?? null,
       summary: goal,
       ...decision,
+      rule,
       where: place
     })
-    const { agent, model, effort } = decision.rule
+    const { agent, model, effort } = rule
     let receipt: OrcaResult
     let dispatch: string
     try {

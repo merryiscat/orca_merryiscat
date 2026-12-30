@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { assignFromJudgement, EFFORTS, TIERS, type Judgement } from './assignment.ts'
+import { assignFromJudgement, assignSenior, EFFORTS, TIERS, type Judgement } from './assignment.ts'
+import { readSpentLimits, withinLimits } from './model-limits.ts'
 
 const calm: Judgement = {
   difficulty: [1, 0, 0],
@@ -79,4 +80,26 @@ test('signals never lower the first choice, and only they reach past high', () =
       }
     }
   }
+})
+
+test('a spent limit hands work on, and only once it is really spent', () => {
+  const later = Date.now() + 60_000
+  const accounts = (fable: number, astra: number, resetsAt = later): object => ({
+    rateLimits: {
+      claude: { fableWeekly: { usedPercent: fable, resetsAt } },
+      codex: { session: { usedPercent: astra, resetsAt }, weekly: null }
+    }
+  })
+  const chosen = (from: 'fable' | 'gpt-6.3-astra', state: unknown): string => {
+    const { agent, model, effort } = withinLimits(assignSenior(from), readSpentLimits(state))
+    return `${agent} ${model} ${effort}`
+  }
+  assert.equal(chosen('fable', accounts(80, 0)), 'claude fable high')
+  assert.equal(chosen('fable', accounts(99, 0)), 'claude fable high')
+  assert.equal(chosen('fable', accounts(100, 0)), 'claude opus high')
+  assert.equal(chosen('fable', accounts(100, 0, Date.now() - 1)), 'claude fable high')
+  assert.equal(chosen('gpt-6.3-astra', accounts(0, 99)), 'codex gpt-6.3-astra high')
+  assert.equal(chosen('gpt-6.3-astra', accounts(0, 100)), 'claude fable high')
+  assert.equal(chosen('gpt-6.3-astra', accounts(100, 100)), 'claude opus high')
+  assert.equal(chosen('fable', null), 'claude fable high')
 })
