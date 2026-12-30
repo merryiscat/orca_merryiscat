@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, beforeEach, test } from 'node:test'
@@ -74,7 +74,9 @@ const upstreamCommit = (file: string, text: string): string => {
   return hash
 }
 
-function sync(check = PASS, worktree = at('home', 'sync', 'worktree')) {
+const WORKTREE = 'home/sync/worktree'
+
+function sync(check = PASS, worktree = at(WORKTREE)) {
   const before = { upstream: refs('upstream'), origin: refs('origin'), person: personsFolder() }
   const result = spawnSync(
     process.execPath,
@@ -103,10 +105,10 @@ test('a conflict keeps merryiscat back until someone resolves it', () => {
     assert.deepEqual(report.merge.conflicts, ['shared.txt'])
     assert.equal(origin['refs/heads/main'], theirs)
     assert.equal(origin['refs/heads/merryiscat'], before['refs/heads/merryiscat'])
-    assert.equal(git('home/sync/worktree', 'rev-parse', 'MERGE_HEAD'), theirs)
+    assert.equal(git(WORKTREE, 'rev-parse', 'MERGE_HEAD'), theirs)
   }
 
-  const resolved = commit('home/sync/worktree', 'shared.txt', 'both')
+  const resolved = commit(WORKTREE, 'shared.txt', 'both')
   const { exit, origin } = sync()
   assert.equal(exit, 10)
   assert.equal(origin['refs/heads/merryiscat'], resolved)
@@ -119,7 +121,7 @@ test('a failing check keeps merryiscat back, and the merge waits for the next ru
   assert.equal(failed.report.status, 'checks_failed')
   assert.equal(failed.origin['refs/heads/main'], theirs)
   assert.equal(failed.origin['refs/heads/merryiscat'], failed.before['refs/heads/merryiscat'])
-  const merge = git('home/sync/worktree', 'rev-parse', 'HEAD')
+  const merge = git(WORKTREE, 'rev-parse', 'HEAD')
 
   const passed = sync()
   assert.equal(passed.exit, 10)
@@ -156,7 +158,7 @@ test('nothing is pushed when the fork main or the local main has diverged', () =
 
 test('unpushed commits in the worktree survive the fork branch moving on', () => {
   sync()
-  const unpushed = commit('home/sync/worktree', 'fix.txt', 'by hand')
+  const unpushed = commit(WORKTREE, 'fix.txt', 'by hand')
   git('.', 'clone', '-q', '-b', 'merryiscat', at('origin'), 'elsewhere')
   const pushed = commit('elsewhere', 'other.txt', 'from another folder')
   git('elsewhere', 'push', '-q', 'origin', 'merryiscat')
@@ -171,14 +173,14 @@ test('unpushed commits in the worktree survive the fork branch moving on', () =>
 
 test('uncommitted work in the worktree is left alone', () => {
   sync()
-  writeFileSync(at('home', 'sync', 'worktree', 'shared.txt'), 'in progress')
+  writeFileSync(at(WORKTREE, 'shared.txt'), 'in progress')
   const theirs = upstreamCommit('shared.txt', 'theirs')
   const { exit, report, before, origin } = sync()
   assert.equal(exit, 0)
   assert.equal(report.status, 'worktree_busy')
   assert.equal(origin['refs/heads/main'], theirs)
   assert.equal(origin['refs/heads/merryiscat'], before['refs/heads/merryiscat'])
-  assert.equal(readFileSync(at('home', 'sync', 'worktree', 'shared.txt'), 'utf8'), 'in progress')
+  assert.equal(readFileSync(at(WORKTREE, 'shared.txt'), 'utf8'), 'in progress')
 })
 
 test("the person's folder is never used as the worktree, nor its checked-out main moved", () => {
@@ -188,13 +190,14 @@ test("the person's folder is never used as the worktree, nor its checked-out mai
   upstreamCommit('shared.txt', 'theirs')
 
   assert.equal(sync(PASS, at('mine')).exit, 1)
+  assert.equal(sync(PASS, at('mine', 'inner')).exit, 1)
   const { exit, origin } = sync()
   assert.equal(exit, 10)
   assert.equal(git('origin', 'show', `${origin['refs/heads/merryiscat']}:shared.txt`), 'theirs')
 })
 
 test('a live lock stops the run and a dead one does not', () => {
-  const lock = at('home', 'sync', 'lock')
+  const lock = at('home', 'sync', 'lock.1')
   mkdirSync(at('home', 'sync'), { recursive: true })
   const theirs = upstreamCommit('new.txt', 'new')
 
@@ -209,5 +212,48 @@ test('a live lock stops the run and a dead one does not', () => {
   const taken = sync()
   assert.equal(taken.exit, 10)
   assert.equal(taken.origin['refs/heads/main'], theirs)
-  assert.equal(existsSync(lock), false)
+  assert.equal(sync().exit, 10)
+})
+
+test('nothing reaches upstream when origin pushes there under another spelling', () => {
+  upstreamCommit('new.txt', 'new')
+  git('mine', 'remote', 'set-url', '--push', 'origin', `file://${at('upstream')}/`)
+  assert.equal(sync().exit, 1)
+})
+
+test('ignored files in the worktree are not overwritten by a merge', () => {
+  sync()
+  const exclude = git(WORKTREE, 'rev-parse', '--path-format=absolute', '--git-path', 'info/exclude')
+  writeFileSync(exclude, '*.local\n')
+  writeFileSync(at(WORKTREE, 'fork.local'), 'by hand')
+  writeFileSync(at(WORKTREE, 'upstream.local'), 'by hand')
+
+  git('.', 'clone', '-q', '-b', 'merryiscat', at('origin'), 'elsewhere')
+  commit('elsewhere', 'fork.local', 'tracked')
+  git('elsewhere', 'push', '-q', 'origin', 'merryiscat')
+  assert.equal(sync().report.status, 'worktree_busy')
+  assert.equal(readFileSync(at(WORKTREE, 'fork.local'), 'utf8'), 'by hand')
+
+  rmSync(at(WORKTREE, 'fork.local'))
+  upstreamCommit('upstream.local', 'tracked')
+  const { report, before, origin } = sync()
+  assert.equal(report.status, 'worktree_busy')
+  assert.equal(readFileSync(at(WORKTREE, 'upstream.local'), 'utf8'), 'by hand')
+  assert.equal(origin['refs/heads/merryiscat'], before['refs/heads/merryiscat'])
+})
+
+test("another task's detached worktree is refused, so its commits are not pushed", () => {
+  git('mine', 'worktree', 'add', '-q', '--detach', at('other'), 'merryiscat')
+  commit('other', 'other.txt', 'not for merryiscat')
+  const { exit, before, origin } = sync(PASS, at('other'))
+  assert.equal(exit, 1)
+  assert.equal(origin['refs/heads/merryiscat'], before['refs/heads/merryiscat'])
+})
+
+test('nothing is pushed when HEAD moves during the checks', () => {
+  upstreamCommit('new.txt', 'new')
+  const { exit, report, before, origin } = sync('git commit -q --allow-empty -m moved')
+  assert.equal(exit, 0)
+  assert.equal(report.status, 'worktree_busy')
+  assert.equal(origin['refs/heads/merryiscat'], before['refs/heads/merryiscat'])
 })

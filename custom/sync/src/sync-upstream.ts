@@ -1,8 +1,10 @@
-import { updateForkMain } from './fork-main.ts'
+import { fetchBranch, updateForkMain } from './fork-main.ts'
+import { pushToFork, refuseSharedRemote } from './fork-remote.ts'
 import { commitOf, git } from './git.ts'
-import { changedFiles, describeFiles, mergeUpstream, openWorktree } from './merge-worktree.ts'
+import { changedFiles, describeFiles, mergeUpstream } from './merge-worktree.ts'
+import { openWorktree } from './open-worktree.ts'
 import { findOrchestrationChanges } from './orchestration-changes.ts'
-import { installIfNeeded, runCheck } from './run-checks.ts'
+import { installIfNeeded, runCheck, type CheckResult } from './run-checks.ts'
 import { HandNeededError, type SyncProgress, type SyncStatus } from './sync-report.ts'
 
 export type SyncOptions = {
@@ -15,25 +17,30 @@ export type SyncOptions = {
 export const DEFAULT_CHECKS = ['pnpm tc:node', 'pnpm tc:cli', 'pnpm tc:web']
 export const DEFAULT_INSTALL = 'pnpm install --frozen-lockfile'
 
-async function refuseSharedRemote(repo: string): Promise<void> {
-  const upstream = await git(repo, 'remote', 'get-url', '--all', 'upstream')
-  const origin = await git(repo, 'remote', 'get-url', '--push', '--all', 'origin')
-  const shared = origin.split('\n').find((url) => upstream.split('\n').includes(url))
-  if (shared) {
-    throw new Error('origin pushes to the upstream repository')
-  }
-}
-
-async function verify(options: SyncOptions, progress: SyncProgress): Promise<void> {
+async function verify(options: SyncOptions, commit: string, progress: SyncProgress): Promise<void> {
   const { worktree, checks } = options
+  const keep = (result: CheckResult): void => {
+    progress.checks.push(result)
+    // The shell's own codes for a command it could not start.
+    if (result.exit === 126 || result.exit === 127) {
+      throw new Error(`could not run ${result.command}: ${result.tail}`)
+    }
+  }
   const installed = await installIfNeeded(options.install, worktree)
   if (installed) {
-    progress.checks.push(installed)
+    keep(installed)
   }
   if (installed?.ok !== false) {
     for (const command of checks) {
-      progress.checks.push(await runCheck(command, worktree))
+      keep(await runCheck(command, worktree))
     }
+  }
+  const head = await commitOf(worktree, 'HEAD')
+  if (head !== commit) {
+    throw new HandNeededError(
+      'worktree_busy',
+      `HEAD moved from ${commit} to ${head} during the checks`
+    )
   }
   const failed = progress.checks.filter(({ ok }) => !ok).map(({ command }) => command)
   if (failed.length > 0) {
@@ -53,21 +60,22 @@ export async function syncUpstream(
   const { worktree } = options
   const repo = await git(options.repo, 'rev-parse', '--show-toplevel')
   await refuseSharedRemote(repo)
-  const upstream = await updateForkMain(repo, progress)
+  const { received, upstream } = await updateForkMain(repo, progress)
 
-  const before = await commitOf(repo, 'refs/remotes/origin/merryiscat')
+  const before = await fetchBranch(repo, 'origin', 'merryiscat')
   progress.merryiscat = { before, after: before, pushed: false }
-  progress.orchestration = await findOrchestrationChanges(repo, upstream, before)
+  progress.orchestration = await findOrchestrationChanges(repo, upstream, [before, received])
 
   progress.worktree = worktree
   await openWorktree(repo, worktree, before)
   const merged = await mergeUpstream(worktree, before, upstream, progress)
-  if (merged === before) {
-    return progress.main?.pushed ? 'synced' : 'up_to_date'
+  if (merged !== before) {
+    await verify(options, merged, progress)
+    await pushToFork(repo, merged, 'merryiscat')
+    progress.merryiscat = { before, after: merged, pushed: true }
   }
-  await verify(options, progress)
-  // The checked commit, not HEAD: somebody may commit in the worktree meanwhile.
-  await git(worktree, 'push', 'origin', `${merged}:refs/heads/merryiscat`)
-  progress.merryiscat = { before, after: merged, pushed: true }
-  return progress.orchestration.changed ? 'orchestration_changed' : 'synced'
+  if (progress.orchestration.changed) {
+    return 'orchestration_changed'
+  }
+  return progress.main?.pushed || merged !== before ? 'synced' : 'up_to_date'
 }

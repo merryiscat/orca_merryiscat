@@ -1,5 +1,13 @@
+import { pushToFork } from './fork-remote.ts'
 import { commitOf, findCommit, git, isAncestor, tryGit } from './git.ts'
 import { HandNeededError, type SyncProgress } from './sync-report.ts'
+
+/** Names the tracking ref, so a clone with a narrower fetch setting cannot leave it stale. */
+export async function fetchBranch(repo: string, remote: string, branch: string): Promise<string> {
+  const tracking = `refs/remotes/${remote}/${branch}`
+  await git(repo, 'fetch', '--no-tags', remote, `+refs/heads/${branch}:${tracking}`)
+  return commitOf(repo, tracking)
+}
 
 async function moveLocalMain(
   repo: string,
@@ -28,12 +36,13 @@ async function moveLocalMain(
   return code === 0 ? 'moved' : 'unchanged'
 }
 
-/** Brings the fork's main up to upstream's and returns that commit. */
-export async function updateForkMain(repo: string, progress: SyncProgress): Promise<string> {
-  await git(repo, 'fetch', '--no-tags', 'upstream', 'main')
-  await git(repo, 'fetch', '--no-tags', 'origin', 'main', 'merryiscat')
-  const upstream = await commitOf(repo, 'refs/remotes/upstream/main')
-  const before = await commitOf(repo, 'refs/remotes/origin/main')
+/** Brings the fork's main from `received` up to `upstream`. */
+export async function updateForkMain(
+  repo: string,
+  progress: SyncProgress
+): Promise<{ received: string; upstream: string }> {
+  const upstream = await fetchBranch(repo, 'upstream', 'main')
+  const before = await fetchBranch(repo, 'origin', 'main')
   const main = { before, after: before, pushed: false, local: null }
   progress.main = main
 
@@ -52,9 +61,9 @@ export async function updateForkMain(repo: string, progress: SyncProgress): Prom
   }
 
   if (before !== upstream) {
-    await git(repo, 'push', 'origin', `${upstream}:refs/heads/main`)
+    await pushToFork(repo, upstream, 'main')
     progress.main = { ...main, after: upstream, pushed: true }
   }
   progress.main.local = await moveLocalMain(repo, upstream)
-  return upstream
+  return { received: before, upstream }
 }

@@ -1,29 +1,10 @@
-import { existsSync, readdirSync, realpathSync } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { commitOf, findCommit, git, gitError, isAncestor, tryGit } from './git.ts'
+import { findOverwritten } from './overwritten-files.ts'
 import { HandNeededError, type SyncProgress } from './sync-report.ts'
 
 const UNFINISHED = ['rebase-merge', 'rebase-apply', 'CHERRY_PICK_HEAD', 'REVERT_HEAD']
-
-async function gitPath(cwd: string, ...args: string[]): Promise<string> {
-  return realpathSync(resolve(cwd, await git(cwd, 'rev-parse', ...args)))
-}
-
-/** Makes the worktree, or refuses a folder that is somebody's checkout. */
-export async function openWorktree(repo: string, path: string, start: string): Promise<void> {
-  if (!existsSync(path) || readdirSync(path).length === 0) {
-    await git(repo, 'worktree', 'add', '--detach', path, start)
-    return
-  }
-  const top = await gitPath(path, '--show-toplevel')
-  const common = await gitPath(path, '--git-common-dir')
-  if (top !== realpathSync(path) || common !== (await gitPath(repo, '--git-common-dir'))) {
-    throw new Error(`${path} is not a worktree of ${repo}`)
-  }
-  if (top === realpathSync(repo) || common === (await gitPath(path, '--git-dir'))) {
-    throw new Error(`${path} is a working checkout; --worktree needs a folder of its own`)
-  }
-}
 
 export async function changedFiles(worktree: string): Promise<string[]> {
   const status = await git(worktree, 'status', '--porcelain', '--no-renames', '-z')
@@ -72,6 +53,16 @@ async function refuseIfBusy(worktree: string, progress: SyncProgress): Promise<v
   }
 }
 
+async function refuseOverwriting(worktree: string, commit: string): Promise<void> {
+  const files = await findOverwritten(worktree, commit)
+  if (files.length > 0) {
+    throw new HandNeededError(
+      'worktree_busy',
+      `the merge would overwrite untracked ${describeFiles(files)}`
+    )
+  }
+}
+
 async function mergeInto(
   worktree: string,
   commit: string,
@@ -81,6 +72,7 @@ async function mergeInto(
   if (await isAncestor(worktree, commit, 'HEAD')) {
     return
   }
+  await refuseOverwriting(worktree, commit)
   // Auto-staged old resolutions would hide the conflict from this report.
   const args = ['-c', 'rerere.autoUpdate=false', 'merge', '--no-ff', '-m', `Merge ${name}`, commit]
   const result = await tryGit(worktree, ...args)
@@ -103,6 +95,7 @@ export async function mergeUpstream(
 ): Promise<string> {
   await refuseIfBusy(worktree, progress)
   if (await isAncestor(worktree, 'HEAD', branch)) {
+    await refuseOverwriting(worktree, branch)
     await git(worktree, 'merge', '--ff-only', branch)
   }
   progress.merge = { result: 'nothing_new', conflicts: [] }

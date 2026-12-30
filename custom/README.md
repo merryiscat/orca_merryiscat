@@ -65,11 +65,14 @@
 - `custom/sync/src/sync-upstream.ts` — 받기, 병합, 검사, 올리기의 차례와 기본 검사·설치 명령
 - `custom/sync/src/sync-upstream.test.ts` — 잘못 올리기, 커밋·변경 손실, 잠금 테스트
 - `custom/sync/src/fork-main.ts` — 갈라졌는지 보고 포크와 로컬 `main`을 앞으로 옮기는 코드
-- `custom/sync/src/merge-worktree.ts` — 따로 둔 worktree를 열고, 손대는 중인지 보고, 병합하는 코드
-- `custom/sync/src/run-checks.ts` — 검사 명령과, 잠금 파일이 바뀌었을 때만 설치 명령을 돌리는 코드
+- `custom/sync/src/fork-remote.ts` — `origin`과 `upstream`이 같은 저장소인지 보고 포크에 올리는 코드
+- `custom/sync/src/open-worktree.ts` — 따로 둔 worktree를 만들거나, 이 명령이 만든 것인지 보고 여는 코드
+- `custom/sync/src/merge-worktree.ts` — worktree를 누가 손대는 중인지 보고 병합하는 코드
+- `custom/sync/src/overwritten-files.ts` — 병합이 덮어쓸 추적 안 된 파일 찾기
+- `custom/sync/src/run-checks.ts` — 검사 명령과, 의존성 파일이 바뀌었을 때만 설치 명령을 돌리는 코드
 - `custom/sync/src/orchestration-changes.ts` — 오케스트레이션 쪽 경로 목록과 그곳을 고친 원본 커밋 찾기
 - `custom/sync/src/sync-report.ts` — 결과의 모양과 상태별 끝난 번호
-- `custom/sync/src/run-lock.ts` — 한 번에 하나만 돌게 하는 잠금 파일
+- `custom/sync/src/run-lock.ts` — 한 번에 하나만 돌게 하는, 번호가 붙은 잠금 파일
 - `custom/sync/src/custom-home.ts` — 기록·잠금·worktree를 두는 폴더
 - `custom/sync/src/git.ts` — git 실행
 - `custom/skills/` — 에이전트 스킬 폴더

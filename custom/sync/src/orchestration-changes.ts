@@ -16,31 +16,32 @@ const ORCHESTRATION_PATHS = [
   'docs/site/content/docs/cli/orchestration.mdx'
 ]
 
-/** Upstream commits `branch` lacks that touch orchestration. */
+/** Upstream commits touching orchestration that at least one of `known` lacks. */
 export async function findOrchestrationChanges(
   repo: string,
   upstream: string,
-  branch: string
+  known: readonly string[]
 ): Promise<NonNullable<SyncProgress['orchestration']>> {
-  const log = await git(
-    repo,
-    'log',
-    '--full-history',
-    '--no-merges',
-    '--no-color',
-    '--no-show-signature',
-    '--format=%H %s',
-    upstream,
-    `^${branch}`,
-    '--',
-    ...ORCHESTRATION_PATHS
-  )
-  const commits = log
-    .split('\n')
-    .filter(Boolean)
-    .map((line) => {
+  const found = new Map<string, string>()
+  for (const commit of known) {
+    const log = await git(
+      repo,
+      'log',
+      '--full-history',
+      '--no-merges',
+      '--no-color',
+      '--no-show-signature',
+      '--format=%H %s',
+      upstream,
+      `^${commit}`,
+      '--',
+      ...ORCHESTRATION_PATHS
+    )
+    for (const line of log.split('\n').filter(Boolean)) {
       const space = line.indexOf(' ')
-      return { hash: line.slice(0, space), subject: line.slice(space + 1) }
-    })
+      found.set(line.slice(0, space), line.slice(space + 1))
+    }
+  }
+  const commits = [...found].map(([hash, subject]) => ({ hash, subject }))
   return { changed: commits.length > 0, commits }
 }

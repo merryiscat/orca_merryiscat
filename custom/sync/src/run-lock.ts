@@ -1,4 +1,4 @@
-import { linkSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { linkSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { syncHome } from './custom-home.ts'
 
@@ -38,45 +38,48 @@ function linkIfFree(from: string, to: string): boolean {
   }
 }
 
-/** Takes the lock and returns its release; throws while another live run holds it. */
+function lockNumbers(folder: string): number[] {
+  return readdirSync(folder)
+    .map((name) => Number(/^lock\.(\d+)$/.exec(name)?.[1] ?? 0))
+    .filter((number) => number > 0)
+}
+
+/**
+ * Takes the lock and returns its release; throws while another live run holds it.
+ * The highest-numbered file is the lock, and taking over means creating the next number,
+ * which only one run can do. Numbers never go back, so a stale reader cannot win an old one.
+ */
 export function takeLock(): () => void {
-  const lock = join(syncHome(), 'lock')
-  const mine = `${lock}.${process.pid}`
-  const moved = `${mine}.old`
-  const content = `${process.pid}\n${new Date().toISOString()}\n`
-  mkdirSync(syncHome(), { recursive: true, mode: 0o700 })
+  const folder = syncHome()
+  const lockAt = (number: number): string => join(folder, `lock.${number}`)
+  mkdirSync(folder, { recursive: true, mode: 0o700 })
   // Linking a finished file means nobody can read a lock without its pid.
-  writeFileSync(mine, content, { mode: 0o600 })
+  const draft = join(folder, `lock-${process.pid}`)
+  writeFileSync(draft, `${process.pid}\n${new Date().toISOString()}\n`, { mode: 0o600 })
   try {
-    while (!linkIfFree(mine, lock)) {
-      const held = readIfPresent(lock)
-      if (held === null) {
+    for (;;) {
+      const newest = Math.max(0, ...lockNumbers(folder))
+      const pid = Number.parseInt(readIfPresent(lockAt(newest)) ?? '', 10)
+      if (pid > 0 && pid !== process.pid && isAlive(pid)) {
+        throw new Error(`another run (pid ${pid}) holds ${lockAt(newest)}`)
+      }
+      const number = newest + 1
+      const lock = lockAt(number)
+      if (!linkIfFree(draft, lock)) {
         continue
       }
-      const pid = Number.parseInt(held, 10)
-      if (pid > 0 && pid !== process.pid && isAlive(pid)) {
-        throw new Error(`another run (pid ${pid}) holds ${lock}`)
+      const numbers = lockNumbers(folder)
+      // An old number frees up once a newer holder clears it; that is not a win.
+      if (Math.max(...numbers, number) > number) {
+        rmSync(lock, { force: true })
+        continue
       }
-      try {
-        renameSync(lock, moved)
-      } catch (error) {
-        if (errorCode(error) === 'ENOENT') {
-          continue
-        }
-        throw error
+      for (const old of numbers.filter((other) => other < number)) {
+        rmSync(lockAt(old), { force: true })
       }
-      // Someone else may have replaced the dead lock first; theirs goes back.
-      if (readIfPresent(moved) !== held) {
-        linkIfFree(moved, lock)
-      }
+      return () => writeFileSync(lock, 'released\n')
     }
   } finally {
-    rmSync(mine, { force: true })
-    rmSync(moved, { force: true })
-  }
-  return () => {
-    if (readIfPresent(lock) === content) {
-      rmSync(lock, { force: true })
-    }
+    rmSync(draft, { force: true })
   }
 }

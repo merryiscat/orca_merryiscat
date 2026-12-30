@@ -51,15 +51,19 @@ export function runCheck(command: string, cwd: string): Promise<CheckResult> {
   })
 }
 
-/** Runs the install only when the lockfile differs from the last installed one. */
+function isDependencyFile(line: string): boolean {
+  return /[ /]package\.json$| pnpm-(?:lock|workspace)\.yaml$/.test(line)
+}
+
+/** Runs the install only when a tracked dependency file differs from the last install. */
 export async function installIfNeeded(
   command: string,
   worktree: string
 ): Promise<CheckResult | null> {
-  const lockfile = join(worktree, 'pnpm-lock.yaml')
-  const wanted = existsSync(lockfile)
-    ? createHash('sha256').update(readFileSync(lockfile)).digest('hex')
-    : 'none'
+  const files = await git(worktree, 'ls-tree', '-r', '--format=%(objectname) %(path)', 'HEAD')
+  const wanted = createHash('sha256')
+    .update(files.split('\n').filter(isDependencyFile).join('\n'))
+    .digest('hex')
   const marker = resolve(
     worktree,
     await git(worktree, 'rev-parse', '--git-path', 'sync-upstream-installed')
