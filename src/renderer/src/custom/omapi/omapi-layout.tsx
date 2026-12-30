@@ -87,7 +87,7 @@ export function OmapiFold({
   )
 }
 
-export type OmapiTableRow = { key: string | number; cells: readonly React.ReactNode[] }
+type OmapiTableRow = { key: string | number; cells: readonly React.ReactNode[] }
 
 export function OmapiTable({
   columns,

@@ -10,7 +10,7 @@ import {
   type LucideIcon
 } from 'lucide-react'
 import type { Translate } from '@/i18n/use-translate'
-import type { OmapiScreen } from '../../../../shared/custom/omapi-screens'
+import type { OmapiScreen } from '#shared/custom/omapi-screens'
 
 export const OMAPI_SCREEN_ICON: Record<OmapiScreen, LucideIcon> = {
   dashboard: LayoutDashboard,

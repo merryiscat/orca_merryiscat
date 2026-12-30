@@ -1,6 +1,6 @@
-import { ARCH_UPLOAD_PART_CHARS } from '../../../../shared/rpc-contract/custom-params'
-import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { ARCH_UPLOAD_PART_CHARS } from '#shared/rpc-contract/custom-params'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 
 const TIMEOUT_MS = 30_000

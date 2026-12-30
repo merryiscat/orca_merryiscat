@@ -1,6 +1,6 @@
 import type React from 'react'
-import { OMAPI_CONTENT } from '../../../../../shared/custom/omapi-screen-content'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { OMAPI_CONTENT } from '#shared/custom/omapi-screen-content'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { RailPageBody } from '@/components/rail-page/RailPage'
 import { useTranslate } from '@/i18n/use-translate'
 import { OmapiReadBody } from '../OmapiReadState'

@@ -10,7 +10,7 @@
 | `skills/`        | 지휘자, 담당 봇, PM 봇의 절차                                              | 폴더마다 `SKILL.md`        |
 | `upstream-diff/` | 원본 파일마다 바뀐 줄이 20줄을 넘는지 검사                                 | `check-upstream-lines.mjs` |
 
-`secret-patterns.json`은 오케스트라와 오마피가 함께 쓰는, 비밀 값을 찾는 규칙이다. 앱과 서버에 더한 화면·요청은 `src/renderer/src/custom`, `src/main/custom`, `src/shared/custom`에 있고, 원본 파일에는 부르는 몇 줄만 있다.
+`secret-patterns.json`은 오케스트라와 오마피가 함께 쓰는, 비밀 값을 찾는 규칙이다. 앱과 서버에 더한 화면·요청은 `src/renderer/src/custom`, `src/main/runtime/custom`, `src/shared/custom`에 있고, 원본 파일에는 부르는 몇 줄만 있다.
 
 ## 처음 준비
 

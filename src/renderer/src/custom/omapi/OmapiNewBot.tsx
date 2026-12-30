@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
-import type { OmapiLocation } from '../../../../shared/custom/omapi-screens'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { OmapiLocation } from '#shared/custom/omapi-screens'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { NewBotDialog } from '@/components/bots/create/NewBotDialog'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'

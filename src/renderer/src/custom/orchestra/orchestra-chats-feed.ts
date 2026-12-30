@@ -1,7 +1,8 @@
 import { useSyncExternalStore } from 'react'
-import { OrchestraChatsFrame, type OrchestraChat } from '../../../../shared/custom/orchestra-chats'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { hasRuntimeRpcErrorCode } from '../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
+import { OrchestraChatsFrame, type OrchestraChat } from '#shared/custom/orchestra-chats'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { isMethodUnknown } from '#shared/older-versions/hosts-before'
+import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { subscribeRuntimeHostContactRegained } from '@/runtime/hosts/connections/runtime-host-contact-regained'
 import { subscribeRuntimeRpc } from '@/runtime/rpc/subscriptions/runtime-rpc-subscribe'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
@@ -49,9 +50,7 @@ export function followOrchestraChats(
       close?.()
       close = undefined
       publish(environmentId, { ...(hosts.get(environmentId) ?? NO_HOST), live: false })
-      const refused =
-        hasRuntimeRpcErrorCode(error, 'method_not_found') ||
-        hasRuntimeRpcErrorCode(error, 'forbidden')
+      const refused = isMethodUnknown(error) || hasRuntimeRpcErrorCode(error, 'forbidden')
       if (!refused) {
         retry = setTimeout(connect, RETRY_MS)
       }

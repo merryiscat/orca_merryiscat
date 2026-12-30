@@ -1,6 +1,6 @@
 import React from 'react'
 import { cn } from '@/lib/class-names'
-import type { OmapiScreen } from '../../../../shared/custom/omapi-screens'
+import type { OmapiScreen } from '#shared/custom/omapi-screens'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 
 export const APP_RAIL_ITEM_ATTRIBUTE = 'data-app-rail-item'

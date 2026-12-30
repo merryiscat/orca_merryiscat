@@ -12,7 +12,7 @@ import { MobileEmulatorTabIntroCallout } from '../../emulator-pane/tab-intro/Mob
 import { NewTabMenuTipSlot } from '../menu-fit/NewTabMenuTipSlot'
 import { ShellIcon } from '../../terminal/shells/ShellIcon'
 import { useAppStore } from '@/store/index'
-import { useOrchestraCreateItems } from '@/custom/orchestra/use-orchestra-create-item'
+import { useOrchestraCreateItems } from './use-orchestra-create-item'
 import { usePluginNewFiles } from '@/store/plugins/file-creation/plugin-new-files'
 import { PluginContributionIcon } from '../../plugins/PluginContributionIcon'
 import type { WindowsShellMenuEntry } from './tab-bar-windows-shell-options'
@@ -23,7 +23,7 @@ import { TabBarCreateRow } from './TabBarCreateRow'
 import {
   NEW_TAB_MENU_LAYOUT_SETTING,
   type NewTabMenuSurface
-} from '../../../../../shared/new-tab-menu/new-tab-menu-layout'
+} from '#shared/new-tab-menu/new-tab-menu-layout'
 import {
   CREATE_ROW_CHOOSE_EMULATOR_ID,
   CREATE_ROW_MOBILE_EMULATOR_ID,

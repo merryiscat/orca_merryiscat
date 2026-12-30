@@ -1,5 +1,5 @@
 import type React from 'react'
-import type { OmapiContent } from '../../../../shared/custom/omapi-screen-content'
+import type { OmapiContent } from '#shared/custom/omapi-screen-content'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 

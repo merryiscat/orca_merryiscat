@@ -3,7 +3,7 @@ import { ChevronRight, ExternalLink } from 'lucide-react'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { useTranslate } from '@/i18n/use-translate'
-import type { OrchestraReport } from '../../../../shared/custom/orchestra-chats'
+import type { OrchestraReport } from '#shared/custom/orchestra-chats'
 import { ConductorChatContext } from './conductor-chat-context'
 
 /** The language of the block `orchestra done` gives the conductor. */

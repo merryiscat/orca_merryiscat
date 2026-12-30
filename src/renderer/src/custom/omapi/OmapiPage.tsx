@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react'
-import type { OmapiLocation } from '../../../../shared/custom/omapi-screens'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { OmapiLocation } from '#shared/custom/omapi-screens'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { RailPage } from '@/components/rail-page/RailPage'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'

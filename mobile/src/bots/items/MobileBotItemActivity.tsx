@@ -36,6 +36,7 @@ import { botItemUnansweredComment } from '../../../../src/shared/bots/items/bot-
 import { MobileBotItemCommentWaitCard } from './MobileBotItemCommentWaitCard'
 import { MobileBotItemCommentCard } from './MobileBotItemCommentCard'
 import { MobileBotItemActivityIcon } from './MobileBotItemActivityIcon'
+import { useBotItemEarlierPlace, type BotItemMovedRow } from './use-bot-item-earlier-place'
 import { useMobileMessageTime } from '../../session/native-chat/transcript/messages/use-mobile-message-time'
 
 const ICON = 14
@@ -53,8 +54,10 @@ export function MobileBotItemActivity({
   answeredThisVisit,
   asking,
   hasEarlier = false,
+  earlierFailed = false,
   onLoadEarlier,
-  onExpandEarlier
+  onExpandEarlier,
+  onEarlierShown
 }: {
   /** The bot as this phone has it: a teammate's copy names who is looking. */
   viewer: Pick<Bot, 'shareViewer'>
@@ -76,9 +79,13 @@ export function MobileBotItemActivity({
   asking: boolean
   /** Host has older activity pages beyond the loaded events. */
   hasEarlier?: boolean
+  /** The last ask for those pages failed. */
+  earlierFailed?: boolean
   onLoadEarlier?: () => void
   /** Called when the reader opens collapsed earlier activity so tail-follow stops pulling them down. */
   onExpandEarlier?: () => void
+  /** Earlier activity the reader asked for was drawn; `rows` were shown before it. */
+  onEarlierShown?: (activity: HTMLElement, rows: readonly BotItemMovedRow[]) => void
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
@@ -119,6 +126,12 @@ export function MobileBotItemActivity({
   const earlierKeys = new Set(earlier.map((entry) => entry.key))
   const earlierFolded = typeof nextFold === 'object' && earlier.length > 0
   const shownEntries = earlierFolded ? recent : visibleEntries
+  const { root, keepPlace } = useBotItemEarlierPlace({
+    shown: shownEntries,
+    rowsAbove: earlierFolded || (hasEarlier && onLoadEarlier) ? 1 : 0,
+    shownFrom: `${earlierFolded}:${events[0]?.id}`,
+    onEarlierShown
+  })
   const comments = new Set(
     visibleEntries.flatMap((entry) => (entry.kind === 'comment' ? [entry.key] : []))
   )
@@ -242,14 +255,24 @@ export function MobileBotItemActivity({
       />
     )
   }
+  const loadEarlier =
+    hasEarlier && onLoadEarlier
+      ? () => {
+          keepPlace()
+          onExpandEarlier?.()
+          setFoldVisit('open')
+          onLoadEarlier()
+        }
+      : null
   return (
-    <View>
+    <View ref={root}>
       {earlierFolded ? (
         <Pressable
           testID="bot-item-show-earlier"
           accessibilityRole="button"
           accessibilityState={{ expanded: false }}
           onPress={() => {
+            keepPlace()
             onExpandEarlier?.()
             setFoldVisit('open')
           }}
@@ -262,14 +285,21 @@ export function MobileBotItemActivity({
             })}
           </Text>
         </Pressable>
-      ) : hasEarlier && onLoadEarlier ? (
+      ) : loadEarlier && earlierFailed ? (
+        <View style={styles.earlierFailed} accessibilityRole="alert">
+          <Text style={styles.earlierFailedText}>
+            {t('bots.items.view.earlierFailed', 'Couldn’t show earlier.')}
+          </Text>
+          <MobileBotTextButton
+            label={t('bots.items.retry', 'Retry')}
+            accent
+            onPress={loadEarlier}
+          />
+        </View>
+      ) : loadEarlier ? (
         <MobileBotTextButton
           label={t('bots.items.view.showEarlier', 'Show earlier')}
-          onPress={() => {
-            onExpandEarlier?.()
-            setFoldVisit('open')
-            onLoadEarlier()
-          }}
+          onPress={loadEarlier}
         />
       ) : null}
       {shownEntries.map(renderEntry)}

@@ -9,8 +9,8 @@ import {
   TASK_STATES,
   type OrchestraTask,
   type OrchestraTaskState
-} from '../../../../shared/custom/orchestra-chats'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/custom/orchestra-chats'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { ConductorChatContext } from './conductor-chat-context'
 import { useOrchestraChat } from './orchestra-chats-feed'
 

@@ -1,8 +1,8 @@
 import { useMemo } from 'react'
-import type { Bot } from '../../../../shared/bot-types'
-import { structuredAgentSessionTabId } from '../../../../shared/agent-session/view/structured-agent-session-projection'
-import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { Bot } from '#shared/bot-types'
+import { structuredAgentSessionTabId } from '#shared/agent-session/view/structured-agent-session-projection'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { openBotChat, useHostBots } from '@/lib/bot-catalog'
 import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
@@ -17,7 +17,7 @@ export const PM_BOT = 'PM 봇'
 export const DRAWING_BOT = '설계 도우미'
 export const projectBotName = (project: OmapiProject): string => `${project.name} 담당`
 
-export type OmapiBots = {
+type OmapiBots = {
   named: (name: string) => Bot | null
   ofProject: (project: OmapiProject) => Bot | null
   projectIdOf: (project: OmapiProject) => string | undefined

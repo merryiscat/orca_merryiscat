@@ -1,7 +1,7 @@
 import React, { useState } from 'react'
 import { toast } from 'sonner'
-import type { OmapiContent } from '../../../../shared/custom/omapi-screen-content'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { OmapiContent } from '#shared/custom/omapi-screen-content'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,

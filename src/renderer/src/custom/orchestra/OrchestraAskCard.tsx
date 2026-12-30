@@ -3,8 +3,8 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { OrchestraAsk } from '../../../../shared/custom/orchestra-chats'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { OrchestraAsk } from '#shared/custom/orchestra-chats'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { useOrchestraChat } from './orchestra-chats-feed'
 
 const ANSWER_TIMEOUT_MS = 60_000

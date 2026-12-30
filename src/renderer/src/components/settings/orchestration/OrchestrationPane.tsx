@@ -28,7 +28,7 @@ import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrom
 import { OrchestrationHostWorkerSettings } from './OrchestrationHostWorkerSettings'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
-import { OrchestraSettingsCards } from '../../../custom/orchestra/OrchestraSettingsCards'
+import { OrchestraSettingsCards } from './OrchestraSettingsCards'
 
 const EXAMPLE_ICONS = {
   handoff: ArrowRightLeft,

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
-import type { CustomFeatures } from '../../../../shared/custom/custom-rpc-results'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { hasRuntimeRpcErrorCode } from '../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
+import type { CustomFeatures } from '#shared/custom/custom-rpc-results'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { isMethodUnknown } from '#shared/older-versions/hosts-before'
 import { subscribeRuntimeHostContactRegained } from '@/runtime/hosts/connections/runtime-host-contact-regained'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
@@ -28,7 +28,7 @@ function probe(environmentId: string): Promise<CustomFeatures | null> {
     undefined,
     { timeoutMs: PROBE_TIMEOUT_MS, background: true }
   )
-    .catch((error: unknown) => (hasRuntimeRpcErrorCode(error, 'method_not_found') ? NONE : null))
+    .catch((error: unknown) => (isMethodUnknown(error) ? NONE : null))
     .then((features) => {
       if (features) {
         lastAnswers = new Map(lastAnswers).set(environmentId, features)

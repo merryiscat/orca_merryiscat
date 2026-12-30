@@ -5,7 +5,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { OmapiCard } from './omapi-layout'
-import type { OmapiContent } from '../../../../shared/custom/omapi-screen-content'
+import type { OmapiContent } from '#shared/custom/omapi-screen-content'
 
 type CalendarEvent = OmapiContent<'dashboard'>['events'][number]
 const SHOWN_PER_DAY = 3
