@@ -16,6 +16,7 @@ from omapi.guard import push, scan
 from omapi.migrate import move as moving
 from omapi.records import boards, journal, project_files, projects
 from omapi.rules import deliverables, next_task, progress, wbs, wbs_rules
+from omapi.search import index, sources
 
 FAILED, BAD_INPUT, NOT_NOW, NOT_WRITTEN, BLOCKED = 1, 2, 3, 4, 5
 HOOKS = Path(__file__).resolve().parents[1] / "hooks"
@@ -187,6 +188,15 @@ def cmd_board(a) -> tuple[int, dict]:
     return 0, {"written": [boards.add_post(projects.resolve(a.project), by, _one_line(a.title), _text(a.text), _day(a.date))]}
 
 
+def cmd_search(a) -> tuple[int, dict]:
+    if a.counts:
+        return 0, {"counts": index.counts()}
+    if not a.words:
+        raise ValueError("찾을 말을 적음")
+    project = projects.resolve(a.project) if a.project else None
+    return 0, {"results": index.search(" ".join(a.words), a.kind, project, a.limit)}
+
+
 def cmd_check(a) -> tuple[int, dict]:
     if a.what == "commit":
         got = {"blocked": [], **scan.scan_staged(os.getcwd())}
@@ -279,6 +289,12 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--comment", type=int, help="반응을 달 댓글")
     p.add_argument("--react", choices=["like", "dislike", "view"])
     p.add_argument("--date")
+    p = add("search", cmd_search, "기록 찾기")
+    p.add_argument("words", nargs="*")
+    p.add_argument("--kind", choices=list(sources.KINDS))
+    p.add_argument("--project")
+    p.add_argument("--limit", type=int, default=8)
+    p.add_argument("--counts", action="store_true", help="종류마다 문서 수")
     p = add("check", cmd_check, "커밋·푸시 전 검사 (git 훅이 부름)")
     p.add_argument("what", choices=["commit", "push"])
     p.add_argument("remote", nargs="?")
