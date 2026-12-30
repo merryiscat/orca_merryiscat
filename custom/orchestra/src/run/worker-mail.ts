@@ -85,8 +85,20 @@ export async function sendToWorker(
   return text(receipt.dispatchId) || dispatch
 }
 
-export async function tellWaiting(run: string, dispatch: string, message: string): Promise<void> {
-  await withBody('사용자에게 묻고 있다. 답이 오면 전한다. 그때까지 기다린다.', (file) =>
+const WAITING = {
+  person: ['사용자에게 묻는 중', '사용자에게 묻고 있다. 답이 오면 전한다. 그때까지 기다린다.'],
+  second: ['답을 정하는 중', '답을 정하고 있다. 정해지면 전한다. 그때까지 기다린다.']
+} as const
+
+/** Without mail on the question's thread, Orca tells the worker to decide alone once the conductor rests. */
+export async function tellWaiting(
+  run: string,
+  dispatch: string,
+  message: string,
+  on: keyof typeof WAITING
+): Promise<void> {
+  const [subject, body] = WAITING[on]
+  await withBody(body, (file) =>
     orca([
       'orchestration',
       'send',
@@ -97,7 +109,7 @@ export async function tellWaiting(run: string, dispatch: string, message: string
       '--thread-id',
       message,
       '--subject',
-      '사용자에게 묻는 중',
+      subject,
       '--body-file',
       file
     ])

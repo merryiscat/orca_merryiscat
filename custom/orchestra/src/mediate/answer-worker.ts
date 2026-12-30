@@ -25,6 +25,7 @@ import {
   lastWords,
   replyTo,
   sendToWorker,
+  tellWaiting,
   workerOutcome
 } from '../run/worker-mail.ts'
 import { loadSettings } from '../settings/orchestra-settings.ts'
@@ -63,6 +64,10 @@ async function recordScope(
     design,
     ...judged
   })
+  if (asked.message && (design || !scope.inside)) {
+    const on = scope.inside ? 'second' : 'person'
+    await tellWaiting(orchestra.run, asked.dispatch, asked.message, on)
+  }
   const describes =
     !scope.inside && !design && judged.judge?.ok === true && judged.judge.p.acts <= UNLIKELY
   return {

@@ -14,8 +14,11 @@ import {
 } from './orchestra-records'
 import { runDispatcher } from './run-dispatcher'
 
-// What custom/orchestra/src/run/worker-mail.ts sends while the person decides.
-const WAITING = '사용자에게 묻고 있다. 답이 오면 전한다. 그때까지 기다린다.'
+// What custom/orchestra/src/run/worker-mail.ts sends while an answer is being settled.
+const WAITING = [
+  '사용자에게 묻고 있다. 답이 오면 전한다. 그때까지 기다린다.',
+  '답을 정하고 있다. 정해지면 전한다. 그때까지 기다린다.'
+]
 
 type Question = { message: string | null; text: string; options: string[] }
 type Mail = { dispatch: string; body: string }
@@ -167,7 +170,7 @@ export async function requireJudgedSend(
   to: string,
   body: string | undefined
 ): Promise<void> {
-  if (!to.startsWith('dispatch:') || !body || same(body, WAITING)) {
+  if (!to.startsWith('dispatch:') || !body || WAITING.some((text) => same(body, text))) {
     return
   }
   const dispatch = to.slice('dispatch:'.length)

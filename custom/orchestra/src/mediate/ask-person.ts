@@ -40,8 +40,9 @@ export async function askPerson(
     options: input.list('options'),
     why: input.text('why')
   })
-  if (scope && message) {
-    await tellWaiting(orchestra.run, scope.dispatch, message)
+  // One judged outside was told when it was judged.
+  if (scope?.inside && message) {
+    await tellWaiting(orchestra.run, scope.dispatch, message, 'person')
   }
   return { ask: ask.id, next: 'write the question in this chat and end your turn' }
 }
