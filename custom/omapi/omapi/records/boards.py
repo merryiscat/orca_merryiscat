@@ -28,10 +28,12 @@ def add_post(project: str, author: str, title: str, body: str, day: str) -> str:
     return f"posts {_insert('posts', project=project, author=author, title=title, body=body, day=day)}"
 
 
-def add_comment(post: int, author: str, body: str) -> str:
+def add_comment(post: int, author: str, body: str, parent: int | None = None) -> str:
     if not _exists("post", post):
         raise ValueError(f"게시글 {post}이 없음")
-    return f"comments {_insert('comments', post_id=post, author=author, body=body)}"
+    if parent is not None and not _exists("comment", parent):
+        raise ValueError(f"댓글 {parent}이 없음")
+    return f"comments {_insert('comments', post_id=post, author=author, body=body, parent_id=parent)}"
 
 
 def react(target: str, number: int, author: str, kind: str) -> str:
