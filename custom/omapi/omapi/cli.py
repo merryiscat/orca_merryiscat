@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import os
 import re
 import shlex
 import sqlite3
@@ -11,6 +12,7 @@ from datetime import date, datetime
 from pathlib import Path
 
 from omapi import store
+from omapi.guard import push, scan
 from omapi.records import boards, journal, project_files, projects
 from omapi.rules import deliverables, next_task, progress, wbs, wbs_rules
 
@@ -184,8 +186,28 @@ def cmd_board(a) -> tuple[int, dict]:
     return 0, {"written": [boards.add_post(projects.resolve(a.project), by, _one_line(a.title), _text(a.text), _day(a.date))]}
 
 
+def cmd_check(a) -> tuple[int, dict]:
+    if a.what == "commit":
+        got = {"blocked": [], **scan.scan_staged(os.getcwd())}
+        if not got["ok"]:
+            got["blocked"].append(f"비밀값 검사를 끝내지 못함: {got['error']}")
+    else:
+        if not a.url:
+            raise ValueError("원격 이름과 주소를 적음")
+        got = push.check(os.getcwd(), a.remote, a.url, sys.stdin.read())
+    code = BLOCKED if got["blocked"] else FAILED if got["findings"] or got["more"] else 0
+    return code, {k: got[k] for k in ("blocked", "findings", "more")}
+
+
 def cmd_missing(a) -> tuple[int, dict]:
     return 0, {"missing": boards.missing(a.work, _day(a.date), store.projects())}
+
+
+def cmd_hook_env(_a) -> tuple[int, dict]:
+    # GIT_CONFIG_KEY_n은 쓰지 않는다. 이름에 KEY가 든 변수를 지우는 에이전트에서 git이 모두 멈춘다.
+    ours = f"'core.hooksPath={HOOKS}'"
+    before = os.environ.get("GIT_CONFIG_PARAMETERS", "")
+    return 0, {"env": {"GIT_CONFIG_PARAMETERS": before if ours in before else f"{before} {ours}".strip()}}
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -251,9 +273,14 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--comment", type=int, help="반응을 달 댓글")
     p.add_argument("--react", choices=["like", "dislike", "view"])
     p.add_argument("--date")
+    p = add("check", cmd_check, "커밋·푸시 전 검사 (git 훅이 부름)")
+    p.add_argument("what", choices=["commit", "push"])
+    p.add_argument("remote", nargs="?")
+    p.add_argument("url", nargs="?")
     p = add("missing", cmd_missing, "그날 몫이 빠진 프로젝트")
     p.add_argument("work", choices=["weekly", "audit", "board"])
     p.add_argument("--date")
+    add("hook-env", cmd_hook_env, "세션에 git 훅을 거는 환경 변수")
     return top
 
 

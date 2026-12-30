@@ -1,0 +1,28 @@
+#!/bin/sh
+# 검사를 지난 뒤 프로젝트에 원래 있던 같은 이름의 훅을 이어 부른다.
+here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd -P)
+name=$(basename -- "$0")
+
+original() {
+  dir=$(git config --type=path --show-scope --get-all core.hooksPath 2>/dev/null |
+    awk -F '\t' '$1 != "command" { found = $2 } END { print found }')
+  [ -n "$dir" ] || dir=$(git rev-parse --git-common-dir)/hooks
+  [ "$(CDPATH='' cd -- "$dir" 2>/dev/null && pwd -P)" != "$here" ] && [ -x "$dir/$name" ] && echo "$dir/$name"
+}
+
+case $name in
+pre-commit | pre-merge-commit)
+  "$here/../bin/omapi" check commit || exit $?
+  ;;
+pre-push)
+  refs=$(mktemp) || exit 1
+  trap 'rm -f "$refs"' EXIT
+  cat >"$refs"
+  "$here/../bin/omapi" check push "$1" "$2" <"$refs" || exit $?
+  next=$(original) && { "$next" "$@" <"$refs" || exit $?; }
+  exit 0
+  ;;
+esac
+
+next=$(original) || exit 0
+exec "$next" "$@"
