@@ -1,0 +1,44 @@
+# custom/
+
+오르카에 더한 자체 코드 모음이다. 작업을 나눠 모델과 강도를 정해 작업자에게 맡기는 `orchestra` 명령과 그에 딸린 설정·스킬이 들어 있다.
+
+- `custom/` — 위에 적은 자체 코드의 맨 위 폴더
+- `custom/README.md` — 이 폴더의 파일 목록 (지금 이 문서)
+- `custom/secret-patterns.json` — 비밀 값을 찾아내는 이름별 정규식 목록
+- `custom/orchestra/` — `orchestra` 명령(배정기) 패키지
+- `custom/orchestra/README.md` — `orchestra` 명령 여섯 개의 쓰는 법
+- `custom/orchestra/.env.example` — Jev 주소·모델·API 키를 적는 `.env`의 틀
+- `custom/orchestra/package.json` — 패키지 이름, 테스트 스크립트, Node 버전(24 이상)
+- `custom/orchestra/tsconfig.json` — TypeScript 타입 검사 설정
+- `custom/orchestra/bin/` — 실행 파일 폴더
+- `custom/orchestra/bin/orchestra` — `src/cli.ts`의 `main`을 부르는 실행 파일
+- `custom/orchestra/src/` — 소스 코드 폴더
+- `custom/orchestra/src/cli.ts` — 명령줄 인자를 읽어 각 명령을 처리하고 종료 코드를 정하는 진입점
+- `custom/orchestra/src/assign-task.ts` — Jev 판단을 받아 배정을 정하고, 실패하면 지휘자의 추정을 쓰는 흐름
+- `custom/orchestra/src/assign-task.test.ts` — 배정 흐름, 실패 시 대체, 키와 주소 짝짓기 테스트
+- `custom/orchestra/src/judge/` — Jev에게 판단을 묻는 코드 폴더
+- `custom/orchestra/src/judge/code-removal.ts` — 밖으로 보낼 글에서 코드를 빼는 필터
+- `custom/orchestra/src/judge/jev-client.ts` — Jev에 HTTP 요청을 보내고 답을 읽는 클라이언트
+- `custom/orchestra/src/judge/jev-settings.ts` — `.env`를 찾아 Jev 주소·키·모델 설정을 읽는 코드
+- `custom/orchestra/src/judge/outgoing-state.ts` — 보낼 수 있는 항목만 골라 비밀 검사와 코드 제거를 거치는 코드
+- `custom/orchestra/src/judge/outgoing-state.test.ts` — 코드·비밀 값·허용 안 된 항목이 나가지 않는지 테스트
+- `custom/orchestra/src/judge/secret-scan.ts` — 글에 비밀 값이 있는지 찾아 종류만 알려 주는 검사기
+- `custom/orchestra/src/judge/task-questions.ts` — Jev에게 묻는 고정 질문 다섯 개와 답 해석
+- `custom/orchestra/src/plan/` — 계획 검사 코드 폴더
+- `custom/orchestra/src/plan/plan.ts` — 계획 JSON 검사와 작업을 띄울 워크스페이스 결정
+- `custom/orchestra/src/plan/plan.test.ts` — 계획 검사와 워크스페이스 배치 테스트
+- `custom/orchestra/src/plan/scope-overlap.ts` — 작업의 고칠 곳 경로를 정리하고 겹침을 찾는 코드
+- `custom/orchestra/src/records/` — 기록 저장 코드 폴더
+- `custom/orchestra/src/records/record-store.ts` — 오케스트라와 배정·시작·결과 기록을 파일로 쓰고 읽는 저장소
+- `custom/orchestra/src/rules/` — 배정 규칙 폴더
+- `custom/orchestra/src/rules/assignment.ts` — 판단 값이나 추정으로 에이전트·모델·강도를 정하는 규칙
+- `custom/orchestra/src/rules/assignment.test.ts` — 등급·문턱값·위험 신호별 배정 규칙 테스트
+- `custom/orchestra/src/run/` — 오르카 명령을 실행하는 코드 폴더
+- `custom/orchestra/src/run/open-conductor.ts` — 지휘자 채팅을 여는 코드
+- `custom/orchestra/src/run/orca-command.ts` — `orca` CLI를 실행하고 JSON 응답을 읽는 코드
+- `custom/orchestra/src/run/start-task.ts` — 작업자를 띄우고 배정·시작·결과를 기록하는 코드
+- `custom/orchestra/src/run/start-task.test.ts` — 기록 순서, 선행 작업 대기, 재시작, 자식 워크스페이스 테스트
+- `custom/orchestra/src/run/worker-brief.ts` — 작업자에게 넘길 지시문을 만드는 코드
+- `custom/skills/` — 에이전트 스킬 폴더
+- `custom/skills/conductor/` — 지휘자 스킬 폴더
+- `custom/skills/conductor/SKILL.md` — 지휘자가 계획·배정·확인·보고하는 절차
