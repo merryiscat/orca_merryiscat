@@ -75,7 +75,7 @@ function announce(environmentId: string, chat: OrchestraChat, news: News): void 
       surface: 'agent-session',
       notificationId: id,
       attentionKey: id,
-      // Phones are left out: the design notifies the computer the person works on.
+      // The runtime tells the phones itself.
       mobileDeliveredByHost: true,
       workspaceExecutionHostId: notificationWorkspaceExecutionHostForOwner(owner),
       ...(executionHost ? { executionHost } : {}),

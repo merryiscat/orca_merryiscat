@@ -45,7 +45,7 @@ export const CUSTOM_METHODS = [
     name: 'custom.orchestra.subscribe',
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'refused' },
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: null,
     handler: (_params, { runtime, signal, connectionId, requestId }, emit) =>
       new Promise<void>((resolve) => {
@@ -86,7 +86,7 @@ export const CUSTOM_METHODS = [
     name: 'custom.asks.answer',
     permission: 'workspace',
     share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'refused' },
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: CustomAsksAnswer,
     handler: async (params, context) => {
       assertPerson(context)

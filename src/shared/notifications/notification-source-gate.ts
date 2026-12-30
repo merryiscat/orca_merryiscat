@@ -1,12 +1,9 @@
 import { isAgentNeedsInputAlert } from './mobile-push-alert'
 import type { HostNotificationSettings, NotificationSettings } from './notification-settings-types'
 
-type SourceGateSettings = HostNotificationSettings &
-  Partial<Pick<NotificationSettings, 'orchestraReports'>>
-
 /** The desktop's per-source preferences; paired phones receive an alert only when this allows it. */
 export function isNotificationSourceEnabled(
-  settings: SourceGateSettings,
+  settings: HostNotificationSettings,
   source: string,
   agentState: string | undefined
 ): boolean {

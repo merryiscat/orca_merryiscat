@@ -1,18 +1,19 @@
 import { ListChecks } from 'lucide-react'
 import { useOrchestraHostIds } from '@/custom/mount/custom-host-features'
 import { useTranslate } from '@/i18n/use-translate'
-import type { NotificationSettings } from '#shared/notifications/notification-settings-types'
+import type { HostNotificationSettings } from '#shared/notifications/notification-settings-types'
 import { NotificationSettingToggle } from './NotificationSettingToggle'
 
 export function OrchestraReportToggle({
   settings,
   onChange
 }: {
-  settings: NotificationSettings
-  onChange: (updates: Pick<NotificationSettings, 'orchestraReports'>) => void
+  settings: HostNotificationSettings
+  onChange: (updates: { orchestraReports: boolean }) => void
 }): React.JSX.Element | null {
   const t = useTranslate()
-  if (useOrchestraHostIds().length === 0) {
+  // A server without the custom files does not report this switch.
+  if (useOrchestraHostIds().length === 0 || settings.orchestraReports === undefined) {
     return null
   }
   return (

@@ -10853,5 +10853,18 @@
   "whatsNew": {
     "title": "新機能",
     "page": "{{count}} ページ中 {{number}} ページ目"
+  },
+  "custom": {
+    "orchestra": {
+      "alreadyAnswered": "回答済みです",
+      "answerFailed": "回答を送信できませんでした",
+      "report": {
+        "unfinished": "未完了",
+        "done": "完了",
+        "left": "残りの作業",
+        "pullRequests": "プルリクエスト",
+        "decided": "代わりに決めたこと"
+      }
+    }
   }
 }

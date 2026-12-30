@@ -3,6 +3,7 @@ import type { RuntimeStructuredAgentSessionHostBootstrapContext as ChatHostBoots
 import type { StructuredAgentSessionHostRequest } from '../../agent-session/installation/structured-agent-session-runtime'
 import type { ChatWorkerRuntimeEvents } from '../../orchestration/workers/turn-stops/chat-worker-runtime-events'
 import { structuredHostBotChatSweeps } from '../../workspaces/process-listing/structured-host-bot-chat-sweeps'
+import { startOrchestraPhoneAlerts } from '../../custom/orchestra/orchestra-phone-alerts'
 import { agentModelCatalogDeps } from './agent-model-catalog-deps'
 import { botChatHostDeps } from './bot-chat-host-deps'
 import type { SelectedCodexHomeForChat } from './selected-codex-home-for-chat'
@@ -85,10 +86,8 @@ function accountDeps({
 }
 
 /** Who hears what a chat does: mail, workers, the crew, bots, notifications and the chat's own tab. */
-function sessionEventDeps(
-  { host, orchestration, events, bots, mail, chats, workers, threads }: StructuredChatHostDeps,
-  { chatWorkerEvents }: ChatHostOwner
-) {
+function sessionEventDeps(deps: StructuredChatHostDeps, { chatWorkerEvents }: ChatHostOwner) {
+  const { host, orchestration, events, bots, mail, chats, workers, threads } = deps
   const { structuredSessionMail } = mail
   return {
     refreshStructuredConversationTabTitle: (workspaceId, sessionId) =>
@@ -117,6 +116,7 @@ function sessionEventDeps(
     // Gives installed bots' older background chats their rows once the chat host is up.
     backfillBotBackgroundChats: () => backfillInstalledBotBackgroundChats(() => bots.wiredBots()),
     dispatchMobileNotification: (event, retry) => events.mobileNotifications.dispatch(event, retry),
+    isConductorPause: startOrchestraPhoneAlerts(deps),
     settleStructuredPrompts: (state) => events.promptSettlements.settle(state)
   } satisfies Partial<ChatHostBootstrap>
 }

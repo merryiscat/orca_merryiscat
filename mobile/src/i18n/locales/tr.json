@@ -10863,5 +10863,18 @@
   "whatsNew": {
     "title": "Yenilikler",
     "page": "Sayfa {{number}}/{{count}}"
+  },
+  "custom": {
+    "orchestra": {
+      "alreadyAnswered": "Zaten yanıtlandı",
+      "answerFailed": "Yanıt gönderilemedi",
+      "report": {
+        "unfinished": "Tamamlanmadı",
+        "done": "Bitti",
+        "left": "Kalanlar",
+        "pullRequests": "Pull request'ler",
+        "decided": "Sizin yerinize karar verilenler"
+      }
+    }
   }
 }

@@ -207,7 +207,13 @@ export async function readOrchestraChats(
     return {
       sessions: workerDockSourceSessions(chat),
       workspace: orchestras[0]!.workspace,
-      running: views.some(({ running }) => running),
+      running: views.some(
+        ({ running, tasks }, index) =>
+          running &&
+          // A plan the conductor replaced never gets a report.
+          (index === views.length - 1 ||
+            tasks.some(({ state }) => state === 'working' || state === 'asks'))
+      ),
       tasks: views.flatMap(({ tasks }) => tasks),
       asks: views.flatMap((view) => view.asks),
       reports: views.flatMap(({ reports }) => reports)

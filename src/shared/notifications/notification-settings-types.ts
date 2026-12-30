@@ -52,7 +52,8 @@ export type NotificationSourceId = ExecutionHostId
 export type HostNotificationSettings = Pick<
   NotificationSettings,
   'enabled' | 'agentTaskComplete' | 'agentNeedsInput' | 'terminalBell'
->
+> &
+  Partial<Pick<NotificationSettings, 'orchestraReports'>>
 
 export function usesCustomNotificationSound(soundId: string | null | undefined): boolean {
   return !!soundId && soundId !== 'system' && soundId !== 'none'

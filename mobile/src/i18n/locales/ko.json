@@ -10853,5 +10853,18 @@
   "whatsNew": {
     "title": "새로운 기능",
     "page": "{{count}}페이지 중 {{number}}페이지"
+  },
+  "custom": {
+    "orchestra": {
+      "alreadyAnswered": "이미 답한 질문입니다",
+      "answerFailed": "답을 보내지 못했습니다",
+      "report": {
+        "unfinished": "끝내지 못함",
+        "done": "완료",
+        "left": "남은 일",
+        "pullRequests": "PR",
+        "decided": "대신 정한 것"
+      }
+    }
   }
 }

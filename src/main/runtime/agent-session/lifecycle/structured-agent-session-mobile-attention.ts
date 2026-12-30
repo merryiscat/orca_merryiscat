@@ -74,6 +74,8 @@ export type StructuredAttentionMobileDeliveryDeps = {
   isOwnerSession?: (sessionId: string) => boolean
   /** Whether the session answers a Slack thread; its replies are written in Slack's markup. */
   repliesInSlack?: (sessionId: string) => boolean
+  /** A conductor whose work goes on, or whose report its own alert already told. */
+  isConductorPause?: (sessionId: string) => boolean
   dispatch: (
     event: MobileNotificationDispatchEvent,
     retry?: (scope: AgentSessionExecutionLocation) => void
@@ -96,7 +98,7 @@ export type StructuredAttentionMobileDelivery = {
 /** Read display labels from persisted host metadata without disk/Git lookups. */
 export function readStructuredAttentionWorkspaceLabels(
   store: Pick<RuntimeStore, 'getRepo' | 'getWorktreeMeta' | 'getFolderWorkspaces'>,
-  scope: AgentSessionExecutionLocation
+  scope: Pick<AgentSessionExecutionLocation, 'workspaceId'>
 ): StructuredAttentionWorkspaceLabels {
   const folderScope = parseWorkspaceKey(scope.workspaceId)
   if (folderScope?.type === 'folder') {
@@ -202,6 +204,13 @@ export function createStructuredAttentionMobileDelivery(
       }
       const { scope, sessionId } = edge.type === 'prompt' ? edge.prompt : edge.completion
       if (deps.isOwnerSession && !deps.isOwnerSession(sessionId)) {
+        return
+      }
+      if (
+        news.agentState === 'done' &&
+        news.outcome === 'success' &&
+        deps.isConductorPause?.(sessionId)
+      ) {
         return
       }
       // The host has no window tab id; the phone matches this session-derived key to the chat.

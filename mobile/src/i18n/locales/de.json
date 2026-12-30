@@ -10863,5 +10863,18 @@
   "whatsNew": {
     "title": "Neuigkeiten",
     "page": "Seite {{number}} von {{count}}"
+  },
+  "custom": {
+    "orchestra": {
+      "alreadyAnswered": "Bereits beantwortet",
+      "answerFailed": "Antwort konnte nicht gesendet werden",
+      "report": {
+        "unfinished": "Nicht fertig",
+        "done": "Fertig",
+        "left": "Noch offen",
+        "pullRequests": "Pull Requests",
+        "decided": "Für dich entschieden"
+      }
+    }
   }
 }

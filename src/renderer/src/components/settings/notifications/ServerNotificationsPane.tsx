@@ -7,6 +7,7 @@ import { Button } from '../../ui/button'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { useServerSettingValue } from '../host-scope/use-host-setting'
 import { NotificationSettingToggle } from './NotificationSettingToggle'
+import { OrchestraReportToggle } from './OrchestraReportToggle'
 
 function readHostNotificationSettings(
   settings: HostSettingsReply
@@ -21,6 +22,7 @@ function readHostNotificationSettings(
         enabled: value.enabled,
         agentTaskComplete: value.agentTaskComplete,
         agentNeedsInput: value.agentNeedsInput,
+        orchestraReports: value.orchestraReports,
         terminalBell: value.terminalBell
       }
     : undefined
@@ -99,6 +101,12 @@ export function ServerNotificationsPane({
         disabled={!values?.enabled}
         onToggle={() => toggle('agentTaskComplete')}
       />
+      {values ? (
+        <OrchestraReportToggle
+          settings={values}
+          onChange={(hostNotifications) => void update({ hostNotifications })}
+        />
+      ) : null}
       <NotificationSettingToggle
         icon={<MessageCircleQuestion className="size-4" />}
         label={t('auto.components.settings.NotificationsPane.05f5c5ab50', 'Agent needs input')}

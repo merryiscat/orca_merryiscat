@@ -10859,5 +10859,18 @@
   "whatsNew": {
     "title": "新功能",
     "page": "第 {{number}} 頁，共 {{count}} 頁"
+  },
+  "custom": {
+    "orchestra": {
+      "alreadyAnswered": "已經回答過",
+      "answerFailed": "無法傳送回答",
+      "report": {
+        "unfinished": "未完成",
+        "done": "已完成",
+        "left": "剩餘事項",
+        "pullRequests": "拉取請求",
+        "decided": "代你決定的事項"
+      }
+    }
   }
 }
