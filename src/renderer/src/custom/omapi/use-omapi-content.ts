@@ -1,0 +1,90 @@
+import { useCallback, useEffect, useState } from 'react'
+import type { z } from 'zod'
+import type { OmapiReadQuery } from '../../../../shared/custom/omapi-screens'
+import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
+
+const READ_TIMEOUT_MS = 20_000
+const REREAD_MS = 30_000
+
+export type OmapiRead<T> = {
+  /** Undefined until read; null while the host has no records. */
+  content: T | null | undefined
+  failed: boolean
+  busy: boolean
+  reload: () => void
+}
+
+type Kept<T> = { scope: string; content: T | null | undefined; failed: boolean }
+
+/** A failed read, and the next item of the same screen and project, keep what was read last. */
+export function useOmapiContent<T>(
+  target: RuntimeClientTarget | null,
+  schema: z.ZodType<T>,
+  query: OmapiReadQuery,
+  { reread = true }: { reread?: boolean } = {}
+): OmapiRead<T> {
+  const { screen, project, item, kind, page } = query
+  const scope = screen === 'room' ? `room:${project}` : screen
+  const [kept, setKept] = useState<Kept<T> | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [attempt, setAttempt] = useState(0)
+  const reload = useCallback(() => setAttempt((count) => count + 1), [])
+  useEffect(() => {
+    if (!target) {
+      return
+    }
+    let live = true
+    setBusy(true)
+    callRuntimeRpc(
+      target,
+      'custom.omapi.read',
+      { screen, project, item, kind, page },
+      { timeoutMs: READ_TIMEOUT_MS }
+    )
+      .then(({ content }) => schema.nullable().parse(content))
+      .then(
+        (content) => {
+          if (live) {
+            setKept({ scope, content, failed: false })
+          }
+        },
+        (error: unknown) => {
+          console.warn('[omapi] reading the screen failed', error)
+          if (live) {
+            setKept((last) => ({
+              scope,
+              content: last?.scope === scope ? last.content : undefined,
+              failed: true
+            }))
+          }
+        }
+      )
+      .finally(() => {
+        if (live) {
+          setBusy(false)
+        }
+      })
+    return () => {
+      live = false
+    }
+  }, [target, schema, screen, project, item, kind, page, scope, attempt])
+  useEffect(() => {
+    if (!reread) {
+      return
+    }
+    const again = (): void => {
+      if (document.visibilityState === 'visible') {
+        reload()
+      }
+    }
+    const timer = setInterval(again, REREAD_MS)
+    document.addEventListener('visibilitychange', again)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', again)
+    }
+  }, [reread, reload])
+  const current = kept?.scope === scope ? kept : null
+  return { content: current?.content, failed: current?.failed ?? false, busy, reload }
+}

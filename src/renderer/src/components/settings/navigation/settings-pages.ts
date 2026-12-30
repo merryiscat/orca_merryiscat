@@ -88,6 +88,13 @@ export const SETTINGS_PAGES: readonly SettingsPageDefinition[] = [
     members: ['orchestration']
   },
   {
+    id: 'omapi',
+    group: 'agents',
+    titleKey: 'custom.omapi.appName',
+    titleDefault: 'Omapi',
+    members: ['omapi']
+  },
+  {
     id: 'automations',
     group: 'agents',
     titleKey: 'settings.pages.automations',
