@@ -18,8 +18,8 @@ function inTheWay(worktree: string, file: string): string | null {
   return null
 }
 
-/** Untracked files, ignored ones included, that merging `commit` would silently replace. */
-export async function findOverwritten(worktree: string, commit: string): Promise<string[]> {
+/** Files that merging `commit` creates. */
+export async function findAdded(worktree: string, commit: string): Promise<string[]> {
   const args = ['merge-tree', '--write-tree', '--no-messages', 'HEAD', commit]
   const merged = await tryGit(worktree, ...args)
   if (merged.code > 1) {
@@ -37,10 +37,15 @@ export async function findOverwritten(worktree: string, commit: string): Promise
     'HEAD',
     tree
   )
-  const places = added
-    .split('\0')
-    .filter(Boolean)
-    .flatMap((file) => inTheWay(worktree, file) ?? [])
+  return added.split('\0').filter(Boolean)
+}
+
+/** Untracked files, ignored ones included, that creating `added` would silently replace. */
+export async function findOverwritten(
+  worktree: string,
+  added: readonly string[]
+): Promise<string[]> {
+  const places = added.flatMap((file) => inTheWay(worktree, file) ?? [])
   if (places.length === 0) {
     return []
   }

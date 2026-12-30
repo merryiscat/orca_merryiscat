@@ -1,5 +1,5 @@
 import { fetchBranch, updateForkMain } from './fork-main.ts'
-import { pushToFork, refuseSharedRemote } from './fork-remote.ts'
+import { pushToFork, refuseWrongRemotes } from './fork-remote.ts'
 import { commitOf, git } from './git.ts'
 import { changedFiles, describeFiles, mergeUpstream } from './merge-worktree.ts'
 import { openWorktree } from './open-worktree.ts'
@@ -19,8 +19,15 @@ export const DEFAULT_INSTALL = 'pnpm install --frozen-lockfile'
 
 async function verify(options: SyncOptions, commit: string, progress: SyncProgress): Promise<void> {
   const { worktree, checks } = options
-  const keep = (result: CheckResult): void => {
+  const keep = async (result: CheckResult): Promise<void> => {
     progress.checks.push(result)
+    const head = await commitOf(worktree, 'HEAD')
+    if (head !== commit) {
+      throw new HandNeededError(
+        'worktree_busy',
+        `HEAD moved from ${commit} to ${head} during ${result.command}`
+      )
+    }
     // The shell's own codes for a command it could not start.
     if (result.exit === 126 || result.exit === 127) {
       throw new Error(`could not run ${result.command}: ${result.tail}`)
@@ -28,19 +35,12 @@ async function verify(options: SyncOptions, commit: string, progress: SyncProgre
   }
   const installed = await installIfNeeded(options.install, worktree)
   if (installed) {
-    keep(installed)
+    await keep(installed)
   }
   if (installed?.ok !== false) {
     for (const command of checks) {
-      keep(await runCheck(command, worktree))
+      await keep(await runCheck(command, worktree))
     }
-  }
-  const head = await commitOf(worktree, 'HEAD')
-  if (head !== commit) {
-    throw new HandNeededError(
-      'worktree_busy',
-      `HEAD moved from ${commit} to ${head} during the checks`
-    )
   }
   const failed = progress.checks.filter(({ ok }) => !ok).map(({ command }) => command)
   if (failed.length > 0) {
@@ -59,7 +59,7 @@ export async function syncUpstream(
 ): Promise<SyncStatus> {
   const { worktree } = options
   const repo = await git(options.repo, 'rev-parse', '--show-toplevel')
-  await refuseSharedRemote(repo)
+  await refuseWrongRemotes(repo)
   const { received, upstream } = await updateForkMain(repo, progress)
 
   const before = await fetchBranch(repo, 'origin', 'merryiscat')

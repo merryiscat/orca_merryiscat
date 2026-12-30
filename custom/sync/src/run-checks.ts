@@ -51,8 +51,8 @@ export function runCheck(command: string, cwd: string): Promise<CheckResult> {
   })
 }
 
-function isDependencyFile(line: string): boolean {
-  return /[ /]package\.json$| pnpm-(?:lock|workspace)\.yaml$/.test(line)
+function isDependencyFile(entry: string): boolean {
+  return /[\t/]package\.json$|\tpnpm-(?:lock|workspace)\.yaml$/.test(entry)
 }
 
 /** Runs the install only when a tracked dependency file differs from the last install. */
@@ -60,9 +60,10 @@ export async function installIfNeeded(
   command: string,
   worktree: string
 ): Promise<CheckResult | null> {
-  const files = await git(worktree, 'ls-tree', '-r', '--format=%(objectname) %(path)', 'HEAD')
+  // With --format, git quotes unusual paths even under -z.
+  const files = await git(worktree, 'ls-tree', '-r', '-z', 'HEAD')
   const wanted = createHash('sha256')
-    .update(files.split('\n').filter(isDependencyFile).join('\n'))
+    .update(files.split('\0').filter(isDependencyFile).join('\0'))
     .digest('hex')
   const marker = resolve(
     worktree,

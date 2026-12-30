@@ -2,10 +2,10 @@ import { pushToFork } from './fork-remote.ts'
 import { commitOf, findCommit, git, isAncestor, tryGit } from './git.ts'
 import { HandNeededError, type SyncProgress } from './sync-report.ts'
 
-/** Names the tracking ref, so a clone with a narrower fetch setting cannot leave it stale. */
+/** Names the tracking ref and ignores the clone's own fetch mapping, which may be narrower or move other refs. */
 export async function fetchBranch(repo: string, remote: string, branch: string): Promise<string> {
   const tracking = `refs/remotes/${remote}/${branch}`
-  await git(repo, 'fetch', '--no-tags', remote, `+refs/heads/${branch}:${tracking}`)
+  await git(repo, 'fetch', '--no-tags', '--refmap=', remote, `+refs/heads/${branch}:${tracking}`)
   return commitOf(repo, tracking)
 }
 

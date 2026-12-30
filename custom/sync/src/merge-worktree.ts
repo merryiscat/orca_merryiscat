@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { commitOf, findCommit, git, gitError, isAncestor, tryGit } from './git.ts'
-import { findOverwritten } from './overwritten-files.ts'
+import { findAdded, findOverwritten } from './overwritten-files.ts'
 import { HandNeededError, type SyncProgress } from './sync-report.ts'
 
 const UNFINISHED = ['rebase-merge', 'rebase-apply', 'CHERRY_PICK_HEAD', 'REVERT_HEAD']
@@ -54,7 +54,16 @@ async function refuseIfBusy(worktree: string, progress: SyncProgress): Promise<v
 }
 
 async function refuseOverwriting(worktree: string, commit: string): Promise<void> {
-  const files = await findOverwritten(worktree, commit)
+  const added = await findAdded(worktree, commit)
+  // Names that are not UTF-8 arrive with this mark, and looking those up on disk finds nothing.
+  const unreadable = added.filter((file) => file.includes('\uFFFD'))
+  if (unreadable.length > 0) {
+    throw new HandNeededError(
+      'worktree_busy',
+      `the merge adds names that cannot be checked: ${describeFiles(unreadable)}`
+    )
+  }
+  const files = await findOverwritten(worktree, added)
   if (files.length > 0) {
     throw new HandNeededError(
       'worktree_busy',

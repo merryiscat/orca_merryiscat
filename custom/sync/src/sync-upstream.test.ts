@@ -221,6 +221,17 @@ test('nothing reaches upstream when origin pushes there under another spelling',
   assert.equal(sync().exit, 1)
 })
 
+test('nothing is pushed when origin pushes to a third repository', () => {
+  upstreamCommit('new.txt', 'new')
+  git('.', 'clone', '-q', '--bare', 'origin', 'third')
+  git('mine', 'remote', 'set-url', '--push', 'origin', at('third'))
+  const third = refs('third')
+  const { exit, before, origin } = sync()
+  assert.equal(exit, 1)
+  assert.deepEqual(refs('third'), third)
+  assert.deepEqual(origin, before)
+})
+
 test('ignored files in the worktree are not overwritten by a merge', () => {
   sync()
   const exclude = git(WORKTREE, 'rev-parse', '--path-format=absolute', '--git-path', 'info/exclude')
@@ -253,6 +264,14 @@ test("another task's detached worktree is refused, so its commits are not pushed
 test('nothing is pushed when HEAD moves during the checks', () => {
   upstreamCommit('new.txt', 'new')
   const { exit, report, before, origin } = sync('git commit -q --allow-empty -m moved')
+  assert.equal(exit, 0)
+  assert.equal(report.status, 'worktree_busy')
+  assert.equal(origin['refs/heads/merryiscat'], before['refs/heads/merryiscat'])
+})
+
+test('a merge adding a name that cannot be checked is not pushed', () => {
+  upstreamCommit('bad\uFFFDname.txt', 'new')
+  const { exit, report, before, origin } = sync()
   assert.equal(exit, 0)
   assert.equal(report.status, 'worktree_busy')
   assert.equal(origin['refs/heads/merryiscat'], before['refs/heads/merryiscat'])

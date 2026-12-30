@@ -24,18 +24,20 @@ function repositoryName(repo: string, url: string): string {
 }
 
 async function remoteNames(repo: string, ...args: string[]): Promise<string[]> {
-  const urls = await git(repo, 'remote', 'get-url', '--all', ...args)
+  const urls = await git(repo, 'remote', 'get-url', ...args)
   return urls.split('\n').map((url) => repositoryName(repo, url))
 }
 
-export async function refuseSharedRemote(repo: string): Promise<void> {
-  const upstream = await remoteNames(repo, 'upstream')
-  const origin = [
-    ...(await remoteNames(repo, 'origin')),
-    ...(await remoteNames(repo, '--push', 'origin'))
-  ]
-  if (origin.some((name) => upstream.includes(name))) {
+export async function refuseWrongRemotes(repo: string): Promise<void> {
+  const upstream = await remoteNames(repo, '--all', 'upstream')
+  const [fork = ''] = await remoteNames(repo, 'origin')
+  const pushed = await remoteNames(repo, '--push', '--all', 'origin')
+  if ([fork, ...pushed].some((name) => upstream.includes(name))) {
     throw new Error('origin and upstream are the same repository')
+  }
+  const other = pushed.find((name) => name !== fork)
+  if (other !== undefined) {
+    throw new Error(`origin fetches from ${fork} but pushes to ${other}`)
   }
 }
 
@@ -45,6 +47,6 @@ export async function pushToFork(
   commit: string,
   branch: 'main' | 'merryiscat'
 ): Promise<void> {
-  await refuseSharedRemote(repo)
+  await refuseWrongRemotes(repo)
   await git(repo, 'push', '--no-follow-tags', 'origin', `${commit}:refs/heads/${branch}`)
 }
