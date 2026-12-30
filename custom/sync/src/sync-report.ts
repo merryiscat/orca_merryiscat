@@ -5,7 +5,6 @@ const EXIT_CODES = {
   checks_failed: 0,
   main_diverged: 0,
   worktree_busy: 0,
-  orchestration_changed: 0,
   synced: 10,
   up_to_date: 10,
   failed: 1
@@ -18,7 +17,6 @@ type BranchMove = { before: string | null; after: string | null; pushed: boolean
 /** A null part was never reached. */
 export type SyncProgress = {
   checks: CheckResult[]
-  orchestration: { changed: boolean; commits: { hash: string; subject: string }[] } | null
   merge: { result: 'nothing_new' | 'merged' | 'conflict'; conflicts: string[] } | null
   main: (BranchMove & { local: 'moved' | 'unchanged' | 'checked_out' | 'missing' | null }) | null
   merryiscat: BranchMove | null
@@ -43,7 +41,6 @@ export class HandNeededError extends Error {
 export function newProgress(): SyncProgress {
   return {
     checks: [],
-    orchestration: null,
     merge: null,
     main: null,
     merryiscat: null,

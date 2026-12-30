@@ -40,7 +40,7 @@ async function moveLocalMain(
 export async function updateForkMain(
   repo: string,
   progress: SyncProgress
-): Promise<{ received: string; upstream: string }> {
+): Promise<{ upstream: string }> {
   const upstream = await fetchBranch(repo, 'upstream', 'main')
   const before = await fetchBranch(repo, 'origin', 'main')
   const main = { before, after: before, pushed: false, local: null }
@@ -65,5 +65,5 @@ export async function updateForkMain(
     progress.main = { ...main, after: upstream, pushed: true }
   }
   progress.main.local = await moveLocalMain(repo, upstream)
-  return { received: before, upstream }
+  return { upstream }
 }

@@ -3,7 +3,6 @@ import { pushToFork, refuseWrongRemotes } from './fork-remote.ts'
 import { commitOf, git } from './git.ts'
 import { changedFiles, describeFiles, mergeUpstream } from './merge-worktree.ts'
 import { openWorktree } from './open-worktree.ts'
-import { findOrchestrationChanges } from './orchestration-changes.ts'
 import { installIfNeeded, runCheck, type CheckResult } from './run-checks.ts'
 import { HandNeededError, type SyncProgress, type SyncStatus } from './sync-report.ts'
 
@@ -14,7 +13,13 @@ export type SyncOptions = {
   install: string
 }
 
-export const DEFAULT_CHECKS = ['pnpm tc:node', 'pnpm tc:cli', 'pnpm tc:web']
+export const DEFAULT_CHECKS = [
+  'pnpm tc:node',
+  'pnpm tc:cli',
+  'pnpm tc:web',
+  'node custom/upstream-diff/check-upstream-lines.mjs',
+  'node_modules/.bin/bun custom/upstream-diff/check-orca-contract.mjs'
+]
 export const DEFAULT_INSTALL = 'pnpm install --frozen-lockfile'
 
 async function verify(options: SyncOptions, commit: string, progress: SyncProgress): Promise<void> {
@@ -60,11 +65,10 @@ export async function syncUpstream(
   const { worktree } = options
   const repo = await git(options.repo, 'rev-parse', '--show-toplevel')
   await refuseWrongRemotes(repo)
-  const { received, upstream } = await updateForkMain(repo, progress)
+  const { upstream } = await updateForkMain(repo, progress)
 
   const before = await fetchBranch(repo, 'origin', 'merryiscat')
   progress.merryiscat = { before, after: before, pushed: false }
-  progress.orchestration = await findOrchestrationChanges(repo, upstream, [before, received])
 
   progress.worktree = worktree
   await openWorktree(repo, worktree, before)
@@ -73,9 +77,6 @@ export async function syncUpstream(
     await verify(options, merged, progress)
     await pushToFork(repo, merged, 'merryiscat')
     progress.merryiscat = { before, after: merged, pushed: true }
-  }
-  if (progress.orchestration.changed) {
-    return 'orchestration_changed'
   }
   return progress.main?.pushed || merged !== before ? 'synced' : 'up_to_date'
 }
