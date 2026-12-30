@@ -1,16 +1,10 @@
-import { CustomOmapiRead, CustomOrchestraOpen } from '../../shared/rpc-contract/custom-params'
-import { isPersonRpcCaller } from '../runtime/rpc/callers/rpc-caller-identity'
-import { defineMethod, type RpcContext } from '../runtime/rpc/core'
+import { CustomOrchestraOpen } from '../../shared/rpc-contract/custom-params'
+import { defineMethod } from '../runtime/rpc/core'
 import { defineLayoutWriteMethod } from '../runtime/rpc/layout-write-method'
+import { assertPerson } from './assert-person'
 import { findCustomRoot } from './custom-root'
+import { OMAPI_METHODS } from './omapi-rpc-methods'
 import { openConductorChat } from './open-conductor-chat'
-import { readOmapiScreen } from './read-omapi-screen'
-
-function assertPerson(context: RpcContext): void {
-  if (!isPersonRpcCaller(context)) {
-    throw new Error('custom_person_required')
-  }
-}
 
 export const CUSTOM_METHODS = [
   defineMethod({
@@ -33,14 +27,5 @@ export const CUSTOM_METHODS = [
       return openConductorChat(params, context)
     }
   }),
-  defineMethod({
-    name: 'custom.omapi.read',
-    permission: 'workspace',
-    share: 'not-shared',
-    params: CustomOmapiRead,
-    handler: async (params, context) => {
-      assertPerson(context)
-      return readOmapiScreen(params)
-    }
-  })
+  ...OMAPI_METHODS
 ]

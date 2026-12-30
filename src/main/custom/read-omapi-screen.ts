@@ -1,34 +1,37 @@
-import { join } from 'node:path'
-import { runProcess } from '@orca/process-host'
 import type { OmapiReadResult } from '../../shared/custom/custom-rpc-results'
-import { fileExists, requireCustomRoot } from './custom-root'
+import type { OmapiReadQuery } from '../../shared/custom/omapi-screens'
+import type { WorkspacePortScanResult } from '../../shared/workspace/ports/workspace-ports'
+import { runOmapi } from './run-omapi'
 
-const READ_TIMEOUT_MS = 10_000
+type ScanPorts = () => Promise<WorkspacePortScanResult>
 
-export async function readOmapiScreen(request: {
-  screen: string
-  project?: string
-  page?: number
-}): Promise<OmapiReadResult> {
-  const program = join(await requireCustomRoot(), 'omapi', 'bin', 'omapi')
-  // The command is a POSIX script; a Windows host has no records to read.
-  if (process.platform === 'win32' || !(await fileExists(program))) {
-    return { content: null, readAt: Date.now() }
+async function openPorts(scan: ScanPorts): Promise<object[]> {
+  const { ports, unavailableReason } = await scan()
+  if (unavailableReason) {
+    throw new Error(`custom_omapi: ${unavailableReason}`)
   }
-  const { code, stdout, stderr, timedOut, outputTruncated } = await runProcess({
-    program,
-    args: [
+  return ports.map((port) => ({
+    port: port.port,
+    pid: port.pid,
+    process: port.processName,
+    url: `${port.protocol === 'https' ? 'https' : 'http'}://${port.connectHost}:${port.port}`
+  }))
+}
+
+export async function readOmapiScreen(
+  { screen, project, item, kind, page }: OmapiReadQuery,
+  scan: ScanPorts
+): Promise<OmapiReadResult> {
+  const content = await runOmapi(
+    [
       'read',
-      request.screen,
-      ...(request.project ? ['--project', request.project] : []),
-      ...(request.page ? ['--page', String(request.page)] : []),
-      '--json'
+      screen,
+      ...(project ? [`--project=${project}`] : []),
+      ...(item ? [`--item=${item}`] : []),
+      ...(kind ? ['--kind', kind] : []),
+      ...(page ? ['--page', String(page)] : [])
     ],
-    timeoutMs: READ_TIMEOUT_MS
-  })
-  if (code !== 0 || timedOut || outputTruncated) {
-    throw new Error(`custom_omapi_read_failed: ${stderr.trim() || `exit ${code}`}`)
-  }
-  const content: unknown = JSON.parse(stdout)
+    screen === 'ports' ? await openPorts(scan) : undefined
+  )
   return { content, readAt: Date.now() }
 }

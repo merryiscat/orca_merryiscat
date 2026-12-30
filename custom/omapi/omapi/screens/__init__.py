@@ -16,6 +16,7 @@ def _number(given: str | None) -> int | None:
 
 
 SCREENS: dict[str, Callable[..., dict]] = {
+    "projects": lambda _: {"projects": projects.listing()},
     "dashboard": lambda a: projects.dashboard(a.item),
     "room": lambda a: projects.room(a.project, a.item),
     "weekly": lambda a: reports.weekly(a.project, a.item),

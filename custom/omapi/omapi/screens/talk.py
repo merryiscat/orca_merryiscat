@@ -52,7 +52,7 @@ def agents() -> dict:
     with contextlib.closing(store.open_db()) as db:
         got = {r["project"]: r for r in db.execute("SELECT project, points, note FROM agent_profiles")}
     rows = [{"path": p["path"], "name": p["name"], "points": got[p["path"]]["points"] or 0,
-             "lesson": re.sub(r"^\[\d\d-\d\d\]\s*", "", got[p["path"]]["note"] or "")} for p in managed if p["path"] in got]
+             "lessons": [x.strip() for x in re.split(r"\[\d\d-\d\d\]", got[p["path"]]["note"] or "") if x.strip()]} for p in managed if p["path"] in got]
     return {"rows": sorted(rows, key=lambda r: -r["points"])}
 
 

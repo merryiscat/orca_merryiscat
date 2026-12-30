@@ -483,7 +483,18 @@ import {
   ConnectorSlackMirrorStatus,
   ConnectorWakeReplyPlace
 } from './connectors/connector-params'
-import { CustomOmapiRead, CustomOrchestraOpen } from './custom-params'
+import {
+  CustomOmapiArchCreate,
+  CustomOmapiArchDelete,
+  CustomOmapiArchExport,
+  CustomOmapiArchSave,
+  CustomOmapiArchUpload,
+  CustomOmapiBoardWrite,
+  CustomOmapiRead,
+  CustomOmapiService,
+  CustomOmapiSettingsSave,
+  CustomOrchestraOpen
+} from './custom-params'
 import {
   AddFileParams,
   AttachParams as AttachParamsOfEmulatorParams,
@@ -1885,7 +1896,15 @@ export const RPC_PARAMS_BY_METHOD = {
   'connector.slackMirror.set': ConnectorSlackMirrorSet,
   'connector.slackMirror.status': ConnectorSlackMirrorStatus,
   'connector.wakeReplyPlace': ConnectorWakeReplyPlace,
+  'custom.omapi.arch.create': CustomOmapiArchCreate,
+  'custom.omapi.arch.delete': CustomOmapiArchDelete,
+  'custom.omapi.arch.export': CustomOmapiArchExport,
+  'custom.omapi.arch.save': CustomOmapiArchSave,
+  'custom.omapi.arch.upload': CustomOmapiArchUpload,
+  'custom.omapi.board.write': CustomOmapiBoardWrite,
   'custom.omapi.read': CustomOmapiRead,
+  'custom.omapi.service': CustomOmapiService,
+  'custom.omapi.settings.save': CustomOmapiSettingsSave,
   'custom.orchestra.open': CustomOrchestraOpen,
   'custom.status.read': null,
   'desktop.openMobilePairing': DesktopOpenMobilePairingParamsSchema,

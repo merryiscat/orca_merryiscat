@@ -21,7 +21,7 @@ def dashboard(month: str | None) -> dict:
     events = calendar.events(start, calendar.reports(), names)
     events += [{"date": d, "kind": "weekly", "title": "주간보고", "project": "", "name": "", "planned": False}
                for d in reports.weekly_days()]
-    return {"projects": managed, **calendar.page(start, events), "sessions": sessions.last(managed)}
+    return {**calendar.page(start, events), "sessions": sessions.last(managed)}
 
 
 def _changed(path: Path) -> str:
@@ -64,6 +64,6 @@ def room(given: str, month: str | None) -> dict:
     managed, start, now = listing(), calendar.month_of(month), progress.stage(path)
     name = next((p["name"] for p in managed if p["path"] == path), Path(path).name)
     found = calendar.reports(path)
-    return {"projects": managed, "project": {"path": path, "name": name}, "stage": now["phase_index"],
+    return {"project": {"path": path, "name": name}, "stage": now["phase_index"],
             **calendar.page(start, calendar.events(start, found, {path: name})), "tasks": _tasks(found[0]["tasks"]),
             "docs": _docs(path, now), "audits": reports.audits_of(path)}

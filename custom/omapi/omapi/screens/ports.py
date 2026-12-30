@@ -6,6 +6,8 @@ import subprocess
 from omapi import store
 from omapi.guard.secrets import redact
 
+AGENTS = {"claude", "codex", "opencode", "gemini", "cursor-agent", "pi"}
+
 
 def folder_of(pid: int) -> str:
     try:
@@ -47,7 +49,7 @@ def ports(listed: list) -> dict:
     taken = {s["port"] for s in services}
     rows = [{"id": s["id"], "path": s["project"], "name": names[s["project"]], "label": s.get("name") or "", "port": s["port"],
              "pid": found.get(s["port"], {}).get("pid"), "running": s["port"] in found, "command": redact(s.get("command") or ""),
-             "host": found.get(s["port"], {}).get("host") or ""} for s in services]
+             "url": found.get(s["port"], {}).get("url") or ""} for s in services]
     loose, others = [], []
     for port, p in sorted(found.items()):
         if port in taken:
@@ -55,8 +57,10 @@ def ports(listed: list) -> dict:
         pid = p.get("pid")
         folder = folder_of(pid) if pid else ""
         owner = max((m for m in managed if folder and inside(folder, m["path"])), key=lambda m: len(m["path"]), default=None)
-        if owner:
-            loose.append({"port": port, "path": owner["path"], "name": owner["name"], "command": command_of(pid)})
+        command = command_of(pid) if owner else ""
+        # 에이전트가 자기와 말하려고 연 포트는 서비스가 아니다.
+        if owner and os.path.basename(command.split(" ")[0]) not in AGENTS:
+            loose.append({"port": port, "path": owner["path"], "name": owner["name"], "command": command})
         else:
             others.append({"port": port, "process": p.get("process") or ""})
     return {"services": sorted(rows, key=lambda r: (r["name"], r["port"])), "loose": loose, "others": others}
