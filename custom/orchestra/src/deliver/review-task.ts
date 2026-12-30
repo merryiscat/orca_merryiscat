@@ -1,4 +1,3 @@
-import { NotNowError } from '../errors.ts'
 import type { Fields } from '../input/read-input.ts'
 import { loadJevSettings } from '../judge/jev-settings.ts'
 import { judgeSameFinding, type SameJudgement } from '../mediate/scope-judgement.ts'
@@ -17,7 +16,7 @@ import { git, headCommit, isClean } from '../run/git.ts'
 import { describeFailures, runChecks } from '../run/run-checks.ts'
 import { recordResult } from '../run/start-task.ts'
 import { sendToWorker } from '../run/worker-mail.ts'
-import { BadInputError } from '../errors.ts'
+import { BadInputError, NotNowError } from '../errors.ts'
 
 async function changedOutside(task: PlanTask, workspace: string, child: string): Promise<string[]> {
   const base = await git(child, 'merge-base', 'HEAD', await headCommit(workspace))
