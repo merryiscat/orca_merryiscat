@@ -38020,7 +38020,19 @@
       "severityHigh": "높음",
       "severityMedium": "보통",
       "severityLow": "낮음",
-      "earlierLessons": "지난 것"
+      "earlierLessons": "지난 것",
+      "schedule": "예약 실행",
+      "jobWeekly": "주간보고",
+      "jobAudit": "감리",
+      "jobBoard": "게시판 토론",
+      "jobLab": "랩실 조사",
+      "jobNext": "다음 일 시작",
+      "dayOff": "끔",
+      "dayDaily": "매일",
+      "jobTime": "{{name}} 시각",
+      "jobDay": "{{name}} 요일",
+      "talkMinutes": "토론 시간",
+      "minutes": "{{total}}분"
     },
     "orchestra": {
       "openFailed": "오케스트라를 열지 못했습니다",

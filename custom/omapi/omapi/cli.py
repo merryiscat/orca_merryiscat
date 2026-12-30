@@ -11,12 +11,12 @@ import sys
 from datetime import date, datetime
 from pathlib import Path
 
-from omapi import drawings, services, store, usage
+from omapi import drawings, schedule, services, store, usage
 from omapi.guard import push, scan
 from omapi.migrate import move as moving
-from omapi.records import boards, journal, project_files, projects
+from omapi.records import boards, journal, project_files, projects, talks
 from omapi.rules import deliverables, next_task, progress, wbs
-from omapi.screens import SCREENS, calendar
+from omapi.screens import SCREENS, calendar, talk
 from omapi.search import index, sources
 
 FAILED, BAD_INPUT, NOT_NOW, NOT_WRITTEN, BLOCKED = 1, 2, 3, 4, 5
@@ -64,7 +64,11 @@ def cmd_stage(a) -> tuple[int, dict]:
     fields |= {k: v for k, v in (("status", a.status), ("goal", a.goal and _body(a.goal)),
                                  ("next_goal", a.next_goal and _body(a.next_goal))) if v}
     if fields:
-        return 0, journal.write(project, "progress", fields=fields)
+        before = progress.stage(project)["phase"]
+        got = journal.write(project, "progress", fields=fields)
+        if a.to:
+            talks.phase_moved(project, before, a.to)
+        return 0, got
     got = progress.stage(project)
     problems = progress.stage_problems(got)
     return FAILED if problems else 0, {"project": project, **got, "problems": problems}
@@ -104,12 +108,13 @@ def _bots() -> list[dict]:
 
 def cmd_next(a) -> tuple[int, dict]:
     wanted = [projects.resolve(a.project)] if a.project else [p["path"] for p in store.projects()]
+    names = {p["path"]: p["name"] for p in store.projects()}
     bots = {b.get("name"): {"id": b.get("id"), "name": b.get("name")} for b in _bots() if not b.get("paused")}
     out = []
     for path in wanted:
         got = next_task.candidates(wbs.parse(_read_wbs(path)))
         if got["next"] or a.project:
-            out.append({"project": path, "bot": bots.get(Path(path).name), **got})
+            out.append({"project": path, "bot": bots.get(f"{names.get(path)} 담당"), **got})
     return 0, {"projects": out}
 
 
@@ -194,11 +199,37 @@ def cmd_check(a) -> tuple[int, dict]:
 
 
 def cmd_missing(a) -> tuple[int, dict]:
+    if a.work == "audit":
+        return 0, {"missing": talks.audits_due(store.projects())}
     return 0, {"missing": boards.missing(a.work, _day(a.date), store.projects())}
 
 
-def cmd_may_run(_a) -> tuple[int, dict]:
+def cmd_talk(a) -> tuple[int, dict]:
+    if a.what == "start":
+        return 0, talks.start(a.minutes or schedule.settings()["talkMinutes"], datetime.now())
+    if a.what == "read":
+        by = _one_line(a.by or "")
+        got = talk.for_writer(a.post, by)
+        if a.post and got["post"]["author"] != by:
+            boards.react("post", a.post, by, "view")
+        return 0, got
+    return 0, talks.end(datetime.now())
+
+
+def cmd_learn(a) -> tuple[int, dict]:
+    project = projects.resolve(a.project)
+    name = next((p["name"] for p in store.projects() if p["path"] == project), Path(project).name)
+    return 0, {"written": [talks.learn(project, name, _one_line(a.lesson), datetime.now())]}
+
+
+def cmd_schedule(a) -> tuple[int, dict]:
+    return 0, schedule.apply() if a.apply else schedule.settings()
+
+
+def cmd_may_run(a) -> tuple[int, dict]:
     why = usage.held()
+    if a.work == "audit" and not talks.audits_due(store.projects()):
+        why.append("감리할 것이 없음")
     return FAILED if why else 0, {"run": not why, "why": why}
 
 
@@ -319,11 +350,21 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("what", choices=["commit", "push"])
     p.add_argument("remote", nargs="?")
     p.add_argument("url", nargs="?")
-    p = add("missing", cmd_missing, "그날 몫이 빠진 프로젝트")
+    p = add("missing", cmd_missing, "그날 몫이 빠진 프로젝트. audit은 단계가 넘어가 감리할 것")
     p.add_argument("work", choices=["weekly", "audit", "board"])
     p.add_argument("--date")
+    p = add("talk", cmd_talk, "게시판 토론을 열고, 글을 읽고, 닫기. 닫으면 점수를 적음")
+    p.add_argument("what", choices=["start", "read", "end"])
+    p.add_argument("--post", type=int, help="읽을 글. 조회로 센다")
+    p.add_argument("--by", help="읽는 사람")
+    p.add_argument("--minutes", type=int, help="적지 않으면 설정의 토론 시간")
+    p = add("learn", cmd_learn, "토론에서 배운 것 적기")
+    p.add_argument("project")
+    p.add_argument("lesson")
+    p = add("schedule", cmd_schedule, "예약 업무의 요일과 시각. --apply면 PM 봇의 예약을 설정에 맞춤")
+    p.add_argument("--apply", action="store_true")
     p = add("may-run", cmd_may_run, "예약 업무를 지금 돌려도 되는지")
-    p.add_argument("work")
+    p.add_argument("work", choices=list(schedule.JOBS))
     p = add("read", cmd_read, "오마피 화면의 내용")
     p.add_argument("screen", choices=list(SCREENS))
     p.add_argument("--project", help="랩실에서는 연구원")
@@ -379,7 +420,7 @@ def main(argv: list[str]) -> int:
         code, got = a.handler(a)
     except journal.WriteFailed as e:
         code, got = NOT_WRITTEN, {"error": str(e)}
-    except (journal.NotManaged, store.BrokenSettings, moving.MoveFailed) as e:
+    except (journal.NotManaged, store.BrokenSettings, moving.MoveFailed, schedule.OrcaFailed) as e:
         code, got = NOT_NOW, {"error": str(e)}
     except ValueError as e:
         code, got = BAD_INPUT, {"error": str(e)}

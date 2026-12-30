@@ -5,6 +5,7 @@ import { NewBotDialog } from '@/components/bots/create/NewBotDialog'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { appStoreActions } from '@/store/actions'
 
 export function OmapiNewBot({
@@ -31,7 +32,13 @@ export function OmapiNewBot({
         <NewBotDialog
           open
           onOpenChange={setOpen}
-          onCreated={() => appStoreActions.openOmapiPage(back)}
+          onCreated={() => {
+            appStoreActions.openOmapiPage(back)
+            // The saved schedule hangs on the PM bot, so it starts once the bot exists.
+            callRuntimeRpc(target, 'custom.omapi.settings.save', {}).catch((error: unknown) =>
+              console.warn('[omapi] could not set the scheduled work', error)
+            )
+          }}
           initialName={name}
           initialProjectId={projectId}
           hosts={[getRuntimeTargetHostId(target)]}

@@ -14,6 +14,7 @@ import { setProjectManaged } from '@/custom/omapi/managed-projects'
 import { OmapiEmpty, OmapiReadBody } from '@/custom/omapi/OmapiReadState'
 import { OmapiSelect } from '@/custom/omapi/OmapiSelect'
 import { useOmapiContent } from '@/custom/omapi/use-omapi-content'
+import { OmapiScheduleSettings } from './OmapiScheduleSettings'
 
 const RESERVES = [0, 10, 20, 30, 40, 50]
 
@@ -35,7 +36,7 @@ function HostSettings({ target }: { target: RuntimeClientTarget }): React.JSX.El
   }
   return (
     <OmapiReadBody read={read}>
-      {({ projects, reserve }) => (
+      {({ projects, reserve, jobs, talkMinutes }) => (
         <div className="space-y-8">
           <SettingsGroup title={t('custom.omapi.managedProjects', 'Managed projects')}>
             {projects.map(({ path, name, managed }) => (
@@ -77,6 +78,11 @@ function HostSettings({ target }: { target: RuntimeClientTarget }): React.JSX.El
               />
             ))}
           </SettingsGroup>
+          <OmapiScheduleSettings
+            jobs={jobs}
+            talkMinutes={talkMinutes}
+            onSave={(change) => save(callRuntimeRpc(target, 'custom.omapi.settings.save', change))}
+          />
         </div>
       )}
     </OmapiReadBody>

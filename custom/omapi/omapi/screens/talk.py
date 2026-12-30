@@ -34,6 +34,16 @@ def board(page: int, number: int | None) -> dict:
     return {"live": False, "posts": [dict(r) for r in rows[:PAGE]], "more": len(rows) > PAGE, "post": None}
 
 
+def for_writer(number: int | None, by: str) -> dict:
+    """토론하는 작업자가 읽는 글. 화면과 달리 토론 중에도 내보낸다."""
+    with contextlib.closing(store.open_db()) as db:
+        if number is not None:
+            return {"post": _post(db, number)}
+        rows = db.execute("SELECT id, title, author, COALESCE(day, substr(created_at, 1, 10)) AS date FROM posts "
+                          "WHERE session_id = (SELECT MAX(id) FROM board_sessions) OR author = ? ORDER BY id DESC LIMIT ?", (by, PAGE))
+        return {"posts": [dict(r) for r in rows]}
+
+
 def _post(db, number: int) -> dict:
     row = db.execute("SELECT id, title, author, project, body, COALESCE(day, substr(created_at, 1, 10)) AS date, "
                      "COALESCE(likes, 0) AS likes FROM posts WHERE id = ?", (number,)).fetchone()

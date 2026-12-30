@@ -7,6 +7,8 @@ import { SETTINGS_FILE, updateSettingsFile } from './update-settings-file'
 type SettingsChange = {
   project?: { path: string; name: string; managed: boolean }
   reserve?: { session: number; weekly: number }
+  schedule?: Record<string, { day: string; time: string }>
+  talkMinutes?: number
 }
 
 async function readSettings(file: string): Promise<Record<string, unknown>> {
@@ -37,7 +39,7 @@ function withProject(listed: unknown, project: NonNullable<SettingsChange['proje
 
 const TRIES = 3
 
-async function save({ project, reserve }: SettingsChange): Promise<void> {
+async function save({ project, ...plain }: SettingsChange): Promise<void> {
   if (project?.managed) {
     await startRecords(project.path)
   }
@@ -48,7 +50,7 @@ async function save({ project, reserve }: SettingsChange): Promise<void> {
     const saved = await updateSettingsFile({
       before: project ? { projects } : {},
       after: {
-        ...(reserve ? { reserve } : {}),
+        ...plain,
         ...(project ? { projects: withProject(projects, project) } : {})
       }
     })

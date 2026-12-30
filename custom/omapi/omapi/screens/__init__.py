@@ -2,13 +2,13 @@
 
 from collections.abc import Callable
 
-from omapi import drawings, store, usage
+from omapi import drawings, schedule, store, usage
 from omapi.screens import ports, projects, reports, talk
 
 
 def _settings(_a) -> dict:
     return {"projects": [{"path": p["path"], "name": p["name"], "managed": bool(p["managed"])} for p in store.all_projects()],
-            "reserve": usage.reserve()}
+            "reserve": usage.reserve(), **schedule.settings()}
 
 
 def _number(given: str | None) -> int | None:

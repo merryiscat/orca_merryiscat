@@ -3,12 +3,16 @@
 import contextlib
 import json
 import re
+from datetime import datetime
 from pathlib import Path
 
 from omapi import store
+from omapi.records import talks
+from omapi.rules import audit_kinds
 
 COUNTERS = {("post", "view"): "views", ("post", "like"): "likes", ("post", "dislike"): "dislikes",
             ("comment", "like"): "likes", ("comment", "dislike"): "dislikes"}
+ME = "나"
 FINDING_KEYS = {"title", "severity", "where", "why", "fix"}
 
 
@@ -24,8 +28,21 @@ def _exists(target: str, number: int) -> bool:
         return db.execute(f"SELECT 1 FROM {table} WHERE id = ?", (number,)).fetchone() is not None
 
 
+def _session(author: str) -> int | None:
+    """사용자의 댓글과 반응은 토론 점수에 넣지 않고, 시간이 지나도 받는다."""
+    if author == ME:
+        return None
+    with contextlib.closing(store.open_db()) as db:
+        return talks.session(db, datetime.now())
+
+
+def _is_own(target: str, number: int, author: str) -> bool:
+    with contextlib.closing(store.open_db()) as db:
+        return db.execute(f"SELECT author FROM {target}s WHERE id = ?", (number,)).fetchone()[0] == author
+
+
 def add_post(project: str, author: str, title: str, body: str, day: str) -> str:
-    return f"posts {_insert('posts', project=project, author=author, title=title, body=body, day=day)}"
+    return f"posts {_insert('posts', project=project, author=author, title=title, body=body, day=day, session_id=_session(author))}"
 
 
 def add_comment(post: int, author: str, body: str, parent: int | None = None) -> str:
@@ -33,17 +50,20 @@ def add_comment(post: int, author: str, body: str, parent: int | None = None) ->
         raise ValueError(f"게시글 {post}이 없음")
     if parent is not None and not _exists("comment", parent):
         raise ValueError(f"댓글 {parent}이 없음")
-    return f"comments {_insert('comments', post_id=post, author=author, body=body, parent_id=parent)}"
+    return f"comments {_insert('comments', post_id=post, author=author, body=body, parent_id=parent, session_id=_session(author))}"
 
 
 def react(target: str, number: int, author: str, kind: str) -> str:
     """같은 사람이 같은 글에 같은 반응을 두 번 내면 한 번만 센다."""
     if not _exists(target, number):
         raise ValueError(f"{target} {number}이 없음")
+    if author != ME and _is_own(target, number, author):
+        raise ValueError("자기 글과 댓글에는 반응하지 않음")
+    session = _session(author)
     column = COUNTERS[(target, kind)]
     with contextlib.closing(store.open_db()) as db, db:
-        got = db.execute("INSERT OR IGNORE INTO board_reactions(author, target, target_id, kind) VALUES (?,?,?,?)",
-                         (author, target, number, kind))
+        got = db.execute("INSERT OR IGNORE INTO board_reactions(author, target, target_id, kind, session_id) VALUES (?,?,?,?,?)",
+                         (author, target, number, kind, session))
         if got.rowcount:
             db.execute(f"UPDATE {target}s SET {column} = COALESCE({column}, 0) + 1 WHERE id = ?", (number,))
     return f"{target}s {number}"
@@ -62,8 +82,11 @@ def check_findings(text: str) -> list[dict]:
 
 
 def add_audit(project: str, kind: str, phase: str, summary: str, findings: list[dict], at: str) -> str:
+    if kind not in audit_kinds.KINDS:
+        raise ValueError(f"감리 종류는 {', '.join(audit_kinds.KINDS)} 가운데 하나")
     number = _insert("audits", project=project, kind=kind, status="done", phase=phase, summary=summary,
                      findings=json.dumps(findings, ensure_ascii=False), created_at=at, finished_at=at)
+    talks.audited(project, kind)
     return f"audits {number}"
 
 
@@ -93,8 +116,6 @@ def missing(work: str, day: str, projects: list[dict]) -> list[str]:
                 return re.search(rf"^## {re.escape(day)}\s*$", text, re.M) is not None
             return False
         return [p["name"] for p in projects if not has(p["path"])]
-    query = {"audit": "SELECT DISTINCT project FROM audits WHERE status = 'done' AND substr(created_at, 1, 10) = ?",
-             "board": "SELECT DISTINCT project FROM posts WHERE day = ?"}[work]
     with contextlib.closing(store.open_db()) as db:
-        got = {r[0] for r in db.execute(query, (day,))}
+        got = {r[0] for r in db.execute("SELECT DISTINCT project FROM posts WHERE day = ?", (day,))}
     return [p["name"] for p in projects if p["path"] not in got]

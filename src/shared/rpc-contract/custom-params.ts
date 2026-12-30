@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { OmapiSchedule } from '../custom/omapi-schedule'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { LAB_KINDS, OMAPI_SCREENS } from '../custom/omapi-screens'
 import { ASK_KINDS, TASK_TIERS, WORKER_MODELS } from '../custom/orchestra-settings'
@@ -83,7 +84,9 @@ export const CustomOmapiSettingsSave = lazyZodSchema(() =>
           session: z.number().int().min(0).max(90),
           weekly: z.number().int().min(0).max(90)
         })
-        .optional()
+        .optional(),
+      schedule: OmapiSchedule.optional(),
+      talkMinutes: z.number().int().min(1).max(180).optional()
     })
     .strict()
 )

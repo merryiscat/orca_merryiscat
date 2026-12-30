@@ -84,6 +84,10 @@ export const OMAPI_METHODS = [
     handler: async (params, context) => {
       assertPerson(context)
       await saveOmapiSettings(params)
+      // Nothing to save means the PM bot was just made.
+      if (params.schedule || Object.keys(params).length === 0) {
+        await writeOmapi(['schedule', '--apply'])
+      }
       return OK
     }
   }),

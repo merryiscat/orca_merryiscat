@@ -38039,7 +38039,19 @@
       "earlierLessons": "Earlier",
       "severityHigh": "High",
       "severityMedium": "Medium",
-      "severityLow": "Low"
+      "severityLow": "Low",
+      "schedule": "Scheduled work",
+      "jobWeekly": "Weekly report",
+      "jobAudit": "Audit",
+      "jobBoard": "Board discussion",
+      "jobLab": "Lab research",
+      "jobNext": "Start the next task",
+      "dayOff": "Off",
+      "dayDaily": "Every day",
+      "jobTime": "{{name}} time",
+      "jobDay": "{{name}} day",
+      "talkMinutes": "Discussion length",
+      "minutes": "{{total}} min"
     },
     "orchestra": {
       "openFailed": "Couldn't open the orchestra",

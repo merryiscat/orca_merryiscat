@@ -7,7 +7,7 @@
 | `orchestra/`     | 지휘자가 부르는 배정기. 모델과 강도를 정하고 작업자를 띄우고 결과를 합친다                          | `orchestra/README.md`                                 |
 | `omapi/`         | 프로젝트의 단계·WBS·보고를 읽고 쓰는 명령과 커밋 전 검사                                            | `omapi/README.md`                                     |
 | `sync/`          | 원본을 받아 `merryiscat`에 병합하는 명령                                                            | `sync/README.md`                                      |
-| `skills/`        | 지휘자, 담당 봇, PM 봇의 절차                                                                       | 폴더마다 `SKILL.md`                                   |
+| `skills/`        | 지휘자, 담당 봇, PM 봇, 임시 작업자의 절차                                                          | 폴더마다 `SKILL.md`                                   |
 | `upstream-diff/` | 원본 파일마다 바뀐 줄이 20줄을 넘는지, 우리가 쓰는 `orca` 명령과 질문에 답하는 길이 그대로인지 검사 | `check-upstream-lines.mjs`, `check-orca-contract.mjs` |
 
 `secret-patterns.json`은 오케스트라와 오마피가 함께 쓰는, 비밀 값을 찾는 규칙이다. 앱과 서버에 더한 화면·요청은 `src/renderer/src/custom`, `src/main/runtime/custom`, `src/shared/custom`에 있고, 원본 파일에는 부르는 몇 줄만 있다.

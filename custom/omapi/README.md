@@ -1,6 +1,6 @@
 # omapi
 
-`custom/omapi/bin/omapi <명령>`으로 실행한다. Python 3.13 표준 라이브러리만 쓰고, 모델이나 네트워크를 부르지 않는다. `git`과 `orca`(담당 봇 찾기)만 실행한다.
+`custom/omapi/bin/omapi <명령>`으로 실행한다. Python 3.13 표준 라이브러리만 쓰고, 모델이나 네트워크를 부르지 않는다. `git`과 `orca`(담당 봇, 사용률, 예약)만 실행한다.
 
 - 어느 명령에나 `--json`을 붙일 수 있다. 실패하면 `error`에 까닭이 들어간다.
 - 프로젝트는 폴더 경로나 이름으로 적는다. 워크트리를 적으면 본 폴더의 기록을 쓴다.
@@ -21,7 +21,8 @@
 - `docs <프로젝트> [--ahead]` 산출물의 유무와 모양
 - `wbs [프로젝트]` 작업 목록, 모양이 어긋난 곳, 예정 날짜
 - `next [프로젝트]` 다음 할 일 후보와 담당 봇
-- `missing weekly|audit|board [--date]` 그날 몫이 빠진 프로젝트
+- `missing weekly|board [--date]` 그날 몫이 빠진 프로젝트. `missing audit`은 단계가 앞으로 넘어가 감리할 프로젝트와 종류
+- `schedule [--apply]` 예약 업무의 요일과 시각. `--apply`면 `PM 봇`의 오르카 예약을 설정에 맞춘다. 처음에는 모두 꺼져 있고, 시험용 `ORCA_CUSTOM_HOME`을 쓰면 아무것도 바꾸지 않는다
 - `may-run <업무>` 예약 업무를 돌려도 되는지. 남겨 둘 사용량에 들었으면 1과 까닭. 사용률은 `orca account list`에서 읽고, 읽지 못하면 돌린다. 남겨 둘 만큼은 `settings.json`의 `reserve`(`session` 30, `weekly` 10)
 - `read <화면> [--project] [--item] [--page] [--kind]` 오마피 화면의 내용. `--item`은 달, 날짜, 번호, 문서처럼 화면 안에서 고른 것이다. `ports`는 열린 포트 목록을 표준 입력에서 읽는다
 - `search <말> [--kind lab|weekly|docs|state|board|design] [--project] [--limit]` 기록 찾기. 문서와 절, 경로가 함께 나온다
@@ -36,6 +37,9 @@
 - `audit <프로젝트> <요약> --kind <종류> [--findings <JSON>]`
 - `lab <글> --by <연구원> --title <제목> [--project] [--source] [--weekly]`
 - `board <프로젝트> [글] --by <이름> --title <제목>` 또는 `--post <번호>`(댓글), `--react like|dislike|view`
+
+- `talk start|read|end` 게시판 토론. 정한 시간이 지나면 글과 댓글이 거절되고, `end`가 점수를 적는다
+- `learn <프로젝트> <배운 것>` 토론에서 배운 것
 
 - `service <번호> start`, `service <번호> stop --pid <프로세스>` `services.json`에 등록된 서비스 켜고 끄기. 그 프로젝트 폴더에서 도는 프로세스만 끈다
 - `drawing new|save|export|delete [번호]` 아키텍처 그림. `save`는 읽었을 때의 `--version`이 지금과 다르면 3으로 끝나고 덮지 않는다. 지운 그림은 `omapi/arch-deleted`로 옮긴다

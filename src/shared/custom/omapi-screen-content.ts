@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
+import { OmapiSchedule } from './omapi-schedule'
 
 const project = lazyZodSchema(() => z.object({ path: z.string(), name: z.string() }))
 
@@ -62,7 +63,9 @@ export const OMAPI_CONTENT = {
   settings: lazyZodSchema(() =>
     z.object({
       projects: z.array(project.extend({ managed: z.boolean() })),
-      reserve: z.object({ session: z.number(), weekly: z.number() })
+      reserve: z.object({ session: z.number(), weekly: z.number() }),
+      jobs: OmapiSchedule,
+      talkMinutes: z.number()
     })
   ),
   dashboard: lazyZodSchema(() =>
