@@ -128,7 +128,7 @@ async function savePlan(file: string | undefined): Promise<unknown> {
   }
 }
 
-async function run([command, first, second, ...rest]: string[]): Promise<unknown> {
+async function run([command = '', first, second, ...rest]: string[]): Promise<unknown> {
   if (rest.length > 0 || (second !== undefined && command !== 'open' && command !== 'result')) {
     throw new BadInputError(USAGE)
   }
