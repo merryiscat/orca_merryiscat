@@ -1,0 +1,124 @@
+export const TIERS = ['easy', 'normal', 'hard'] as const
+export type Tier = (typeof TIERS)[number]
+
+export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
+export type Effort = (typeof EFFORTS)[number]
+
+export type TaskKind = 'work' | 'integrate' | 'review' | 'judge'
+export type Model = 'sonnet' | 'opus' | 'fable' | 'gpt-6.3-astra'
+export type SeniorModel = Extract<Model, 'fable' | 'gpt-6.3-astra'>
+
+/** Probabilities of the three options, lowest option first. */
+export type Triple = readonly [number, number, number]
+
+export type Judgement = {
+  difficulty: Triple
+  effort: Triple
+  needsInvestigation: number
+  irreversible: number
+  verifiable: number
+}
+
+export type Assignment = {
+  agent: 'claude' | 'codex'
+  model: Model
+  effort: Effort
+  /** null for work that is never graded (integration, review, judging). */
+  tier: Tier | null
+  review: boolean
+  why: string[]
+}
+
+const MODEL_BY_TIER: Record<Tier, Model> = { easy: 'sonnet', normal: 'opus', hard: 'fable' }
+const EFFORT_WITHOUT_JUDGEMENT: Record<Tier, Effort> = {
+  easy: 'low',
+  normal: 'medium',
+  hard: 'high'
+}
+
+/** Below these the lowest / middle option is not trusted; the highest option needs no threshold. */
+const TRUSTED_FROM = [0.85, 0.6] as const
+const SIGNAL_CLEAR = 0.3
+const SIGNAL_HIT = 0.7
+
+type OptionIndex = 0 | 1 | 2
+
+/** The first of equals wins, so list the higher option first. */
+function highest(options: readonly [OptionIndex, ...OptionIndex[]], of: Triple): OptionIndex {
+  return options.reduce((best, option) => (of[option] > of[best] ? option : best))
+}
+
+function pickOption(probabilities: Triple): { index: OptionIndex; unsure: boolean } {
+  // Ties go to the higher option: guessing low costs more than guessing high.
+  const top = highest([2, 1, 0], probabilities)
+  const second = highest(top === 2 ? [1, 0] : top === 1 ? [2, 0] : [2, 1], probabilities)
+  const unsure = top !== 2 && probabilities[top] < TRUSTED_FROM[top]
+  return { index: unsure && second > top ? second : top, unsure }
+}
+
+function agentFor(model: Model): Assignment['agent'] {
+  return model === 'gpt-6.3-astra' ? 'codex' : 'claude'
+}
+
+export function assignFromJudgement(judgement: Judgement): Assignment {
+  const why: string[] = []
+  const difficulty = pickOption(judgement.difficulty)
+  const effort = pickOption(judgement.effort)
+  if (difficulty.unsure) {
+    why.push('difficulty_unsure')
+  }
+  if (effort.unsure) {
+    why.push('effort_unsure')
+  }
+
+  let tier: Tier = TIERS[difficulty.index]
+  let raiseEffort = false
+  const between = (value: number): boolean => value > SIGNAL_CLEAR && value < SIGNAL_HIT
+
+  for (const [name, value] of [
+    ['needs_investigation', judgement.needsInvestigation],
+    ['irreversible', judgement.irreversible]
+  ] as const) {
+    if (value >= SIGNAL_HIT) {
+      tier = 'hard'
+      why.push(name)
+    } else if (between(value)) {
+      raiseEffort = true
+      why.push(`${name}_unsure`)
+    }
+  }
+
+  const review = judgement.verifiable <= SIGNAL_CLEAR
+  if (review || between(judgement.verifiable)) {
+    raiseEffort = true
+    why.push(review ? 'not_verifiable' : 'verifiable_unsure')
+  }
+
+  // One step however many signals fire: they overlap, and stacking would put easy work on max.
+  const step = effort.index + (raiseEffort ? 1 : 0)
+  const model = MODEL_BY_TIER[tier]
+  return { agent: agentFor(model), model, effort: EFFORTS[step]!, tier, review, why }
+}
+
+export function assignFromGuess(guess: Tier): Assignment {
+  const model = MODEL_BY_TIER[guess]
+  return {
+    agent: agentFor(model),
+    model,
+    effort: EFFORT_WITHOUT_JUDGEMENT[guess],
+    tier: guess,
+    review: false,
+    why: ['judgement_failed']
+  }
+}
+
+export function assignSenior(model: SeniorModel = 'fable'): Assignment {
+  return {
+    agent: agentFor(model),
+    model,
+    effort: 'high',
+    tier: null,
+    review: false,
+    why: ['senior_work']
+  }
+}
