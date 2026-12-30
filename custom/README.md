@@ -65,7 +65,7 @@
 - `custom/sync/src/sync-upstream.ts` — 받기, 병합, 검사, 올리기의 차례와 기본 검사·설치 명령
 - `custom/sync/src/sync-upstream.test.ts` — 잘못 올리기, 커밋·변경 손실, 잠금 테스트
 - `custom/sync/src/fork-main.ts` — 갈라졌는지 보고 포크와 로컬 `main`을 앞으로 옮기는 코드
-- `custom/sync/src/fork-remote.ts` — `origin`과 `upstream`의 주소가 맞는지 보고 포크에 올리는 코드
+- `custom/sync/src/fork-remote.ts` — `origin`과 `upstream`의 주소와 `origin`의 fetch 매핑이 맞는지 보고 포크에 올리는 코드
 - `custom/sync/src/open-worktree.ts` — 따로 둔 worktree를 만들거나, 이 명령이 만든 것인지 보고 여는 코드
 - `custom/sync/src/merge-worktree.ts` — worktree를 누가 손대는 중인지 보고 병합하는 코드
 - `custom/sync/src/overwritten-files.ts` — 병합이 덮어쓸 추적 안 된 파일 찾기

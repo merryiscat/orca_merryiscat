@@ -232,6 +232,14 @@ test('nothing is pushed when origin pushes to a third repository', () => {
   assert.deepEqual(origin, before)
 })
 
+test("a fetch mapping onto the person's checked-out branch stops the run", () => {
+  upstreamCommit('new.txt', 'new')
+  git('mine', 'config', 'remote.origin.fetch', 'refs/heads/merryiscat:refs/heads/merryiscat')
+  const { exit, before, origin } = sync()
+  assert.equal(exit, 1)
+  assert.deepEqual(origin, before)
+})
+
 test('ignored files in the worktree are not overwritten by a merge', () => {
   sync()
   const exclude = git(WORKTREE, 'rev-parse', '--path-format=absolute', '--git-path', 'info/exclude')

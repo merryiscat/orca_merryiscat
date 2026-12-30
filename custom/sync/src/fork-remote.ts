@@ -1,7 +1,7 @@
 import { existsSync, realpathSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { git } from './git.ts'
+import { git, gitError, tryGit } from './git.ts'
 
 function trimmed(place: string): string {
   return place.replace(/(?:\/|\\|\.git)+$/i, '')
@@ -28,6 +28,22 @@ async function remoteNames(repo: string, ...args: string[]): Promise<string[]> {
   return urls.split('\n').map((url) => repositoryName(repo, url))
 }
 
+/** A push also moves the local ref its fetch mapping names, even a branch that is checked out. */
+async function refuseLocalMapping(repo: string): Promise<void> {
+  const args = ['config', '-z', '--get-all', 'remote.origin.fetch']
+  const result = await tryGit(repo, ...args)
+  if (result.code > 1) {
+    throw gitError(args, result)
+  }
+  const outside = result.stdout.split('\0').find((mapping) => {
+    const [, target = ''] = mapping.split(':')
+    return target !== '' && !target.startsWith('refs/remotes/')
+  })
+  if (outside !== undefined) {
+    throw new Error(`origin has a fetch mapping outside refs/remotes/: ${outside}`)
+  }
+}
+
 export async function refuseWrongRemotes(repo: string): Promise<void> {
   const upstream = await remoteNames(repo, '--all', 'upstream')
   const [fork = ''] = await remoteNames(repo, 'origin')
@@ -39,6 +55,7 @@ export async function refuseWrongRemotes(repo: string): Promise<void> {
   if (other !== undefined) {
     throw new Error(`origin fetches from ${fork} but pushes to ${other}`)
   }
+  await refuseLocalMapping(repo)
 }
 
 /** The only push: always from the repository whose remotes were just compared. */
