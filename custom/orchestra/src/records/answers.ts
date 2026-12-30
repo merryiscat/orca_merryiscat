@@ -35,7 +35,15 @@ export type AnswerRecord = Stamped &
 export type AnswerBookRecord =
   | ScopeRecord
   | AnswerRecord
-  | (Stamped & OfTask & { kind: 'blocked'; scope: string; why: string })
+  | (Stamped &
+      OfTask & {
+        kind: 'blocked'
+        /** null when the server caught an answer nobody had judged. */
+        scope: string | null
+        why: string
+        message?: string | null
+        answer?: string
+      })
   | (Stamped & OfTask & { kind: 'undelivered'; of: string; detail: string })
 
 export type AskRecord = Stamped &
@@ -49,6 +57,8 @@ export type AskRecord = Stamped &
         why: string
       })
     | (OfTask & { kind: 'closed'; of: string; answer: string })
+    /** The answer did not reach the worker, so the question is open again. */
+    | (OfTask & { kind: 'undelivered'; of: string; detail: string })
   )
 export type OpenAsk = Extract<AskRecord, { kind: 'open' }>
 
@@ -73,7 +83,14 @@ export function readAsks(orchestra?: string): AskRecord[] {
 }
 
 export function openAsks(records: readonly AskRecord[]): OpenAsk[] {
-  const closed = new Set(records.flatMap((record) => (record.kind === 'closed' ? record.of : [])))
+  const closed = new Set<string>()
+  for (const record of records) {
+    if (record.kind === 'closed') {
+      closed.add(record.of)
+    } else if (record.kind === 'undelivered') {
+      closed.delete(record.of)
+    }
+  }
   return records.filter(
     (record): record is OpenAsk => record.kind === 'open' && !closed.has(record.id)
   )

@@ -60,6 +60,13 @@ export type DecisionRecord = Stamped &
     | (OfOrchestra & { kind: 'pr'; unit: string; url: string; repo: string; commit: string })
     | (OfOrchestra & { kind: 'stopped' | 'resumed' })
     | (OfOrchestra & { kind: 'handover'; model: string })
+    | (OfOrchestra & {
+        kind: 'done'
+        summary: string
+        checked: string[]
+        /** What is left and why, when the work could not be finished. */
+        left: string | null
+      })
   )
 export type DecisionKind = DecisionRecord['kind']
 export type DecisionOf<K extends DecisionKind> = Extract<DecisionRecord, { kind: K }>

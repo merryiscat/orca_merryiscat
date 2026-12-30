@@ -14,13 +14,14 @@ import {
   judgeQuestion,
   judgeStopped
 } from './mediate/answer-worker.ts'
-import { askPerson, tellAnswer } from './mediate/ask-person.ts'
+import { askPerson, blockAnswer, tellAnswer } from './mediate/ask-person.ts'
 import { isWriter, PlanError } from './plan/plan.ts'
 import { addTasks, savePlan } from './plan/save-plan.ts'
 import { appendDecision, isPassed, readDecisions, type TaskResult } from './records/decisions.ts'
 import { findOrchestra, findTask } from './records/orchestras.ts'
 import { RecordError } from './records/record-files.ts'
 import { searchLog } from './records/search-log.ts'
+import { finishOrchestra } from './run/finish-orchestra.ts'
 import { endDebate, nextDebateRound, startDebate } from './run/debate.ts'
 import { openConductor } from './run/open-conductor.ts'
 import { dropTask, recordResult, startTask } from './run/start-task.ts'
@@ -127,6 +128,17 @@ const COMMANDS: Record<string, Command> = {
       )
     }
   },
+  block: {
+    takes: '<orchestra>/<task> [file: message, question, answer, options, why]',
+    run: (reference, file) => {
+      const { orchestra, task } = findTask(reference)
+      return blockAnswer(
+        orchestra,
+        task.id,
+        fields(file, 'message', 'dispatch', 'question', 'answer', 'options', 'why')
+      )
+    }
+  },
   tell: {
     takes: "<question> [file with the person's answer]",
     run: (ask, file) => tellAnswer(ask ?? '', readInput(file))
@@ -171,6 +183,11 @@ const COMMANDS: Record<string, Command> = {
     takes: '<debate> [file: agreed, conclusion, common, open, needed]',
     run: (id, file) =>
       endDebate(id ?? '', fields(file, 'agreed', 'conclusion', 'common', 'open', 'needed'))
+  },
+  done: {
+    takes: '<orchestra> [file: summary, checked, left]',
+    run: (id, file) =>
+      finishOrchestra(findOrchestra(id), fields(file, 'summary', 'checked', 'left'))
   },
   stop: { takes: '<orchestra>', run: (id) => stopOrchestra(findOrchestra(id)) },
   resume: { takes: '<orchestra>', run: (id) => resumeOrchestra(findOrchestra(id)) },

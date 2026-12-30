@@ -1,31 +1,42 @@
-import {
-  appendDecision,
-  currentDispatch,
-  isPassed,
-  ofKind,
-  readDecisions
-} from '../records/decisions.ts'
+import { appendDecision, readDecisions } from '../records/decisions.ts'
 import type { Orchestra } from '../records/orchestras.ts'
 import { openConductor } from './open-conductor.ts'
 import { isRecord, orca, textField } from './orca-command.ts'
-import { workerOutcome } from './worker-mail.ts'
+
+const STOP_ROUNDS = 3
+
+async function unfinishedWorkers(run: string): Promise<string[]> {
+  const { workers } = await orca(['orchestration', 'worker-list', '--run', run])
+  return (Array.isArray(workers) ? workers : [])
+    .filter(isRecord)
+    .filter(({ outcome }) => outcome === 'in_progress')
+    .map((worker) => textField(worker, 'dispatchId'))
+}
 
 /** Marked first: nothing new may start while the running ones are being stopped. */
 export async function stopOrchestra(orchestra: Orchestra): Promise<unknown> {
   appendDecision({ kind: 'stopped', orchestra: orchestra.id })
-  const records = readDecisions(orchestra.id)
-  const tasks = [...new Set(ofKind(records, 'started').map(({ task }) => task))]
-  const stopped: string[] = []
-  const running: string[] = []
-  for (const task of tasks.filter((id) => !isPassed(records, id))) {
-    const dispatch = currentDispatch(records, task)
-    if (dispatch) {
+  const tried = new Set<string>()
+  let left = await unfinishedWorkers(orchestra.run)
+  // Asked again: a start cut off midway leaves a worker that no decision names yet.
+  for (let round = 0; round < STOP_ROUNDS && left.length > 0; round += 1) {
+    for (const dispatch of left) {
+      tried.add(dispatch)
       await orca(['orchestration', 'worker-stop', '--dispatch', dispatch]).catch(() => null)
-      const { live } = await workerOutcome(dispatch).catch(() => ({ live: true }))
-      ;(live ? running : stopped).push(task)
     }
+    left = await unfinishedWorkers(orchestra.run)
   }
-  return { stopped, running }
+  const tasks = new Map(
+    readDecisions(orchestra.id).flatMap((record): [string, string][] =>
+      record.kind === 'started' || record.kind === 'follow_up'
+        ? [[record.dispatch, record.task]]
+        : []
+    )
+  )
+  const names = (dispatches: string[]): string[] => [
+    ...new Set(dispatches.map((dispatch) => tasks.get(dispatch) ?? dispatch))
+  ]
+  return { stopped: names([...tried].filter((id) => !left.includes(id))), running: names(left) }
 }
 
 export function resumeOrchestra(orchestra: Orchestra): unknown {

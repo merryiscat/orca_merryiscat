@@ -54,3 +54,15 @@
 - 넣는 것: JSON `{ "kind", "summary": { "goal", "scope": [경로], "verify", "notes" }, "guess", "seniorModel" }`. `summary.goal`과 `guess`만 필수다. 쓸 수 있는 값은 `plan`의 작업과 같고, `seniorModel`은 `work`에서는 무시된다. `kind`가 `work`면 `summary`를 외부 판정 서비스 Jev에 보낸다. 비밀 값이 보이면 보내지 않는다.
 - 나오는 것: `judge`(Jev의 판정, 실패하면 `ok: false`와 `reason`, `work`가 아니면 `null`), `guess`, `rule`(`agent`, `model`, `effort`, `tier`, `review`, `why`). Jev가 실패해도 `guess`로 배정하고 0으로 끝난다. `start`와 달리 사용 한도는 보지 않는다.
 - 끝난 번호: 2 읽지 못했거나, JSON이 아니거나, 값이 틀리거나, `work`인데 `summary`에 모르는 칸이 있음.
+
+## `orchestra done <오케스트라> [보고 파일]` - 끝났다고 적는다
+
+- 넣는 것: JSON `{ "summary", "checked": [글], "left" }`. `left`는 통과하지 못한 작업이 있을 때 남은 일과 까닭을 적는다.
+- 나오는 것: `report`(채팅에 그대로 붙이는 글. 앱이 결과·PR·대신 정한 것이 담긴 카드로 그린다)와 `next`.
+- 끝난 번호: 2 그런 오케스트라가 없거나 칸이 틀림. 3 통과하지 못한 작업이 있는데 `left`가 없음. 4 기록을 쓰지 못함.
+
+## `orchestra block <오케스트라>/<작업> [막힌 답 파일]` - 막은 답을 적고 사용자에게 묻는다
+
+- 오르카 서버가 부른다. 판정을 거치지 않았거나 맡긴 범위 밖인 답이 작업자에게 가려 할 때 쓴다. 직접 부르지 않는다.
+- 넣는 것: JSON `{ "message", "dispatch", "question", "answer", "options": [글], "why" }`.
+- 나오는 것: 사용자에게 연 질문의 기록. 같은 글에 이미 연 질문이 있으면 그것.

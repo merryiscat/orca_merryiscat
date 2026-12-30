@@ -49,6 +49,7 @@
 - `custom/orchestra/src/rules/assignment.test.ts` — 등급·문턱값·위험 신호별 배정 규칙과 사용 한도가 찬 모델의 대체 테스트
 - `custom/orchestra/src/rules/model-limits.ts` — 계정의 사용 한도를 읽어 다 찬 모델의 작업을 다른 모델로 넘기는 규칙
 - `custom/orchestra/src/run/` — 오르카 명령을 실행하는 코드 폴더
+- `custom/orchestra/src/run/finish-orchestra.ts` — 끝난 오케스트라를 기록하고 화면이 보고 카드로 그릴 글을 돌려주는 코드
 - `custom/orchestra/src/run/open-conductor.ts` — 지휘자 채팅을 여는 코드
 - `custom/orchestra/src/run/orca-command.ts` — `orca` CLI를 실행하고 JSON 응답을 읽는 코드
 - `custom/orchestra/src/run/start-task.ts` — 사용 한도를 반영해 작업자를 띄우고 배정·시작·결과를 기록하는 코드
