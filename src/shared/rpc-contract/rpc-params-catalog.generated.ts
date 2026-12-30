@@ -483,7 +483,13 @@ import {
   ConnectorSlackMirrorStatus,
   ConnectorWakeReplyPlace
 } from './connectors/connector-params'
-import { CustomOmapiRead, CustomOrchestraOpen } from './custom-params'
+import {
+  CustomAsksAnswer,
+  CustomOmapiRead,
+  CustomOrchestraOpen,
+  CustomOrchestraStop,
+  CustomSettingsWrite
+} from './custom-params'
 import {
   AddFileParams,
   AttachParams as AttachParamsOfEmulatorParams,
@@ -1885,8 +1891,13 @@ export const RPC_PARAMS_BY_METHOD = {
   'connector.slackMirror.set': ConnectorSlackMirrorSet,
   'connector.slackMirror.status': ConnectorSlackMirrorStatus,
   'connector.wakeReplyPlace': ConnectorWakeReplyPlace,
+  'custom.asks.answer': CustomAsksAnswer,
   'custom.omapi.read': CustomOmapiRead,
   'custom.orchestra.open': CustomOrchestraOpen,
+  'custom.orchestra.stop': CustomOrchestraStop,
+  'custom.orchestra.subscribe': null,
+  'custom.settings.read': null,
+  'custom.settings.write': CustomSettingsWrite,
   'custom.status.read': null,
   'desktop.openMobilePairing': DesktopOpenMobilePairingParamsSchema,
   'desktop.openWindowInBackground': null,
