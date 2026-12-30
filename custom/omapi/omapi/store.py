@@ -60,6 +60,8 @@ CREATE INDEX IF NOT EXISTS idx_done_project ON done(project, at);
 CREATE TABLE IF NOT EXISTS weekly_overall (day TEXT PRIMARY KEY, body TEXT NOT NULL, at TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS audit_todo (project TEXT NOT NULL, kind TEXT NOT NULL, phase TEXT NOT NULL,
   PRIMARY KEY (project, kind));
+CREATE TABLE IF NOT EXISTS moved_cards (kind TEXT NOT NULL, id INTEGER NOT NULL, project TEXT NOT NULL, item TEXT, why TEXT,
+  at TEXT NOT NULL, PRIMARY KEY (kind, id));
 CREATE TABLE IF NOT EXISTS search_misses (id INTEGER PRIMARY KEY AUTOINCREMENT, query TEXT NOT NULL, kind TEXT, at TEXT NOT NULL);
 """
 
@@ -104,10 +106,10 @@ def open_db() -> sqlite3.Connection:
     db.row_factory = sqlite3.Row
     if fresh:
         file.chmod(0o600)
-    if db.execute("PRAGMA user_version").fetchone()[0] < 2:
+    if db.execute("PRAGMA user_version").fetchone()[0] < 3:
         seeds = "".join(f"INSERT INTO sqlite_sequence(name, seq) SELECT '{t}', {FIRST_NEW_ID} WHERE NOT EXISTS "
                         f"(SELECT 1 FROM sqlite_sequence WHERE name = '{t}');\n" for t in OWN_IDS)
-        db.executescript(f"BEGIN IMMEDIATE;\n{SCHEMA}\n{seeds}PRAGMA user_version = 2;\nCOMMIT;")
+        db.executescript(f"BEGIN IMMEDIATE;\n{SCHEMA}\n{seeds}PRAGMA user_version = 3;\nCOMMIT;")
     return db
 
 

@@ -13,6 +13,7 @@ from pathlib import Path
 
 from omapi import drawings, schedule, services, store, usage
 from omapi.guard import push, scan
+from omapi.migrate import cards
 from omapi.migrate import move as moving
 from omapi.records import boards, journal, project_files, projects, talks
 from omapi.rules import deliverables, next_task, progress, wbs
@@ -265,6 +266,16 @@ def cmd_drawing(a) -> tuple[int, dict]:
     return 0, drawings.save(a.id, a.version, _given_json({})) if a.what == "save" else drawings.export(a.id, _given_json({}))
 
 
+def cmd_cards(a) -> tuple[int, dict]:
+    project = projects.resolve(a.project)
+    if not a.close:
+        return 0, {"left": cards.left(project)}
+    kind, _, number = a.close.partition(":")
+    if kind not in cards.QUERIES or not number.isdigit():
+        raise ValueError("--close는 card:번호나 decision:번호")
+    return 0, {"left": len(cards.close(project, kind, int(number), a.item, a.why and _one_line(a.why), _now()))}
+
+
 def cmd_move(a) -> tuple[int, dict]:
     got = moving.move(a.run, Path(a.old_home), Path(a.old_config))
     return 0 if got["ok"] else FAILED, got
@@ -381,6 +392,11 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--version", type=int, default=0)
     p.add_argument("--title")
     p.add_argument("--project")
+    p = add("cards", cmd_cards, "ohmyPM에 열려 있는 카드와 결정. 봇 항목으로 옮긴 것을 적음")
+    p.add_argument("project")
+    p.add_argument("--close", help="card:번호나 decision:번호")
+    p.add_argument("--item", help="옮긴 봇 항목의 번호")
+    p.add_argument("--why", help="옮기지 않은 까닭")
     p = add("move", cmd_move, "ohmyPM의 기록 옮기기. --run이 없으면 세기만 함")
     p.add_argument("--run", action="store_true")
     p.add_argument("--from", dest="old_home", default=str(moving.OLD_HOME))

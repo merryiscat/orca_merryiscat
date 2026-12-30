@@ -66,6 +66,8 @@
 
 `omapi move`는 세기만 한다. `omapi move --run`이 ohmyPM의 기록을 옮기고 앞뒤 개수와 내용을 맞춰 본다. 원래 자료는 읽기만 한다. 두 번 돌려도 늘지 않으며, 그사이 새로 적은 기록과 고친 문서, 설정은 남는다. 옮겨 온 줄을 고쳤다면 원래 것으로 돌아간다.
 
+`omapi cards <프로젝트>`는 ohmyPM에 열려 있는 카드와 결정을 보인다. 담당 봇이 자기 항목으로 옮긴 뒤 `--close card:<번호> --item <항목>`으로, 이미 끝났거나 필요 없어진 것은 `--why <까닭>`으로 적는다.
+
 ## 자료 자리
 
 `$ORCA_CUSTOM_HOME`(기본 `~/.local/share/orca-custom`) 아래 `omapi/omapi.db`(기록), `omapi/search.db`(지워도 다시 만드는 색인), `omapi/lab`, `omapi/design_refs`, `omapi/arch`, `omapi/pending`과 `settings.json`, `services.json`.
