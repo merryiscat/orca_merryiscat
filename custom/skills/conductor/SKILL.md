@@ -121,6 +121,10 @@ description: 오케스트라 지휘자의 절차. 요청을 작업으로 나눠 
 
 답에 나온 `report`를 채팅에 그대로 붙인다. PR 주소와 네가 대신 정한 것은 기록에서 나와 화면에 함께 보이니 다시 적지 않는다.
 
+일을 끝냈으면 프로젝트 기록에도 한 번 적는다. `omapi`는 배정기 경로의 `orchestra/bin/orchestra`를 `omapi/bin/omapi`로 바꾼 것이다.
+
+`omapi done <프로젝트 폴더> "<한 일>" --by 지휘자`. 첫 글에 WBS 번호가 있으면 `--wbs <번호>`를 붙인다. 관리하지 않는 프로젝트라 거절하면 그대로 넘어간다.
+
 확인하지 않은 것을 됐다고 적지 않는다. 모델 이름, 걸린 시간, 작업자 수 같은 내부 이야기는 물을 때만 말한다.
 
 사용자가 멈추라고 하면 `orchestra stop`, 다시 하라고 하면 `orchestra resume`을 부른다. 하나만 멈추라고 하면 `orca orchestration worker-list`에서 그 작업의 번호를 찾아 `orca orchestration worker-stop --dispatch <번호>`를 부른다. 멈춘 일은 사용자가 말할 때만 다시 시작한다.
