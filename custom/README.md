@@ -20,7 +20,7 @@
 - `custom/orchestra/src/judge/code-removal.ts` — 밖으로 보낼 글에서 코드를 빼는 필터
 - `custom/orchestra/src/judge/jev-client.ts` — Jev에 HTTP 요청을 보내고 답을 읽는 클라이언트
 - `custom/orchestra/src/judge/jev-settings.ts` — `.env`를 찾아 Jev 주소·키·모델 설정을 읽는 코드
-- `custom/orchestra/src/judge/outgoing-state.ts` — 보낼 수 있는 항목만 골라 비밀 검사와 코드 제거를 거치는 코드
+- `custom/orchestra/src/judge/outgoing-state.ts` — 허용 안 된 항목이 있으면 요청 전체를 거절하고, 비밀 검사와 코드 제거를 거치는 코드
 - `custom/orchestra/src/judge/outgoing-state.test.ts` — 코드·비밀 값·허용 안 된 항목이 나가지 않는지 테스트
 - `custom/orchestra/src/judge/secret-scan.ts` — 글에 비밀 값이 있는지 찾아 종류만 알려 주는 검사기
 - `custom/orchestra/src/judge/task-questions.ts` — Jev에게 묻는 고정 질문 다섯 개와 답 해석
@@ -32,11 +32,12 @@
 - `custom/orchestra/src/records/record-store.ts` — 오케스트라와 배정·시작·결과 기록을 파일로 쓰고 읽는 저장소
 - `custom/orchestra/src/rules/` — 배정 규칙 폴더
 - `custom/orchestra/src/rules/assignment.ts` — 판단 값이나 추정으로 에이전트·모델·강도를 정하는 규칙
-- `custom/orchestra/src/rules/assignment.test.ts` — 등급·문턱값·위험 신호별 배정 규칙 테스트
+- `custom/orchestra/src/rules/assignment.test.ts` — 등급·문턱값·위험 신호별 배정 규칙과 사용 한도가 찬 모델의 대체 테스트
+- `custom/orchestra/src/rules/model-limits.ts` — 계정의 사용 한도를 읽어 다 찬 모델의 작업을 다른 모델로 넘기는 규칙
 - `custom/orchestra/src/run/` — 오르카 명령을 실행하는 코드 폴더
 - `custom/orchestra/src/run/open-conductor.ts` — 지휘자 채팅을 여는 코드
 - `custom/orchestra/src/run/orca-command.ts` — `orca` CLI를 실행하고 JSON 응답을 읽는 코드
-- `custom/orchestra/src/run/start-task.ts` — 작업자를 띄우고 배정·시작·결과를 기록하는 코드
+- `custom/orchestra/src/run/start-task.ts` — 사용 한도를 반영해 작업자를 띄우고 배정·시작·결과를 기록하는 코드
 - `custom/orchestra/src/run/start-task.test.ts` — 기록 순서, 선행 작업 대기, 재시작, 자식 워크스페이스 테스트
 - `custom/orchestra/src/run/worker-brief.ts` — 작업자에게 넘길 지시문을 만드는 코드
 - `custom/skills/` — 에이전트 스킬 폴더
