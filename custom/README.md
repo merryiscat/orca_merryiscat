@@ -1,6 +1,6 @@
 # custom/
 
-오르카에 더한 자체 코드 모음이다. 작업을 나눠 모델과 강도를 정해 작업자에게 맡기는 `orchestra` 명령, 프로젝트 기록을 다루는 `omapi` 명령, 그에 딸린 설정·스킬이 들어 있다.
+오르카에 더한 자체 코드 모음이다. 작업을 나눠 모델과 강도를 정해 작업자에게 맡기는 `orchestra` 명령, 프로젝트 기록을 다루는 `omapi` 명령, 원본을 받아 병합하는 `sync-upstream` 명령, 그에 딸린 설정·스킬이 들어 있다.
 
 - `custom/` — 위에 적은 자체 코드의 맨 위 폴더
 - `custom/README.md` — 이 폴더의 파일 목록 (지금 이 문서)
@@ -54,6 +54,24 @@
 - `custom/orchestra/src/run/start-task.ts` — 사용 한도를 반영해 작업자를 띄우고 배정·시작·결과를 기록하는 코드
 - `custom/orchestra/src/run/start-task.test.ts` — 기록 순서, 선행 작업 대기, 재시작, 자식 워크스페이스 테스트
 - `custom/orchestra/src/run/worker-brief.ts` — 작업자에게 넘길 지시문을 만드는 코드
+- `custom/sync/` — `sync-upstream` 명령(원본 받기) 패키지
+- `custom/sync/README.md` — `sync-upstream` 명령의 쓰는 법, 끝난 번호, 막혔을 때 이어 푸는 법
+- `custom/sync/package.json` — 패키지 이름, 테스트 스크립트, Node 버전(24 이상)
+- `custom/sync/tsconfig.json` — TypeScript 타입 검사 설정
+- `custom/sync/bin/` — 실행 파일 폴더
+- `custom/sync/bin/sync-upstream` — `src/cli.ts`의 `main`을 부르는 실행 파일
+- `custom/sync/src/` — 소스 코드 폴더
+- `custom/sync/src/cli.ts` — 옵션을 읽어 한 번 돌리고, 기록과 표준 출력을 쓰고 종료 코드를 정하는 진입점
+- `custom/sync/src/sync-upstream.ts` — 받기, 병합, 검사, 올리기의 차례와 기본 검사·설치 명령
+- `custom/sync/src/sync-upstream.test.ts` — 잘못 올리기, 커밋·변경 손실, 잠금 테스트
+- `custom/sync/src/fork-main.ts` — 갈라졌는지 보고 포크와 로컬 `main`을 앞으로 옮기는 코드
+- `custom/sync/src/merge-worktree.ts` — 따로 둔 worktree를 열고, 손대는 중인지 보고, 병합하는 코드
+- `custom/sync/src/run-checks.ts` — 검사 명령과, 잠금 파일이 바뀌었을 때만 설치 명령을 돌리는 코드
+- `custom/sync/src/orchestration-changes.ts` — 오케스트레이션 쪽 경로 목록과 그곳을 고친 원본 커밋 찾기
+- `custom/sync/src/sync-report.ts` — 결과의 모양과 상태별 끝난 번호
+- `custom/sync/src/run-lock.ts` — 한 번에 하나만 돌게 하는 잠금 파일
+- `custom/sync/src/custom-home.ts` — 기록·잠금·worktree를 두는 폴더
+- `custom/sync/src/git.ts` — git 실행
 - `custom/skills/` — 에이전트 스킬 폴더
 - `custom/skills/conductor/` — 지휘자 스킬 폴더
 - `custom/skills/conductor/SKILL.md` — 지휘자가 계획·배정·확인·보고하는 절차

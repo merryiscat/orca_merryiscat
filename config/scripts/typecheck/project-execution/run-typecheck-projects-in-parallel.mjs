@@ -35,7 +35,8 @@ export const MOBILE_TYPECHECK_PROJECTS = [
 
 export const EXTRA_TYPECHECK_PROJECTS = [
   { config: 'src/packages/process-host/tsconfig.json', heapGib: 1 },
-  { config: 'custom/orchestra/tsconfig.json', heapGib: 1 }
+  { config: 'custom/orchestra/tsconfig.json', heapGib: 1 },
+  { config: 'custom/sync/tsconfig.json', heapGib: 1 }
 ]
 
 // The OS, node itself, and the runner agent need their share; the rest is what tsc may hold.
