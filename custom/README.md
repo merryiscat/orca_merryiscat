@@ -8,6 +8,7 @@
 | `omapi/`         | 프로젝트의 단계·WBS·보고를 읽고 쓰는 명령과 커밋 전 검사                                            | `omapi/README.md`                                     |
 | `sync/`          | 원본을 받아 `merryiscat`에 병합하는 명령                                                            | `sync/README.md`                                      |
 | `skills/`        | 지휘자, 담당 봇, PM 봇, 임시 작업자의 절차                                                          | 폴더마다 `SKILL.md`                                   |
+| `windows-app/`   | 포크에서 Windows 설치 파일을 빌드해 받아 오는 명령                                                  | 아래 '앱과 서버 빌드'                                 |
 | `upstream-diff/` | 원본 파일마다 바뀐 줄이 20줄을 넘는지, 우리가 쓰는 `orca` 명령과 질문에 답하는 길이 그대로인지 검사 | `check-upstream-lines.mjs`, `check-orca-contract.mjs` |
 
 `secret-patterns.json`은 오케스트라와 오마피가 함께 쓰는, 비밀 값을 찾는 규칙이다. 앱과 서버에 더한 화면·요청은 `src/renderer/src/custom`, `src/main/runtime/custom`, `src/shared/custom`에 있고, 원본 파일에는 부르는 몇 줄만 있다.
@@ -32,7 +33,7 @@
 - 서버 결과물은 `out/orcad/`이고, `out/runtimes/`의 Node로 `orcad.js`를 실행한다.
 - 저장소 밖에 설치한 서버에는 이 폴더의 경로를 `ORCA_CUSTOM_ROOT`로 알려 준다. 폴더를 찾지 못하면 오케스트라 아이콘과 오마피 단추가 보이지 않는다.
 - 개발용은 `ORCA_USER_DATA`(서버 데이터), `ORCA_CUSTOM_HOME`(배정기 기록), `HOME`, 포트를 설치된 것과 다르게 두고 띄운다.
-- Windows 설치 파일은 Windows에서만 만들 수 있다. 포크의 GitHub Actions에서 `Custom Windows App`을 돌리거나, Windows PC에서 `pnpm build:win`을 부른다. 버전에 `-custom.`이 든 앱은 원본 판으로 스스로 업데이트하지 않는다.
+- Windows 설치 파일은 `custom/windows-app/bin/build-windows-app`이 만든다. 포크의 GitHub Actions에서 빌드해 `~/.local/share/orca-custom/windows-app`에 받아 놓고, 원본에서 온 다른 자동 작업은 꺼 둔다. 포크의 Actions가 켜져 있어야 한다. Windows PC에서 직접 만들 때는 `pnpm build:win`을 부른다. 버전에 `-custom.`이 든 앱은 원본 판으로 스스로 업데이트하지 않는다.
 
 쓰던 앱과 서버로 되돌릴 때는 전에 설치한 판을 그대로 다시 설치한다. 데이터 폴더는 함께 쓰므로, 바꾸기 전에 서버의 데이터 폴더와 `~/.local/share/orca-custom`을 복사해 둔다.
 

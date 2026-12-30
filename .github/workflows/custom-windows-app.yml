@@ -2,8 +2,11 @@ name: Custom Windows App
 
 # Builds this fork's desktop app by hand. Nothing is published: the installer is a run artifact.
 
+# A tag starts it because GitHub only offers the button for files on the default branch.
 on:
   workflow_dispatch:
+  push:
+    tags: ['custom-app-*']
 
 permissions:
   contents: read
