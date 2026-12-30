@@ -33,7 +33,7 @@
 - `wbs <프로젝트> --task <번호> --state <상태>`
 - `done <프로젝트> <한 일> --by <이름> [--wbs <번호>]` 사람이 확인할 줄이 있는 작업은 `확인 대기`까지만 적는다
 - `state <프로젝트> <글> [--section now|blocked|next] [--replace]`
-- `weekly <프로젝트> <글> [--date]`, `weekly --overall <글>`
+- `weekly <프로젝트> <글> [--date]`, `weekly <프로젝트> --missed <적지 못한 까닭>`. 전체는 몫에서 저절로 모인다
 - `audit <프로젝트> <요약> --kind <종류> [--findings <JSON>]`
 - `lab <글> --by <연구원> --title <제목> [--project] [--source] [--weekly]`
 - `board <프로젝트> [글] --by <이름> --title <제목>` 또는 `--post <번호>`(댓글), `--react like|dislike|view`

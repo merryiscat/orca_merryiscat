@@ -128,8 +128,6 @@ def _database() -> list[Document]:
         # 옮겨 온 전체 보고는 대화 기록에 'weekly::날짜' 방으로 들어 있다
         for r in db.execute("SELECT id, room, body FROM messages WHERE room GLOB 'weekly::????-??-??'"):
             out.append(_text("weekly", f"message-{r['id']}", f"전체 주간보고 {r['room'][8:]}", markdown(r["body"]), r["room"]))
-        for r in db.execute("SELECT day, body FROM weekly_overall"):
-            out.append(_text("weekly", f"overall-{r['day']}", f"전체 주간보고 {r['day']}", markdown(r["body"]), r["day"]))
     return out
 
 

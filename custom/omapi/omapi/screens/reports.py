@@ -16,14 +16,29 @@ AUDIT_SKILLS = {"security": "security-review, insecure-defaults, personal-data",
 TRIGGERS = {"user": "직접 실행", "monthly": "월 1회", "phase": "단계 전환"}
 FIELDS = {"상태": "status", "금주 실적": "done", "금주 진행사항": "done", "이번 주": "done", "차주 목표": "next",
           "차주 진행할 사항": "next", "다음": "next", "이슈": "issues", "문제": "issues"}
+ORDER = ("막힘", "빠짐", "주의", "순조")
 _DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
 _BULLET = re.compile(r"^\s*[-*]\s+")
 
 
 def _overalls() -> dict[str, str]:
     with contextlib.closing(store.open_db()) as db:
-        old = {r["room"][8:]: r["body"] for r in db.execute("SELECT room, body FROM messages WHERE room GLOB 'weekly::????-??-??'")}
-        return old | {r["day"]: r["body"] for r in db.execute("SELECT day, body FROM weekly_overall")}
+        return {r["room"][8:]: r["body"] for r in db.execute("SELECT room, body FROM messages WHERE room GLOB 'weekly::????-??-??'")}
+
+
+def _missed(day: str) -> dict[str, str]:
+    with contextlib.closing(store.open_db()) as db:
+        return {r["project"]: r["why"] for r in db.execute("SELECT project, why FROM weekly_missed WHERE day = ?", (day,))}
+
+
+def _day_shares(managed: list[dict], day: str) -> list[dict]:
+    """그날의 몫과 빠진 까닭. 먼저 볼 것이 앞에 온다."""
+    missed, out = _missed(day), []
+    for p in managed:
+        body = _shares(p["path"]).get(day)
+        if body or p["path"] in missed:
+            out.append(_share(p["name"], p["path"], body or f"**빠짐** ·\n{missed[p['path']]}"))
+    return sorted(out, key=lambda s: ORDER.index(s["status"]) if s["status"] in ORDER else len(ORDER))
 
 
 def _shares(path: str) -> dict[str, str]:
@@ -84,7 +99,7 @@ def weekly(project: str | None, day: str | None) -> dict:
     parts = re.split(r"^## +(.+?)[ \t]*$", _overalls().get(day or "", ""), flags=re.M)
     overall = [_share(name, paths.get(name), body) for name, body in zip(parts[1::2], parts[2::2])]
     if day and not overall:
-        overall = [_share(p["name"], p["path"], body) for p in managed if (body := _shares(p["path"]).get(day))]
+        overall = _day_shares(managed, day)
     return out | {"overall": overall}
 
 

@@ -101,10 +101,10 @@ def add_lab_note(researcher: str, title: str, body: str, day: str, weekly: bool)
     return str(file)
 
 
-def add_overall(body: str, day: str, at: str) -> str:
+def add_missed(project: str, why: str, day: str, at: str) -> str:
     with contextlib.closing(store.open_db()) as db, db:
-        db.execute("INSERT OR REPLACE INTO weekly_overall(day, body, at) VALUES (?, ?, ?)", (day, body, at))
-    return f"weekly_overall {day}"
+        db.execute("INSERT OR REPLACE INTO weekly_missed(day, project, why, at) VALUES (?, ?, ?, ?)", (day, project, why, at))
+    return f"weekly_missed {day}"
 
 
 def missing(work: str, day: str, projects: list[dict]) -> list[str]:

@@ -137,8 +137,8 @@ def cmd_state(a) -> tuple[int, dict]:
 
 
 def cmd_weekly(a) -> tuple[int, dict]:
-    if a.overall:
-        return 0, {"written": [boards.add_overall(_text(a.text or a.project), _day(a.date), _now())]}
+    if a.missed:
+        return 0, {"written": [boards.add_missed(projects.resolve(a.project), _one_line(a.missed), _day(a.date), _now())]}
     if not a.text:
         raise ValueError("프로젝트와 글을 함께 적음")
     body = _body(a.text)
@@ -328,7 +328,7 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("project")
     p.add_argument("text", nargs="?")
     p.add_argument("--date")
-    p.add_argument("--overall", action="store_true", help="전체 한 장. 프로젝트를 적지 않음")
+    p.add_argument("--missed", help="몫을 적지 못한 까닭")
     p = add("audit", cmd_audit, "감리 결과 적기")
     p.add_argument("project")
     p.add_argument("summary")
