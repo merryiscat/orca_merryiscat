@@ -40,6 +40,23 @@
 - `custom/orchestra/src/run/start-task.ts` — 사용 한도를 반영해 작업자를 띄우고 배정·시작·결과를 기록하는 코드
 - `custom/orchestra/src/run/start-task.test.ts` — 기록 순서, 선행 작업 대기, 재시작, 자식 워크스페이스 테스트
 - `custom/orchestra/src/run/worker-brief.ts` — 작업자에게 넘길 지시문을 만드는 코드
+- `custom/upstream-diff/` — 원본과 얼마나 달라졌는지 재는 폴더
+- `custom/upstream-diff/check-upstream-lines.mjs` — 원본 파일마다 바뀐 줄이 20줄을 넘는지 검사 (문서·말 목록·생성 파일은 세지 않음)
 - `custom/skills/` — 에이전트 스킬 폴더
 - `custom/skills/conductor/` — 지휘자 스킬 폴더
 - `custom/skills/conductor/SKILL.md` — 지휘자가 계획·배정·확인·보고하는 절차
+
+앱과 서버에 더한 화면·요청은 `src/renderer/src/custom`, `src/main/custom`, `src/shared/custom`에 있고, 원본 파일에는 부르는 몇 줄만 있다.
+
+## 앱과 서버 빌드
+
+| 대상               | 명령                                                                      | 이 리눅스 서버에서 걸린 시간 |
+| ------------------ | ------------------------------------------------------------------------- | ---------------------------- |
+| 앱                 | `pnpm exec electron-vite build`                                           | 46초 (다시 빌드 약 15초)     |
+| 서버의 모바일 화면 | `pnpm build:mobile-web` (먼저 `pnpm -C mobile install --frozen-lockfile`) | 35초                         |
+| 서버               | `pnpm build:orcad` (Rust의 `cargo` 필요)                                  | 26초                         |
+
+- 서버 결과물은 `out/orcad/`이고, `out/runtimes/`의 Node로 `orcad.js`를 실행한다.
+- 저장소 밖에 설치한 서버에는 이 폴더의 경로를 `ORCA_CUSTOM_ROOT`로 알려 준다. 폴더를 찾지 못하면 오케스트라 아이콘과 오마피 단추가 보이지 않는다.
+- 개발용은 `ORCA_USER_DATA`(서버 데이터), `ORCA_CUSTOM_HOME`(배정기 기록), `HOME`, 포트를 설치된 것과 다르게 두고 띄운다.
+- Windows 설치 파일은 Windows에서만 만들 수 있다(`pnpm build:win`).
