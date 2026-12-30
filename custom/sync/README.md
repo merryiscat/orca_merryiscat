@@ -49,3 +49,12 @@
 - `worktree_busy`: `reason`을 보고 남은 변경을 커밋하거나, 덮어쓰게 될 파일을 옮긴다. 이름을 확인할 수 없는 파일이면 덮어쓸 것이 없는지 보고 직접 병합해 커밋한다. HEAD가 바뀐 것이면 그대로 다시 부른다
 
 그다음 `sync-upstream`을 다시 부르면 검사부터 이어 가고, 통과하면 올린다.
+
+풀 때 볼 것:
+
+- 우리가 더한 줄은 원본의 새 모양에 맞춰 옮긴다. 원본이 이름을 바꾼 것은 타입 검사(`pnpm tc:node`, `tc:web`, `tc:cli`)에서 드러난다.
+- 번역 파일은 키 단위로 합친다. `*.generated.ts`는 손으로 풀지 않고 `pnpm generate:rpc-params-catalog`로 다시 만든다.
+- 작업자의 질문에 답하는 길이 `orchestration.reply`나 `orchestration.send`에 새로 생겼으면 거기에도 `requireJudgedReply`나 `requireJudgedSend`를 건다. 빠지면 지휘자가 판정 없이 답할 수 있다.
+- 올리기 전에 `node custom/upstream-diff/check-upstream-lines.mjs`, `ORCA_BACKGROUND_LAUNCH=1 pnpm check:changed`, `custom/orchestra`와 `custom/sync`의 `npm test`, `custom/omapi/tests`의 `python3 -m unittest`를 통과시킨다. 검사 기준은 올리지 않고 코드를 고친다.
+
+`orchestration_changed`는 이미 올라간 것이다. 기록의 `orchestration.commits`에서 `custom/orchestra`가 쓰는 `orca` 명령(`custom/orchestra/src/run/orca-command.ts`를 부르는 곳)의 인자나 답, 질문에 답하는 길이 바뀌었는지 보고, 바뀐 것만 고친다.
