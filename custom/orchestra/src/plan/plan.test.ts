@@ -13,7 +13,12 @@ const task = (id: string, scope: string[], more: object = {}): object => ({
   guess: 'easy',
   ...more
 })
-const plan = (...tasks: object[]): object => ({ goal: '목적', criteria: ['기준'], tasks })
+const plan = (...tasks: object[]): object => ({
+  goal: '목적',
+  criteria: ['기준'],
+  checks: ['true'],
+  tasks
+})
 const problems = (value: unknown): string => {
   try {
     parsePlan(value)

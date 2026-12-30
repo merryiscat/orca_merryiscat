@@ -6,7 +6,8 @@ const FIELDS = {
   assignment: ['goal', 'scope', 'verify', 'notes'],
   question: ['question'],
   agreement: ['answer_a', 'answer_b'],
-  same_finding: ['finding_a', 'finding_b']
+  same_finding: ['finding_a', 'finding_b'],
+  order: ['first', 'second', 'purpose']
 } as const
 
 export type Purpose = keyof typeof FIELDS

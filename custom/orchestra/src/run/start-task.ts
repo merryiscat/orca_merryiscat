@@ -1,221 +1,220 @@
-import { execFile } from 'node:child_process'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { promisify } from 'node:util'
-import { assignTask } from '../assign-task.ts'
+import { assignTask, type AssignDecision } from '../assign-task.ts'
+import { NotNowError } from '../errors.ts'
 import { loadJevSettings } from '../judge/jev-settings.ts'
-import { placementOf, type PlanTask } from '../plan/plan.ts'
+import { isWriter, placementOf, type PlanTask } from '../plan/plan.ts'
 import {
   appendDecision,
+  currentDispatch,
+  isMerged,
+  isPassed,
+  lastOf,
+  pickedOf,
   readDecisions,
+  workspacePath,
   type DecisionRecord,
-  type Orchestra,
-  type TaskResult,
-  type UsedAssignment
-} from '../records/record-store.ts'
-import { readSpentLimits, withinLimits } from '../rules/model-limits.ts'
-import { isRecord, orca, OrcaError, textField, type OrcaResult } from './orca-command.ts'
+  type TaskResult
+} from '../records/decisions.ts'
+import type { Orchestra } from '../records/orchestras.ts'
+import { readReviews, reviewsOf } from '../records/reviews.ts'
+import { onModel, raiseAssignment } from '../rules/assignment.ts'
+import { loadSettings } from '../settings/orchestra-settings.ts'
+import { git, isClean } from './git.ts'
+import { HERE, launchWorker } from './launch-worker.ts'
+import { isRecord, orca, OrcaError, textField } from './orca-command.ts'
 import { workerBrief } from './worker-brief.ts'
+import { workerOutcome } from './worker-mail.ts'
 
-const git = promisify(execFile)
-const HERE = ['--environment', 'local']
+type Records = readonly DecisionRecord[]
 
-/** The step is valid but not now: something else has to happen first. */
-export class NotNowError extends Error {}
-
-function lastOf<K extends DecisionRecord['kind']>(
-  records: readonly DecisionRecord[],
-  task: string,
-  kind: K
-): Extract<DecisionRecord, { kind: K }> | undefined {
-  return records
-    .filter((record): record is Extract<DecisionRecord, { kind: K }> => record.kind === kind)
-    .findLast((record) => record.task === task)
+/** Whether later work can build on this task: approved, and merged when it ran elsewhere. */
+export function isIn(orchestra: Orchestra, records: Records, id: string): boolean {
+  const { tasks } = orchestra.plan
+  const task = tasks.find((candidate) => candidate.id === id)
+  if (!task) {
+    return false
+  }
+  if (task.rival) {
+    // The comparison needs every attempt to be over, not every attempt to be good.
+    const assign = lastOf(records, id, 'assign')
+    return (
+      assign !== undefined &&
+      lastOf(records, id, 'result')?.of === lastOf(records, id, 'started')?.id
+    )
+  }
+  if (!isPassed(records, id)) {
+    return false
+  }
+  const attempts = tasks.filter(({ rival }) => rival === id).map((attempt) => attempt.id)
+  if (attempts.length > 0) {
+    const picked = pickedOf(records, attempts)
+    return picked !== null && isMerged(records, picked)
+  }
+  return lastOf(records, id, 'assign')?.where !== 'new-child' || isMerged(records, id)
 }
 
-function requireReady(records: readonly DecisionRecord[], task: PlanTask): void {
+function requireStartable(orchestra: Orchestra, records: Records, task: PlanTask): boolean {
   const assign = lastOf(records, task.id, 'assign')
   const failure = lastOf(records, task.id, 'start_failed')
-  if (assign && failure?.of !== assign.id) {
+  const started = lastOf(records, task.id, 'started')
+  const result = lastOf(records, task.id, 'result')
+  const startFailed = failure !== undefined && failure.of === assign?.id
+  const retry =
+    started !== undefined &&
+    result?.of === started.id &&
+    result.result !== 'succeeded' &&
+    (started.of === assign?.id || startFailed)
+  if (assign && !retry && !startFailed) {
     throw new NotNowError(`${task.id} was already started (${assign.id})`)
   }
-  if (failure && !failure.nothingStarted) {
+  if (startFailed && !failure.nothingStarted) {
     throw new NotNowError(`${task.id} may have a worker already; look at ${failure.orcaTask} first`)
   }
-  const waiting = task.after.filter((id) => lastOf(records, id, 'result')?.result !== 'succeeded')
+  const waiting = task.after.filter((id) => !isIn(orchestra, records, id))
   if (waiting.length > 0) {
     throw new NotNowError(`${task.id} waits for: ${waiting.join(', ')}`)
   }
+  return retry
 }
 
 async function baseBranch(workspace: string): Promise<string> {
-  const read = async (...args: string[]): Promise<string> =>
-    (await git('git', ['-C', workspace, ...args], { windowsHide: true })).stdout.trim()
-  if ((await read('status', '--porcelain')) !== '') {
+  if (!(await isClean(workspace))) {
     throw new NotNowError('commit first: a new workspace starts from the last commit')
   }
-  return (await read('branch', '--show-current')) || read('rev-parse', 'HEAD')
+  return (await git(workspace, 'branch', '--show-current')) || git(workspace, 'rev-parse', 'HEAD')
 }
 
-/** A failed start can still have left a worker behind; only an untouched Task proves it did not. */
-async function isUntouched(run: string, orcaTask: string): Promise<boolean> {
-  const reply = await orca(['orchestration', 'task-list', ...HERE, '--run', run]).catch(() => null)
-  return (
-    Array.isArray(reply?.tasks) &&
-    reply.tasks.some((task) => isRecord(task) && task.id === orcaTask && task.status === 'ready')
-  )
-}
-
-function used(receipt: OrcaResult, shown: OrcaResult | null): UsedAssignment {
-  const text = (value: unknown): string | null => (typeof value === 'string' ? value : null)
-  const projection = isRecord(shown?.projection) ? shown.projection : {}
-  const provider = isRecord(projection.provider) ? projection.provider : {}
-  return {
-    agent: textField(receipt, 'agent'),
-    model: text(receipt.model),
-    effort: text(receipt.effort),
-    workspace: text(receipt.workspace),
-    providerModel: text(provider.model)
+async function placeArgs(
+  orchestra: Orchestra,
+  task: PlanTask,
+  where: string,
+  attempt: number
+): Promise<string[]> {
+  if (where === 'current') {
+    return ['--worktree', `path:${orchestra.workspace}`]
   }
+  if (where !== 'new-child' && where !== 'new-top-level') {
+    return ['--worktree', where]
+  }
+  const name = `${task.id}-${orchestra.id.slice(-4)}-${attempt}`
+  const from = task.repo
+    ? ['--repo', task.repo]
+    : [
+        '--repo',
+        `path:${orchestra.workspace}`,
+        '--base-branch',
+        await baseBranch(orchestra.workspace)
+      ]
+  return ['--worktree', where, '--name', name, ...from, '--setup', 'run']
+}
+
+/** Two workers in one workspace would overwrite each other. */
+async function retirePrevious(records: Records, task: string): Promise<void> {
+  const dispatch = currentDispatch(records, task)
+  if (!dispatch) {
+    return
+  }
+  await orca(['orchestration', 'worker-stop', '--dispatch', dispatch]).catch(() => null)
+  const { live } = await workerOutcome(dispatch).catch(() => ({ live: false }))
+  if (live) {
+    throw new NotNowError(`the earlier worker of ${task} (${dispatch}) is still running`)
+  }
+}
+
+function earlierAttempt(orchestra: Orchestra, records: Records, task: string): string {
+  const reason = lastOf(records, task, 'result')?.reason
+  const review = reviewsOf(readReviews(orchestra.id), 'review').findLast((r) => r.task === task)
+  const findings = review?.verdict === 'fix' ? review.findings.map((item) => `- ${item}`) : []
+  return [
+    '이 워크스페이스에는 앞 시도가 남긴 변경이 있다. 먼저 읽고, 쓸 것은 이어서 쓴다.',
+    reason ? `앞 시도가 끝난 까닭: ${reason}` : '',
+    ...findings
+  ]
+    .filter(Boolean)
+    .join('\n')
 }
 
 export async function startTask(orchestra: Orchestra, task: PlanTask): Promise<DecisionRecord> {
   const records = readDecisions(orchestra.id)
-  requireReady(records, task)
+  const retry = requireStartable(orchestra, records, task)
+  const { models } = loadSettings()
   const previous = lastOf(records, task.id, 'assign')
-  const attempt = (previous?.attempt ?? 0) + 1
-  const place = task.workspace ?? placementOf(orchestra.plan, task)
-  const placeArgs =
-    place === 'new-child'
-      ? [
-          '--worktree',
-          'new-child',
-          '--name',
-          `${task.id}-${orchestra.id.slice(-4)}-${attempt}`,
-          ...(task.repo
-            ? ['--repo', task.repo]
-            : ['--base-branch', await baseBranch(orchestra.workspace)]),
-          '--setup',
-          'run'
-        ]
-      : ['--worktree', place === 'current' ? `path:${orchestra.workspace}` : place]
-
   const { goal, scope, verify, notes } = task
-  const decision = await assignTask(
-    {
-      kind: task.kind,
-      guess: task.guess,
-      seniorModel: task.seniorModel,
-      summary: { goal, scope, verify, notes }
-    },
-    loadJevSettings()
-  )
 
-  const accounts = await orca(['account', 'list']).catch(() => null)
-  const rule = withinLimits(decision.rule, readSpentLimits(accounts))
-
-  const folder = await mkdtemp(join(tmpdir(), 'orchestra-'))
-  try {
-    const brief = join(folder, 'brief.md')
-    await writeFile(brief, workerBrief(orchestra.plan, task, place === 'new-child'))
-    const created = await orca([
-      'orchestration',
-      'task-create',
-      ...HERE,
-      '--run',
-      orchestra.run,
-      '--task-title',
-      task.title,
-      '--spec-file',
-      brief
-    ])
-    const orcaTask = textField(created, 'taskId')
-    const key = { orchestra: orchestra.id, task: task.id }
-    // Written before the start, so no worker can exist without its decision.
-    const assign = appendDecision({
-      kind: 'assign',
-      ...key,
-      orcaTask,
-      attempt,
-      prev: previous?.id ?? null,
-      summary: goal,
-      ...decision,
-      rule,
-      where: place
-    })
-    const { agent, model, effort } = rule
-    let receipt: OrcaResult
-    let dispatch: string
-    try {
-      receipt = await orca([
-        'orchestration',
-        'worker-start',
-        ...HERE,
-        '--run',
-        orchestra.run,
-        '--task',
-        orcaTask,
-        '--agent',
-        agent,
-        '--model',
-        model,
-        '--effort',
-        effort,
-        ...placeArgs
-      ])
-      dispatch = textField(receipt, 'dispatchId')
-    } catch (error) {
-      const detail = error instanceof Error ? error.message : 'unknown'
-      appendDecision({
-        kind: 'start_failed',
-        ...key,
-        of: assign.id,
-        orcaTask,
-        nothingStarted: await isUntouched(orchestra.run, orcaTask),
-        detail: detail.slice(0, 500)
-      })
-      throw error
+  let decision: AssignDecision
+  let where: string = task.workspace ?? placementOf(orchestra.plan, task)
+  let place: string[]
+  if (retry && previous) {
+    await retirePrevious(records, task.id)
+    // A spent limit says nothing about the work, so it changes the model but not the tier.
+    const limited = lastOf(records, task.id, 'result')?.reason === 'limit'
+    const neverRan = lastOf(records, task.id, 'started')?.of !== previous.id
+    const rule = limited || neverRan ? previous.rule : raiseAssignment(previous.rule, models)
+    decision = { judge: null, guess: previous.guess, rule }
+    where = previous.where
+    const path = workspacePath(records, task.id)
+    place = path ? ['--worktree', `path:${path}`] : await placeArgs(orchestra, task, where, 1)
+  } else {
+    place = await placeArgs(orchestra, task, where, (previous?.attempt ?? 0) + 1)
+    decision = await assignTask(
+      {
+        kind: task.kind,
+        guess: task.guess,
+        seniorModel: task.seniorModel,
+        summary: { goal, scope, verify, notes }
+      },
+      loadJevSettings(),
+      undefined,
+      models
+    )
+    if (task.model) {
+      decision = { ...decision, rule: onModel(decision.rule, task.model) }
     }
-    const shown = await orca([
-      'orchestration',
-      'worker-show',
-      '--dispatch',
-      dispatch,
-      '--full'
-    ]).catch(() => null)
-    return appendDecision({
-      kind: 'started',
-      ...key,
-      of: assign.id,
-      dispatch,
-      used: used(receipt, shown)
-    })
-  } finally {
-    await rm(folder, { recursive: true, force: true })
   }
+
+  const sources = isWriter(task)
+    ? []
+    : task.after.flatMap((id) => {
+        const path = workspacePath(records, id)
+        return path ? [{ id, path }] : []
+      })
+  return launchWorker({
+    orchestra,
+    task: task.id,
+    title: task.title,
+    summary: goal,
+    brief: workerBrief(orchestra.plan, task, {
+      ownWorkspace: where !== 'current',
+      sources,
+      earlier: retry ? earlierAttempt(orchestra, records, task.id) : null
+    }),
+    decision,
+    where,
+    placeArgs: place
+  })
 }
 
 export function recordResult(
   orchestra: Orchestra,
-  task: PlanTask,
-  result: TaskResult
+  task: string,
+  result: TaskResult,
+  reason: string | null
 ): DecisionRecord {
   const records = readDecisions(orchestra.id)
-  const started = lastOf(records, task.id, 'started')
+  const started = lastOf(records, task, 'started')
   if (!started) {
-    throw new NotNowError(`${task.id} has not started`)
+    throw new NotNowError(`${task} has not started`)
   }
-  const earlier = lastOf(records, task.id, 'result')
-  if (earlier?.of === started.of && earlier.result === result) {
+  const earlier = lastOf(records, task, 'result')
+  if (earlier?.of === started.id && earlier.result === result && isPassed(records, task)) {
     return earlier
   }
   return appendDecision({
     kind: 'result',
     orchestra: orchestra.id,
-    task: task.id,
-    of: started.of,
+    task,
+    of: started.id,
     result,
+    reason,
     seconds: Math.round((Date.now() - Date.parse(started.at)) / 1000)
   })
 }

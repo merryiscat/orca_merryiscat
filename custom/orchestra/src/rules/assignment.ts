@@ -5,7 +5,13 @@ export const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'] as const
 export type Effort = (typeof EFFORTS)[number]
 
 export type TaskKind = 'work' | 'integrate' | 'review' | 'judge'
-export type Model = 'sonnet' | 'opus' | 'fable' | 'gpt-6.3-astra'
+export const MODELS = ['sonnet', 'opus', 'fable', 'gpt-6.3-astra'] as const
+export type Model = (typeof MODELS)[number]
+
+export function isModel(value: unknown): value is Model {
+  return MODELS.some((model) => model === value)
+}
+
 export const SENIOR_MODELS = ['fable', 'gpt-6.3-astra'] as const satisfies readonly Model[]
 export type SeniorModel = (typeof SENIOR_MODELS)[number]
 
@@ -30,7 +36,8 @@ export type Assignment = {
   why: string[]
 }
 
-const MODEL_BY_TIER: Record<Tier, Model> = { easy: 'sonnet', normal: 'opus', hard: 'fable' }
+export type TierModels = Record<Tier, Model>
+export const DEFAULT_MODELS: TierModels = { easy: 'sonnet', normal: 'opus', hard: 'fable' }
 const EFFORT_WITHOUT_JUDGEMENT: Record<Tier, Effort> = {
   easy: 'low',
   normal: 'medium',
@@ -61,7 +68,10 @@ function agentFor(model: Model): Assignment['agent'] {
   return model === 'gpt-6.3-astra' ? 'codex' : 'claude'
 }
 
-export function assignFromJudgement(judgement: Judgement): Assignment {
+export function assignFromJudgement(
+  judgement: Judgement,
+  models: TierModels = DEFAULT_MODELS
+): Assignment {
   const why: string[] = []
   const difficulty = pickOption(judgement.difficulty)
   const effort = pickOption(judgement.effort)
@@ -97,12 +107,12 @@ export function assignFromJudgement(judgement: Judgement): Assignment {
 
   // One step however many signals fire: they overlap, and stacking would put easy work on max.
   const step = effort.index + (raiseEffort ? 1 : 0)
-  const model = MODEL_BY_TIER[tier]
+  const model = models[tier]
   return { agent: agentFor(model), model, effort: EFFORTS[step]!, tier, review, why }
 }
 
-export function assignFromGuess(guess: Tier): Assignment {
-  const model = MODEL_BY_TIER[guess]
+export function assignFromGuess(guess: Tier, models: TierModels = DEFAULT_MODELS): Assignment {
+  const model = models[guess]
   return {
     agent: agentFor(model),
     model,
@@ -122,4 +132,26 @@ export function assignSenior(model: SeniorModel = 'fable'): Assignment {
     review: false,
     why: ['senior_work']
   }
+}
+
+/** The same assignment on a model the plan named. */
+export function onModel(assignment: Assignment, model: Model): Assignment {
+  return { ...assignment, agent: agentFor(model), model, why: [...assignment.why, 'model_named'] }
+}
+
+/** After a failure: one tier up, and past the top tier one effort up. Never lower than before. */
+export function raiseAssignment(
+  before: Assignment,
+  models: TierModels = DEFAULT_MODELS
+): Assignment {
+  const why = ['raised_after_failure']
+  if (before.tier === null || before.tier === 'hard') {
+    const effort = EFFORTS[EFFORTS.indexOf(before.effort) + 1] ?? before.effort
+    return { ...before, effort, why }
+  }
+  const tier: Tier = before.tier === 'easy' ? 'normal' : 'hard'
+  const floor = EFFORTS.indexOf(EFFORT_WITHOUT_JUDGEMENT[tier])
+  const effort = EFFORTS[Math.max(EFFORTS.indexOf(before.effort), floor)] ?? before.effort
+  const model = models[tier]
+  return { ...before, agent: agentFor(model), model, effort, tier, why }
 }

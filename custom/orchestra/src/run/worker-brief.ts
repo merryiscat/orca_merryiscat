@@ -1,6 +1,17 @@
 import type { Plan, PlanTask } from '../plan/plan.ts'
 
-export function workerBrief(plan: Plan, task: PlanTask, ownWorkspace: boolean): string {
+export type BriefContext = {
+  ownWorkspace: boolean
+  /** Where the results to read are, for work that only reads. */
+  sources: { id: string; path: string }[]
+  earlier: string | null
+}
+
+export function workerBrief(
+  plan: Plan,
+  task: PlanTask,
+  { ownWorkspace, sources, earlier }: BriefContext
+): string {
   const edits = task.kind === 'work' || task.kind === 'integrate'
   return [
     `# ${task.title}`,
@@ -11,6 +22,10 @@ export function workerBrief(plan: Plan, task: PlanTask, ownWorkspace: boolean): 
       ? `## 고칠 수 있는 곳\n${task.scope.map((path) => `- ${path || '저장소 전체'}`).join('\n')}\n이 밖을 고쳐야 하면 고치지 말고 질문한다.`
       : '## 고칠 수 있는 곳\n없음. 읽기만 한다.',
     `## 확인 방법\n${task.verify}`,
+    sources.length > 0
+      ? `## 볼 결과\n${sources.map(({ id, path }) => `- ${id}: ${path}`).join('\n')}`
+      : '',
+    earlier ? `## 앞 시도\n${earlier}` : '',
     task.notes ? `## 알아 둘 것\n${task.notes}` : '',
     [
       '## 지킬 것',

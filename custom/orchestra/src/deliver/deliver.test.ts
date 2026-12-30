@@ -1,0 +1,275 @@
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { after, beforeEach, test } from 'node:test'
+import { NotNowError, RefusedError, WorkFailedError } from '../errors.ts'
+import { Fields } from '../input/read-input.ts'
+import { parsePlan } from '../plan/plan.ts'
+import { ofKind, readDecisions, workspacePath } from '../records/decisions.ts'
+import { saveOrchestra, type Orchestra } from '../records/orchestras.ts'
+import { recordResult, startTask } from '../run/start-task.ts'
+import { finalReview, MAIN_UNIT } from './final-review.ts'
+import { mergeChildren } from './merge-children.ts'
+import { openPullRequest } from './open-pull-request.ts'
+import { reviewTask } from './review-task.ts'
+
+// Real git, a stand-in Orca that opens real worktrees, and a gh that only writes down its calls.
+const root = mkdtempSync(join(tmpdir(), 'orchestra-deliver-'))
+const calls = join(root, 'calls')
+const bin = join(root, 'bin')
+mkdirSync(bin)
+const program = (name: string, body: string): void => {
+  writeFileSync(
+    join(bin, name),
+    `#!/usr/bin/env node
+const fs = require('node:fs'), { execFileSync } = require('node:child_process')
+const args = process.argv.slice(2)
+fs.appendFileSync(${JSON.stringify(calls)}, JSON.stringify(['${name}', ...args]) + '\\n')
+const flag = (name) => args[args.indexOf(name) + 1]
+${body}`
+  )
+  chmodSync(join(bin, name), 0o755)
+}
+program(
+  'orca',
+  `const ok = (result) => console.log(JSON.stringify({ ok: true, result }))
+const n = fs.readFileSync(${JSON.stringify(calls)}, 'utf8').split('\\n').length
+const command = args[0] === 'orchestration' ? args[1] : args.slice(0, 2).join(' ')
+if (command === 'task-create') ok({ taskId: 'task_' + n })
+else if (command === 'worker-start') {
+  let path = flag('--worktree').replace('path:', '')
+  if (path === 'new-child') {
+    const from = flag('--repo').replace('path:', '')
+    path = from + '-' + flag('--name')
+    execFileSync('git', ['-C', from, 'worktree', 'add', '-q', '-b', flag('--name'), path, flag('--base-branch')])
+  }
+  ok({ dispatchId: 'ctx_' + n, agent: flag('--agent'), model: flag('--model'), effort: flag('--effort'), workspace: 'repo::' + path })
+}
+else if (command === 'send') ok({ messageId: 'msg_' + n, dispatchId: 'ctx_' + n })
+else if (command === 'worktree show') ok({ worktree: { baseRef: 'trunk' } })
+else if (command === 'worktree rm') {
+  const path = flag('--worktree').replace('path:', '')
+  execFileSync('git', ['-C', path, 'worktree', 'remove', path])
+  ok({})
+}
+else ok({})`
+)
+program(
+  'gh',
+  `if (args[0] === 'api') console.log('me')
+else if (args[1] === 'create') console.log('https://github.com/me/app/pull/1')`
+)
+const saved = { path: process.env.PATH, global: process.env.GIT_CONFIG_GLOBAL }
+process.env.PATH = `${bin}:${saved.path ?? ''}`
+process.env.ORCA_CLI_COMMAND = join(bin, 'orca')
+process.env.ORCA_CUSTOM_ENV_FILE = join(root, 'missing.env')
+process.env.GIT_CONFIG_GLOBAL = join(root, 'gitconfig')
+after(() => rmSync(root, { recursive: true, force: true }))
+
+const git = (cwd: string, ...args: string[]): string =>
+  execFileSync('git', ['-C', cwd, ...args], { encoding: 'utf8' }).trim()
+const commit = (cwd: string, file: string, text: string): void => {
+  writeFileSync(join(cwd, file), text)
+  git(cwd, 'add', '-A')
+  git(cwd, 'commit', '-q', '-m', file)
+}
+const called = (name: string): string[][] =>
+  readFileSync(calls, 'utf8')
+    .split('\n')
+    .filter(Boolean)
+    .map((line): string[] => JSON.parse(line))
+    .filter(([program, first, second]) => [program, `${first} ${second}`].includes(name))
+const verdict = (value: string, ...findings: string[]): Fields =>
+  new Fields({ verdict: value, findings, evidence: '돌려 봄' }, [
+    'verdict',
+    'findings',
+    'evidence',
+    'by'
+  ])
+const final = (by: string, value = 'pass'): Fields =>
+  new Fields(
+    { by, verdict: value, findings: value === 'pass' ? [] : ['고칠 것'], evidence: '봄' },
+    ['verdict', 'findings', 'evidence', 'by']
+  )
+const words = new Fields({ title: '제목', body: '내용' }, ['title', 'body'])
+
+let round = 0
+let workspace = ''
+let mine = ''
+let theirs = ''
+let orchestra: Orchestra
+const task = (id: string) => orchestra.plan.tasks.find((one) => one.id === id)!
+const child = (id: string): string => workspacePath(readDecisions(orchestra.id), id)!
+
+beforeEach(() => {
+  round += 1
+  writeFileSync(calls, '')
+  const base = join(root, `r${round}`)
+  mkdirSync(base)
+  process.env.ORCA_CUSTOM_HOME = join(base, 'home')
+  writeFileSync(process.env.GIT_CONFIG_GLOBAL!, '[user]\n name = t\n email = t@t\n')
+  // Local folders whose paths read like GitHub addresses, so nothing leaves the machine.
+  mine = join(base, 'github.com', 'me', 'app')
+  theirs = join(base, 'github.com', 'them', 'app')
+  for (const path of [mine, theirs]) {
+    execFileSync('git', ['init', '-q', '--bare', '-b', 'trunk', path])
+  }
+  workspace = join(base, 'app')
+  execFileSync('git', ['init', '-q', '-b', 'trunk', workspace])
+  commit(workspace, 'first', '')
+  git(workspace, 'remote', 'add', 'origin', mine)
+  git(workspace, 'push', '-q', 'origin', 'trunk')
+  git(workspace, 'checkout', '-q', '-b', 'topic')
+  const one = (id: string, scope: string): object => ({
+    id,
+    title: id,
+    goal: '고친다',
+    instructions: '고친다',
+    scope: [scope],
+    verify: '본다',
+    after: [],
+    guess: 'easy'
+  })
+  const plan = parsePlan({
+    goal: '목적',
+    criteria: ['기준'],
+    checks: ['test ! -e broken'],
+    tasks: [
+      { ...one('a', 'x'), checks: ['test -e x'] },
+      one('b', 'y'),
+      { ...one('look', 'z'), kind: 'review', scope: [], after: ['a', 'b'] }
+    ]
+  })
+  orchestra = { v: 1, id: `o-deliver${round}`, at: '', run: 'run_1', workspace, plan }
+  saveOrchestra(orchestra)
+})
+
+async function bothApproved(): Promise<void> {
+  await startTask(orchestra, task('a'))
+  await startTask(orchestra, task('b'))
+  commit(child('a'), 'x', 'a')
+  commit(child('b'), 'y', 'b')
+  await reviewTask(orchestra, task('a'), verdict('pass'))
+  await reviewTask(orchestra, task('b'), verdict('pass'))
+}
+
+async function bothFinals(): Promise<void> {
+  await startTask(orchestra, task('look'))
+  recordResult(orchestra, 'look', 'succeeded', null)
+  await finalReview(orchestra, MAIN_UNIT, final('conductor'))
+  await finalReview(orchestra, MAIN_UNIT, final('look'))
+}
+
+test('from two children to one pull request in my own repository', async () => {
+  await startTask(orchestra, task('a'))
+  await startTask(orchestra, task('b'))
+  commit(child('a'), 'x', 'a')
+  await reviewTask(orchestra, task('a'), verdict('pass'))
+  await assert.rejects(mergeChildren(orchestra), /not approved yet: b/)
+  assert.equal(existsSync(join(workspace, 'x')), false)
+  commit(child('b'), 'y', 'b')
+  await reviewTask(orchestra, task('b'), verdict('pass'))
+  await mergeChildren(orchestra)
+  assert.ok(existsSync(join(workspace, 'x')) && existsSync(join(workspace, 'y')))
+
+  await assert.rejects(openPullRequest(orchestra, MAIN_UNIT, words), RefusedError)
+  await bothFinals()
+  const paths = [child('a'), child('b')]
+  await openPullRequest(orchestra, MAIN_UNIT, words)
+  const create = called('gh').find((args) => args[2] === 'create')
+  assert.equal(create?.[create.indexOf('--repo') + 1], 'me/app')
+  assert.equal(create?.[create.indexOf('--base') + 1], 'trunk')
+  assert.equal(git(mine, 'rev-parse', 'topic'), git(workspace, 'rev-parse', 'HEAD'))
+  assert.deepEqual(paths.map(existsSync), [false, false])
+})
+
+test('a result whose checks fail is neither passed nor pushed, and keeps its workspaces', async () => {
+  await bothApproved()
+  commit(child('b'), 'y', 'b again')
+  commit(workspace, 'broken', '')
+  await assert.rejects(mergeChildren(orchestra), WorkFailedError)
+  await assert.rejects(finalReview(orchestra, MAIN_UNIT, final('conductor')), NotNowError)
+  await assert.rejects(openPullRequest(orchestra, MAIN_UNIT, words), NotNowError)
+  assert.equal(called('gh').length, 0)
+  assert.equal(git(mine, 'branch', '--list', 'topic'), '')
+  assert.ok(existsSync(child('a')))
+})
+
+test('approval covers one commit: anything after it needs checks and reviews again', async () => {
+  await bothApproved()
+  await mergeChildren(orchestra)
+  await bothFinals()
+  commit(workspace, 'late', '')
+  await assert.rejects(openPullRequest(orchestra, MAIN_UNIT, words), RefusedError)
+  assert.equal(called('gh').length, 0)
+})
+
+test('nothing is sent to the original repository or to a base branch', async () => {
+  await bothApproved()
+  await mergeChildren(orchestra)
+  await bothFinals()
+  git(workspace, 'remote', 'add', 'upstream', theirs)
+  git(workspace, 'remote', 'set-url', '--push', 'origin', theirs)
+  await assert.rejects(openPullRequest(orchestra, MAIN_UNIT, words), /them\/app is the original/)
+  git(workspace, 'remote', 'set-url', '--push', 'origin', mine)
+  git(workspace, 'branch', '-m', 'trunk', 'old')
+  git(workspace, 'branch', '-m', 'topic', 'trunk')
+  await assert.rejects(openPullRequest(orchestra, MAIN_UNIT, words), /not pushed straight/)
+  assert.equal(git(theirs, 'branch', '--list'), '')
+  assert.equal(called('gh').filter((args) => args[1] === 'pr').length, 0)
+})
+
+test('a conflict stops with both sides intact and goes on once resolved', async () => {
+  await startTask(orchestra, task('a'))
+  await startTask(orchestra, task('b'))
+  commit(child('a'), 'x', 'a')
+  commit(child('b'), 'y', 'b')
+  await reviewTask(orchestra, task('a'), verdict('pass'))
+  await reviewTask(orchestra, task('b'), verdict('pass'))
+  commit(workspace, 'y', 'mine')
+  await assert.rejects(mergeChildren(orchestra), /b conflicts in: y/)
+  await assert.rejects(mergeChildren(orchestra), NotNowError)
+  commit(workspace, 'y', 'both')
+  await mergeChildren(orchestra)
+  assert.equal(readFileSync(join(workspace, 'y'), 'utf8'), 'both')
+  assert.equal(git(workspace, 'log', '--merges', '--oneline').split('\n').length, 2)
+})
+
+test('failing checks and files outside the task outrank a "pass"', async () => {
+  await startTask(orchestra, task('a'))
+  await startTask(orchestra, task('b'))
+  commit(child('a'), 'elsewhere', '')
+  await reviewTask(orchestra, task('a'), verdict('pass'))
+  assert.equal(ofKind(readDecisions(orchestra.id), 'result').length, 0)
+  const [sent] = called('orchestration send')
+  assert.ok(sent)
+  writeFileSync(join(child('b'), 'y'), 'not committed')
+  await assert.rejects(reviewTask(orchestra, task('b'), verdict('pass')), NotNowError)
+})
+
+test('a retry takes over the same workspace one tier up', async () => {
+  await startTask(orchestra, task('a'))
+  const before = child('a')
+  recordResult(orchestra, 'a', 'failed', '막힘')
+  await startTask(orchestra, task('a'))
+  const assigns = ofKind(readDecisions(orchestra.id), 'assign')
+  assert.deepEqual(
+    assigns.map(({ rule, attempt }) => `${attempt} ${rule.model}`),
+    ['1 sonnet', '2 opus']
+  )
+  assert.equal(assigns[1]?.prev, assigns[0]?.id)
+  assert.equal(child('a'), before)
+  recordResult(orchestra, 'a', 'failed', 'limit')
+  await startTask(orchestra, task('a'))
+  assert.equal(ofKind(readDecisions(orchestra.id), 'assign').at(-1)?.rule.model, 'opus')
+})

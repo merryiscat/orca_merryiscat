@@ -9,6 +9,7 @@ import {
   type Assignment,
   type SeniorModel,
   type TaskKind,
+  type TierModels,
   type Tier,
   type Triple
 } from './rules/assignment.ts'
@@ -49,7 +50,8 @@ export type AssignDecision = { judge: JudgeRecord | null; guess: Tier; rule: Ass
 export async function assignTask(
   request: AssignRequest,
   settings: JevSettings,
-  timeoutMs?: number
+  timeoutMs?: number,
+  models?: TierModels
 ): Promise<AssignDecision> {
   const { guess } = request
   if (request.kind !== 'work') {
@@ -58,7 +60,7 @@ export async function assignTask(
   const failed = (judge: Extract<JudgeRecord, { ok: false }>): AssignDecision => ({
     judge,
     guess,
-    rule: assignFromGuess(guess)
+    rule: assignFromGuess(guess, models)
   })
 
   const outgoing = prepareState('assignment', request.summary)
@@ -90,6 +92,6 @@ export async function assignTask(
       ms: reply.ms
     },
     guess,
-    rule: assignFromJudgement(judgement)
+    rule: assignFromJudgement(judgement, models)
   }
 }

@@ -5,15 +5,11 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, beforeEach, test } from 'node:test'
 import { parsePlan } from '../plan/plan.ts'
-import {
-  appendDecision,
-  loadOrchestra,
-  readDecisions,
-  RecordError,
-  saveOrchestra,
-  type Orchestra
-} from '../records/record-store.ts'
-import { NotNowError, recordResult, startTask } from './start-task.ts'
+import { NotNowError } from '../errors.ts'
+import { appendDecision, readDecisions } from '../records/decisions.ts'
+import { findOrchestra, saveOrchestra, type Orchestra } from '../records/orchestras.ts'
+import { RecordError } from '../records/record-files.ts'
+import { recordResult, startTask } from './start-task.ts'
 
 // A stand-in Orca executable: what matters here is what we ask of it and in which order.
 const root = mkdtempSync(join(tmpdir(), 'orchestra-test-'))
@@ -84,6 +80,7 @@ beforeEach(() => {
   const plan = parsePlan({
     goal: '목적',
     criteria: ['기준'],
+    checks: ['true'],
     tasks: [task('a', 'x'), task('b', 'y', ['a'])]
   })
   orchestra = { v: 1, id: `o-test${round}`, at: '', run: 'run_1', workspace, plan }
@@ -100,7 +97,7 @@ test('the decision is on disk before the worker, and links to what really ran', 
     `${begun.used.model} ${begun.used.effort} ${begun.used.providerModel}`,
     'opus medium full-name'
   )
-  assert.equal(JSON.stringify(loadOrchestra(orchestra.id)), JSON.stringify(orchestra))
+  assert.equal(JSON.stringify(findOrchestra(orchestra.id)), JSON.stringify(orchestra))
 })
 
 test('no record, no worker', async () => {
@@ -114,9 +111,9 @@ test('a task waits for the ones before it and never starts twice', async () => {
   await assert.rejects(start(1), NotNowError)
   await start(0)
   await assert.rejects(start(0), NotNowError)
-  recordResult(orchestra, orchestra.plan.tasks[0]!, 'rejected')
+  recordResult(orchestra, 'a', 'rejected', null)
   await assert.rejects(start(1), NotNowError)
-  recordResult(orchestra, orchestra.plan.tasks[0]!, 'succeeded')
+  recordResult(orchestra, 'a', 'succeeded', null)
   await start(1)
   assert.equal(started().length, 2)
 })
@@ -136,6 +133,7 @@ test('a child workspace branches from the conductor and refuses to leave edits b
   const parallel = parsePlan({
     goal: '목적',
     criteria: ['기준'],
+    checks: ['true'],
     tasks: [task('a', 'x'), task('b', 'y')]
   })
   orchestra = { ...orchestra, plan: parallel }
@@ -150,13 +148,13 @@ test('a child workspace branches from the conductor and refuses to leave edits b
 
 test('a line cut short by a crash does not hide the others', () => {
   const entry = { orchestra: orchestra.id, task: 'a', of: 'd-1' }
-  appendDecision({ kind: 'result', ...entry, result: 'failed', seconds: 1 })
+  appendDecision({ kind: 'result', ...entry, result: 'failed', reason: null, seconds: 1 })
   const file = join(
     process.env.ORCA_CUSTOM_HOME!,
     'decisions',
     `${new Date().toISOString().slice(0, 7)}.jsonl`
   )
   writeFileSync(file, `${readFileSync(file, 'utf8')}{"kind":"res\n`)
-  appendDecision({ kind: 'result', ...entry, result: 'succeeded', seconds: 2 })
+  appendDecision({ kind: 'result', ...entry, result: 'succeeded', reason: null, seconds: 2 })
   assert.deepEqual(kinds(), ['result', 'result'])
 })

@@ -1,0 +1,33 @@
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
+import { WorkFailedError } from '../errors.ts'
+
+const run = promisify(execFile)
+
+export async function git(cwd: string, ...args: string[]): Promise<string> {
+  try {
+    const { stdout } = await run('git', ['-C', cwd, ...args], {
+      maxBuffer: 64 * 1024 * 1024,
+      windowsHide: true
+    })
+    return stdout.trim()
+  } catch (error) {
+    const text = typeof error === 'object' && error && 'stderr' in error ? String(error.stderr) : ''
+    throw new WorkFailedError(`git ${args[0]}: ${text.trim() || 'failed'}`)
+  }
+}
+
+export async function gitSucceeds(cwd: string, ...args: string[]): Promise<boolean> {
+  return git(cwd, ...args).then(
+    () => true,
+    () => false
+  )
+}
+
+export async function isClean(cwd: string): Promise<boolean> {
+  return (await git(cwd, 'status', '--porcelain')) === ''
+}
+
+export async function headCommit(cwd: string): Promise<string> {
+  return git(cwd, 'rev-parse', 'HEAD')
+}
