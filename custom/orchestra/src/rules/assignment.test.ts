@@ -41,13 +41,15 @@ test('risk signals at, between and beyond 0.3 and 0.7', () => {
   for (const name of ['needsInvestigation', 'irreversible'] as const) {
     assert.equal(pick({ [name]: 0.29 }), 'sonnet low')
     assert.equal(pick({ [name]: 0.3 }), 'sonnet low')
-    assert.equal(pick({ [name]: 0.5 }), 'sonnet medium')
+    assert.equal(pick({ [name]: 0.31 }), 'sonnet medium')
+    assert.equal(pick({ [name]: 0.69 }), 'sonnet medium')
     assert.equal(pick({ [name]: 0.7 }), 'fable low')
     assert.equal(pick({ [name]: 0.71 }), 'fable low')
   }
   assert.equal(pick({ verifiable: 0.29 }), 'sonnet medium review')
   assert.equal(pick({ verifiable: 0.3 }), 'sonnet medium review')
-  assert.equal(pick({ verifiable: 0.5 }), 'sonnet medium')
+  assert.equal(pick({ verifiable: 0.31 }), 'sonnet medium')
+  assert.equal(pick({ verifiable: 0.69 }), 'sonnet medium')
   assert.equal(pick({ verifiable: 0.7 }), 'sonnet low')
   assert.equal(pick({ verifiable: 0.71 }), 'sonnet low')
 })
