@@ -36675,7 +36675,42 @@
     "orchestra": {
       "openFailed": "Orchester konnte nicht geöffnet werden",
       "new": "Neues Orchester",
-      "tab": "Orchester"
+      "tab": "Orchester",
+      "state": {
+        "asks": "Antwort nötig",
+        "working": "In Arbeit",
+        "waiting": "Wartet",
+        "done": "Fertig",
+        "stopped": "Gestoppt",
+        "failed": "Fehlgeschlagen"
+      },
+      "tasks": "Aufgaben",
+      "settings": "Orchester-Einstellungen",
+      "alreadyAnswered": "Bereits beantwortet",
+      "answerFailed": "Antwort konnte nicht gesendet werden",
+      "stopFailed": "Nicht alle Aufgaben konnten gestoppt werden",
+      "report": {
+        "unfinished": "Nicht fertig",
+        "left": "Noch offen",
+        "pullRequests": "Pull Requests",
+        "decided": "Für dich entschieden",
+        "checked": "Geprüft"
+      },
+      "ask": {
+        "delete": "Löschen",
+        "deploy": "Bereitstellen",
+        "payment": "Zahlungen",
+        "secret": "Geheimnisse"
+      },
+      "tier": {
+        "easy": "Einfache Aufgaben",
+        "normal": "Normale Aufgaben",
+        "hard": "Schwierige Aufgaben"
+      },
+      "askTitle": "Mich fragen bei",
+      "modelsTitle": "Modelle",
+      "settingsFailed": "Einstellung konnte nicht gespeichert werden",
+      "settingsReadFailed": "Orchester-Einstellungen konnten nicht gelesen werden"
     }
   }
 }

@@ -19,6 +19,7 @@ import {
   RightSidebarLazyHost,
   SharedBotPendingPageHost
 } from './AppWorkspaceShellLazyHosts'
+import { OrchestraNotifier } from '../custom/orchestra/OrchestraNotifier'
 import { TitlebarLeftControls } from './chrome/TitlebarLeftControls'
 import { AppShellLeftColumn } from './chrome/AppShellLeftColumn'
 import { useRailPageFocusRecovery } from './chrome/use-rail-page-focus-recovery'
@@ -132,6 +133,7 @@ function ActivePage({ layout }: { layout: AppChromeLayout }): React.JSX.Element 
       {activeView === 'mobile' ? <MobilePage /> : null}
       {activeView === 'plugins' ? <PluginsPage /> : null}
       {activeView === 'omapi' ? <OmapiPage /> : null}
+      <OrchestraNotifier />
       <BotDialogMounts />
       {activeView === 'terminal' && creationLayoutActive && activePendingCreationId ? (
         <PendingCreationSurface

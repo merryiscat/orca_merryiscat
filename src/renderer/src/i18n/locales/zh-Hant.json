@@ -36669,7 +36669,42 @@
     "orchestra": {
       "openFailed": "無法開啟編排",
       "new": "新增編排",
-      "tab": "編排"
+      "tab": "編排",
+      "state": {
+        "asks": "需要回答",
+        "working": "進行中",
+        "waiting": "等待中",
+        "done": "已完成",
+        "stopped": "已停止",
+        "failed": "失敗"
+      },
+      "tasks": "交辦的工作",
+      "settings": "樂團設定",
+      "alreadyAnswered": "已經回答過",
+      "answerFailed": "無法傳送回答",
+      "stopFailed": "有工作無法停止",
+      "report": {
+        "unfinished": "未完成",
+        "left": "剩餘事項",
+        "pullRequests": "拉取請求",
+        "decided": "代你決定的事項",
+        "checked": "已檢查"
+      },
+      "ask": {
+        "delete": "刪除",
+        "deploy": "部署",
+        "payment": "付款",
+        "secret": "機密資訊"
+      },
+      "tier": {
+        "easy": "簡單工作",
+        "normal": "一般工作",
+        "hard": "困難工作"
+      },
+      "askTitle": "需要問我的事",
+      "modelsTitle": "模型分配",
+      "settingsFailed": "無法儲存設定",
+      "settingsReadFailed": "無法讀取樂團設定"
     }
   }
 }

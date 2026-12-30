@@ -36402,7 +36402,42 @@
     "orchestra": {
       "openFailed": "Orkestra açılamadı",
       "new": "Yeni orkestra",
-      "tab": "Orkestra"
+      "tab": "Orkestra",
+      "state": {
+        "asks": "Yanıt gerekiyor",
+        "working": "Sürüyor",
+        "waiting": "Bekliyor",
+        "done": "Bitti",
+        "stopped": "Durduruldu",
+        "failed": "Başarısız"
+      },
+      "tasks": "Görevler",
+      "settings": "Orkestra ayarları",
+      "alreadyAnswered": "Zaten yanıtlandı",
+      "answerFailed": "Yanıt gönderilemedi",
+      "stopFailed": "Bazı görevler durdurulamadı",
+      "report": {
+        "unfinished": "Tamamlanmadı",
+        "left": "Kalanlar",
+        "pullRequests": "Pull request'ler",
+        "decided": "Sizin yerinize karar verilenler",
+        "checked": "Kontrol edilenler"
+      },
+      "ask": {
+        "delete": "Silme",
+        "deploy": "Dağıtım",
+        "payment": "Ödemeler",
+        "secret": "Gizli bilgiler"
+      },
+      "tier": {
+        "easy": "Basit görevler",
+        "normal": "Normal görevler",
+        "hard": "Zor görevler"
+      },
+      "askTitle": "Bana sorulacaklar",
+      "modelsTitle": "Modeller",
+      "settingsFailed": "Ayar kaydedilemedi",
+      "settingsReadFailed": "Orkestra ayarları okunamadı"
     }
   }
 }

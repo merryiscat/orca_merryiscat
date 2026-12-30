@@ -81,6 +81,16 @@ export function useCustomFeature(
   return target !== null && answers.get(id)?.[feature] === true
 }
 
+/** Every host that has the orchestra, this app included; '' is this app. */
+export function useOrchestraHostIds(): readonly string[] {
+  const paired = useAppStoreKey('runtimeEnvironments', (environments) =>
+    environments.map((environment) => environment.id).join('\n')
+  )
+  const known = paired ? [LOCAL, ...paired.split('\n')] : [LOCAL]
+  const { answers } = useHostFeatures(known)
+  return known.filter((id) => answers.get(id)?.orchestra)
+}
+
 /** The host whose Omapi records the quick menu shows: the first paired server that has them. This app
  *  answers only when paired with none, so a server without them never shows empty screens. */
 export function useOmapiHost(): {

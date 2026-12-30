@@ -37334,7 +37334,42 @@
     "orchestra": {
       "openFailed": "Impossible d’ouvrir l’orchestre",
       "new": "Nouvel orchestre",
-      "tab": "Orchestre"
+      "tab": "Orchestre",
+      "state": {
+        "asks": "Réponse requise",
+        "working": "En cours",
+        "waiting": "En attente",
+        "done": "Terminé",
+        "stopped": "Arrêté",
+        "failed": "Échec"
+      },
+      "tasks": "Tâches",
+      "settings": "Réglages de l'orchestre",
+      "alreadyAnswered": "Déjà répondu",
+      "answerFailed": "Impossible d'envoyer la réponse",
+      "stopFailed": "Impossible d'arrêter toutes les tâches",
+      "report": {
+        "unfinished": "Non terminé",
+        "left": "Reste à faire",
+        "pullRequests": "Pull requests",
+        "decided": "Décidé pour vous",
+        "checked": "Vérifié"
+      },
+      "ask": {
+        "delete": "Suppression",
+        "deploy": "Déploiement",
+        "payment": "Paiements",
+        "secret": "Secrets"
+      },
+      "tier": {
+        "easy": "Tâches simples",
+        "normal": "Tâches normales",
+        "hard": "Tâches difficiles"
+      },
+      "askTitle": "Me demander pour",
+      "modelsTitle": "Modèles",
+      "settingsFailed": "Impossible d'enregistrer le réglage",
+      "settingsReadFailed": "Impossible de lire les réglages de l'orchestre"
     }
   }
 }

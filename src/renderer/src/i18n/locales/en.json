@@ -36716,7 +36716,42 @@
     "orchestra": {
       "openFailed": "Couldn't open the orchestra",
       "new": "New Orchestra",
-      "tab": "Orchestra"
+      "tab": "Orchestra",
+      "state": {
+        "asks": "Needs an answer",
+        "working": "In progress",
+        "waiting": "Waiting",
+        "done": "Done",
+        "stopped": "Stopped",
+        "failed": "Failed"
+      },
+      "tasks": "Tasks",
+      "settings": "Orchestra settings",
+      "alreadyAnswered": "Already answered",
+      "answerFailed": "Couldn't send the answer",
+      "stopFailed": "Couldn't stop every task",
+      "report": {
+        "unfinished": "Not finished",
+        "left": "Left to do",
+        "pullRequests": "Pull requests",
+        "decided": "Decided for you",
+        "checked": "Checked"
+      },
+      "ask": {
+        "delete": "Deleting",
+        "deploy": "Deploying",
+        "payment": "Payments",
+        "secret": "Secrets"
+      },
+      "tier": {
+        "easy": "Simple tasks",
+        "normal": "Normal tasks",
+        "hard": "Hard tasks"
+      },
+      "askTitle": "Ask me about",
+      "modelsTitle": "Models",
+      "settingsFailed": "Couldn't save the setting",
+      "settingsReadFailed": "Couldn't read the orchestra settings"
     }
   }
 }

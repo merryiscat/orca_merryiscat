@@ -36689,7 +36689,42 @@
     "orchestra": {
       "openFailed": "오케스트라를 열지 못했습니다",
       "new": "새 오케스트라",
-      "tab": "오케스트라"
+      "tab": "오케스트라",
+      "state": {
+        "asks": "답 필요",
+        "working": "진행 중",
+        "waiting": "대기",
+        "done": "완료",
+        "stopped": "멈춤",
+        "failed": "실패"
+      },
+      "tasks": "맡긴 일",
+      "settings": "오케스트라 설정",
+      "alreadyAnswered": "이미 답한 질문입니다",
+      "answerFailed": "답을 보내지 못했습니다",
+      "stopFailed": "멈추지 못한 일이 있습니다",
+      "report": {
+        "unfinished": "끝내지 못함",
+        "left": "남은 일",
+        "pullRequests": "PR",
+        "decided": "대신 정한 것",
+        "checked": "확인한 것"
+      },
+      "ask": {
+        "delete": "삭제",
+        "deploy": "배포",
+        "payment": "결제",
+        "secret": "비밀 정보"
+      },
+      "tier": {
+        "easy": "단순한 일",
+        "normal": "보통 일",
+        "hard": "어려운 일"
+      },
+      "askTitle": "나에게 물을 일",
+      "modelsTitle": "모델 배정",
+      "settingsFailed": "설정을 저장하지 못했습니다",
+      "settingsReadFailed": "오케스트라 설정을 읽지 못했습니다"
     }
   }
 }

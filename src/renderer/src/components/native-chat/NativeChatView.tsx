@@ -7,6 +7,7 @@ import type { NativeChatViewProps } from './native-chat-view-types'
 import { NativeChatPaneFileDropSurface } from './attachments/intake/NativeChatPaneFileDropSurface'
 import { NativeChatTabTranscriptScope } from './native-chat-transcript-scope'
 import { NativeChatWorkersProvider } from './native-chat-workers-context'
+import { ConductorChatFrame } from '../../custom/orchestra/ConductorChatFrame'
 
 export type { NativeChatViewProps } from './native-chat-view-types'
 
@@ -26,7 +27,9 @@ export default function NativeChatView(props: NativeChatViewProps): React.JSX.El
             visible={props.isVisible}
           >
             <BotChatRoom tabId={props.tabId} sessionId={props.sessionId}>
-              <NativeChatStructuredSession {...props} />
+              <ConductorChatFrame target={props.target} sessionId={props.sessionId}>
+                <NativeChatStructuredSession {...props} />
+              </ConductorChatFrame>
             </BotChatRoom>
           </NativeChatWorkersProvider>
         </NativeChatTabTranscriptScope>
