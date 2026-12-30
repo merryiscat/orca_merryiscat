@@ -1,3 +1,4 @@
+import type { OmapiViewState } from '@/custom/omapi/omapi-view-state'
 import type {
   AgentSubjectRead,
   AgentSubjectReadIntent
@@ -145,6 +146,7 @@ export type UiViewHistory =
   | 'plugins'
   | 'artifacts'
   | 'mobile'
+  | 'omapi'
 
 export type DiffNotesSendMenuOpenRequest = {
   worktreeId: string
@@ -154,7 +156,7 @@ export type DiffNotesSendMenuOpenRequest = {
   issuedAt: number
 }
 
-export type UISliceCore = {
+export type UISliceCore = OmapiViewState & {
   sidebarOpen: boolean
   sidebarWidth: number
   toggleSidebar: () => void

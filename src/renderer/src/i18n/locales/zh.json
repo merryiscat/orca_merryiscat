@@ -36669,5 +36669,27 @@
   "resetUndo": {
     "message": "{{setting}} 已重置为默认值",
     "undo": "撤销"
+  },
+  "custom": {
+    "omapi": {
+      "projects": "项目",
+      "close": "关闭",
+      "readFailed": "无法读取记录。",
+      "retry": "重试",
+      "empty": "没有记录",
+      "dashboard": "仪表板",
+      "weekly": "周报",
+      "board": "公告板",
+      "lab": "实验室",
+      "audit": "审查",
+      "architecture": "架构制作器",
+      "agents": "智能体",
+      "ports": "端口"
+    },
+    "orchestra": {
+      "openFailed": "无法打开编排",
+      "new": "新建编排",
+      "tab": "编排"
+    }
   }
 }

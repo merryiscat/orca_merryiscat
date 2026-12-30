@@ -37314,5 +37314,27 @@
   "resetUndo": {
     "message": "{{setting}}: valor predeterminado restablecido",
     "undo": "Deshacer"
+  },
+  "custom": {
+    "omapi": {
+      "projects": "Proyectos",
+      "close": "Cerrar",
+      "readFailed": "No se pudieron leer los registros.",
+      "retry": "Reintentar",
+      "empty": "Sin registros",
+      "dashboard": "Panel",
+      "weekly": "Informe semanal",
+      "board": "Tablón",
+      "lab": "Laboratorio",
+      "audit": "Auditoría",
+      "architecture": "Creador de arquitectura",
+      "agents": "Agentes",
+      "ports": "Puertos"
+    },
+    "orchestra": {
+      "openFailed": "No se pudo abrir la orquesta",
+      "new": "Nueva orquesta",
+      "tab": "Orquesta"
+    }
   }
 }

@@ -36649,5 +36649,27 @@
   "resetUndo": {
     "message": "{{setting}} 已重設為預設值",
     "undo": "復原"
+  },
+  "custom": {
+    "omapi": {
+      "projects": "專案",
+      "close": "關閉",
+      "readFailed": "無法讀取記錄。",
+      "retry": "重試",
+      "empty": "沒有記錄",
+      "dashboard": "儀表板",
+      "weekly": "週報",
+      "board": "公告板",
+      "lab": "實驗室",
+      "audit": "審查",
+      "architecture": "架構製作器",
+      "agents": "代理",
+      "ports": "連接埠"
+    },
+    "orchestra": {
+      "openFailed": "無法開啟編排",
+      "new": "新增編排",
+      "tab": "編排"
+    }
   }
 }

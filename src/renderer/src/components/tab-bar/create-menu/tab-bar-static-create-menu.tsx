@@ -12,6 +12,7 @@ import { MobileEmulatorTabIntroCallout } from '../../emulator-pane/tab-intro/Mob
 import { NewTabMenuTipSlot } from '../menu-fit/NewTabMenuTipSlot'
 import { ShellIcon } from '../../terminal/shells/ShellIcon'
 import { useAppStore } from '@/store/index'
+import { useOrchestraCreateItems } from '@/custom/orchestra/use-orchestra-create-item'
 import { usePluginNewFiles } from '@/store/plugins/file-creation/plugin-new-files'
 import { PluginContributionIcon } from '../../plugins/PluginContributionIcon'
 import type { WindowsShellMenuEntry } from './tab-bar-windows-shell-options'
@@ -81,6 +82,10 @@ export function TabBarStaticCreateMenu({
     onOpenFileTab
   } = props
   const pluginNewFiles = usePluginNewFiles()
+  const orchestraItems = useOrchestraCreateItems(
+    groupId,
+    !terminalOnly && newTabMenuSurface === 'tab-bar'
+  )
   // A teammate's emulator streams the host's simulator to their own tab, as a paired desktop's does.
   const emulatorOffered = !terminalOnly && mobileEmulatorCreationEnabled
   const simulatorAvailable = emulatorOffered && mobileEmulatorEnabled
@@ -215,7 +220,8 @@ export function TabBarStaticCreateMenu({
           ...browserItems,
           ...markdownItems,
           ...openMarkdownItems,
-          ...simulatorItems
+          ...simulatorItems,
+          ...orchestraItems
         ]
 
   return (

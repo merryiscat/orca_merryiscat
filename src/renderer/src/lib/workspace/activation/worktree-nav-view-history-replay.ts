@@ -21,6 +21,10 @@ export function applyWorktreeNavViewEntry(entry: WorktreeNavHistoryViewEntry): v
     })
     return
   }
+  if (typeof entry === 'object' && entry.kind === 'omapi-page') {
+    useAppStore.setState({ activeView: 'omapi', omapiPage: entry.location })
+    return
+  }
   if (entry === 'tasks' || entry.kind === 'task-detail') {
     // Back/Forward is the user's entry into Tasks, so its first list pass may start a stopped WSL distro.
     const state = useAppStore.getState()

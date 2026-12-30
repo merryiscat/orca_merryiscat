@@ -36636,5 +36636,27 @@
   "resetUndo": {
     "message": "「{{setting}}」を既定値に戻しました",
     "undo": "元に戻す"
+  },
+  "custom": {
+    "omapi": {
+      "projects": "プロジェクト",
+      "close": "閉じる",
+      "readFailed": "記録を読み込めませんでした。",
+      "retry": "再試行",
+      "empty": "記録なし",
+      "dashboard": "ダッシュボード",
+      "weekly": "週報",
+      "board": "掲示板",
+      "lab": "ラボ",
+      "audit": "監査",
+      "architecture": "アーキテクチャメーカー",
+      "agents": "Agents",
+      "ports": "ポート"
+    },
+    "orchestra": {
+      "openFailed": "オーケストラを開けませんでした",
+      "new": "新しいオーケストラ",
+      "tab": "オーケストラ"
+    }
   }
 }

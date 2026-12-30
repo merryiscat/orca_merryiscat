@@ -37314,5 +37314,27 @@
   "resetUndo": {
     "message": "{{setting}} : valeur par défaut rétablie",
     "undo": "Annuler"
+  },
+  "custom": {
+    "omapi": {
+      "projects": "Projets",
+      "close": "Fermer",
+      "readFailed": "Impossible de lire les enregistrements.",
+      "retry": "Réessayer",
+      "empty": "Aucun enregistrement",
+      "dashboard": "Tableau de bord",
+      "weekly": "Rapport hebdomadaire",
+      "board": "Forum",
+      "lab": "Labo",
+      "audit": "Audit",
+      "architecture": "Créateur d’architecture",
+      "agents": "Agents",
+      "ports": "Ports"
+    },
+    "orchestra": {
+      "openFailed": "Impossible d’ouvrir l’orchestre",
+      "new": "Nouvel orchestre",
+      "tab": "Orchestre"
+    }
   }
 }

@@ -1,4 +1,6 @@
 import { previewWorkspaceHistory } from './app-rail-preview-history'
+import type { OmapiHistoryEntry } from '@/custom/omapi/omapi-view-state'
+import { omapiLocationKey } from '../../../../../shared/custom/omapi-screens'
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
@@ -64,6 +66,7 @@ export type WorktreeNavHistoryViewEntry =
   | WorktreeNavHistorySimpleViewEntry
   | WorktreeNavHistoryTaskDetailEntry
   | WorktreeNavHistoryAutomationsPageEntry
+  | OmapiHistoryEntry
 export type WorktreeNavHistoryEntry = (string & {}) | WorktreeNavHistoryViewEntry
 
 export type WorktreeNavHistorySlice = {
@@ -120,6 +123,9 @@ export function getHistoryEntryKey(entry: WorktreeNavHistoryEntry): string {
   }
   if (entry.kind === 'automations-page') {
     return `view:automations-page:${automationsPageLocationKey(entry.location)}`
+  }
+  if (entry.kind === 'omapi-page') {
+    return `view:omapi-page:${omapiLocationKey(entry.location)}`
   }
   if (entry.source === 'github') {
     const sourceScope =

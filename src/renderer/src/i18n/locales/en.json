@@ -36696,5 +36696,27 @@
   "resetUndo": {
     "message": "{{setting}} reset to default",
     "undo": "Undo"
+  },
+  "custom": {
+    "omapi": {
+      "projects": "Projects",
+      "close": "Close",
+      "readFailed": "Couldn't read the records.",
+      "retry": "Retry",
+      "empty": "No records",
+      "dashboard": "Dashboard",
+      "weekly": "Weekly report",
+      "board": "Board",
+      "lab": "Lab",
+      "audit": "Audit",
+      "architecture": "Architecture maker",
+      "agents": "Agents",
+      "ports": "Ports"
+    },
+    "orchestra": {
+      "openFailed": "Couldn't open the orchestra",
+      "new": "New Orchestra",
+      "tab": "Orchestra"
+    }
   }
 }

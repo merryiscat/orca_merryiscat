@@ -1,5 +1,6 @@
 import React from 'react'
 import { cn } from '@/lib/class-names'
+import type { OmapiScreen } from '../../../../shared/custom/omapi-screens'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 
 export const APP_RAIL_ITEM_ATTRIBUTE = 'data-app-rail-item'
@@ -22,7 +23,7 @@ const APP_RAIL_ITEM_IDS = [
   'revealCurrent',
   'account'
 ] as const
-export type AppRailItemId = (typeof APP_RAIL_ITEM_IDS)[number]
+export type AppRailItemId = (typeof APP_RAIL_ITEM_IDS)[number] | `omapi-${OmapiScreen}`
 
 export function isAppRailItemId(value: unknown): value is AppRailItemId {
   return APP_RAIL_ITEM_IDS.some((id) => id === value)

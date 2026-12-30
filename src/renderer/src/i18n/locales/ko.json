@@ -36669,5 +36669,27 @@
   "resetUndo": {
     "message": "{{setting}}이(가) 기본값으로 재설정됨",
     "undo": "실행 취소"
+  },
+  "custom": {
+    "omapi": {
+      "projects": "프로젝트",
+      "close": "닫기",
+      "readFailed": "기록을 읽지 못했습니다.",
+      "retry": "다시 시도",
+      "empty": "기록 없음",
+      "dashboard": "대시보드",
+      "weekly": "주간보고",
+      "board": "게시판",
+      "lab": "랩실",
+      "audit": "감리",
+      "architecture": "아키텍처 메이커",
+      "agents": "에이전트",
+      "ports": "포트"
+    },
+    "orchestra": {
+      "openFailed": "오케스트라를 열지 못했습니다",
+      "new": "새 오케스트라",
+      "tab": "오케스트라"
+    }
   }
 }
