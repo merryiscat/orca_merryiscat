@@ -220,7 +220,8 @@ export class UpdaterSetup {
       })
     }
 
-    if (!app.isPackaged) {
+    // The original's releases would replace a custom build.
+    if (!app.isPackaged || app.getVersion().includes('-custom.')) {
       return
     }
 

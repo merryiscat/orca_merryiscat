@@ -1,4 +1,5 @@
 import type { Question } from '../judge/jev-client.ts'
+import { ASK_KINDS, type AskKind } from '../settings/orchestra-settings.ts'
 
 /** Changing any wording here means checking the sample questions in cases/ again. */
 export const SCOPE_QUESTIONS = {
@@ -44,6 +45,30 @@ export const SCOPE_QUESTIONS = {
     }
   }
 } as const satisfies Record<string, Question>
+
+const ENTRUSTED_WORK: Record<AskKind, string> = {
+  delete: '데이터, 파일, 이력을 지우거나 덮어쓰는 일',
+  deploy: '배포, 릴리스, 공개',
+  payment: '결제, 구매, 환불',
+  secret: '비밀번호, 키, 토큰을 다루는 일'
+}
+
+/** Kinds the person switched off belong to the conductor, so the question has to say so. */
+export function scopeQuestions(
+  ask: Record<AskKind, boolean>
+): Record<keyof typeof SCOPE_QUESTIONS, Question> {
+  const entrusted = ASK_KINDS.filter((kind) => !ask[kind]).map((kind) => ENTRUSTED_WORK[kind])
+  if (entrusted.length === 0) {
+    return SCOPE_QUESTIONS
+  }
+  const { delegated } = SCOPE_QUESTIONS
+  const works = entrusted.join('; ')
+  const criteria = {
+    true: `${delegated.criteria.true}. 사용자가 지휘자에게 맡긴 다음 일을 할지와 어떻게 할지도 여기에 든다: ${works}`,
+    false: `${delegated.criteria.false}. 다만 사용자가 맡긴 다음 일의 허락은 빼고 본다: ${works}`
+  }
+  return { ...SCOPE_QUESTIONS, delegated: { ...delegated, criteria } }
+}
 
 export const SAME_CONCLUSION = {
   same: {

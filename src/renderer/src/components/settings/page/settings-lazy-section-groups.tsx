@@ -27,6 +27,7 @@ const CAPABILITY_SECTIONS = new Set([
   'mcp-servers',
   'accounts',
   'orchestration',
+  'omapi',
   'linear',
   'computer-use',
   'voice'
@@ -76,6 +77,7 @@ const LazyCapabilityGroup = lazyWithPreload(() =>
           {m.renderMcpServersSettingsSection(context, t)}
           {m.renderAccountsSettingsSection(context, t)}
           {m.renderOrchestrationSettingsSection(context, t)}
+          {m.renderOmapiSettingsSection(context, t)}
           {m.renderLinearSettingsSection(context, t)}
           {m.renderDesktopCapabilitySettingsSections(context, t)}
         </>

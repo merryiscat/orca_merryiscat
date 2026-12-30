@@ -22,6 +22,8 @@
 - `wbs [프로젝트]` 작업 목록, 모양이 어긋난 곳, 예정 날짜
 - `next [프로젝트]` 다음 할 일 후보와 담당 봇
 - `missing weekly|audit|board [--date]` 그날 몫이 빠진 프로젝트
+- `may-run <업무>` 예약 업무를 돌려도 되는지. 남겨 둘 사용량에 들었으면 1과 까닭. 사용률은 `orca account list`에서 읽고, 읽지 못하면 돌린다. 남겨 둘 만큼은 `settings.json`의 `reserve`(`session` 30, `weekly` 10)
+- `read <화면> [--project] [--item] [--page] [--kind]` 오마피 화면의 내용. `--item`은 달, 날짜, 번호, 문서처럼 화면 안에서 고른 것이다. `ports`는 열린 포트 목록을 표준 입력에서 읽는다
 - `search <말> [--kind lab|weekly|docs|state|board|design] [--project] [--limit]` 기록 찾기. 문서와 절, 경로가 함께 나온다
 
 ## 적기
@@ -34,6 +36,9 @@
 - `audit <프로젝트> <요약> --kind <종류> [--findings <JSON>]`
 - `lab <글> --by <연구원> --title <제목> [--project] [--source] [--weekly]`
 - `board <프로젝트> [글] --by <이름> --title <제목>` 또는 `--post <번호>`(댓글), `--react like|dislike|view`
+
+- `service <번호> start`, `service <번호> stop --pid <프로세스>` `services.json`에 등록된 서비스 켜고 끄기. 그 프로젝트 폴더에서 도는 프로세스만 끈다
+- `drawing new|save|export|delete [번호]` 아키텍처 그림. `save`는 읽었을 때의 `--version`이 지금과 다르면 3으로 끝나고 덮지 않는다. 지운 그림은 `omapi/arch-deleted`로 옮긴다
 
 프로젝트 기록은 `<프로젝트>/ohmypm/.omapi.lock`을 잡고 적는다. 쓸 내용을 `pending/`에 먼저 남기므로, 도중에 꺼지거나 잠금을 기다리다 넘겨도 다음 쓰기가 이어 적는다. 기다리는 시간은 `OMAPI_LOCK_WAIT`(초, 기본 60)이다.
 

@@ -5,7 +5,7 @@ import { mentionedKinds } from './ask-kinds.ts'
 import {
   SAME_CONCLUSION,
   SAME_FINDING,
-  SCOPE_QUESTIONS,
+  scopeQuestions,
   WAITS_FOR_ANSWER
 } from './mediation-questions.ts'
 
@@ -29,7 +29,7 @@ export async function judgeScope(
   if (mentioned.length > 0) {
     return { inside: false, touches: mentioned, judge: null }
   }
-  const judge = await askProbabilities('question', { question }, SCOPE_QUESTIONS, jev)
+  const judge = await askProbabilities('question', { question }, scopeQuestions(settings.ask), jev)
   if (!judge.ok) {
     return { inside: false, touches: [], judge }
   }

@@ -17,7 +17,12 @@
 - `custom/omapi/omapi/records/` — 잠금, 대기 파일, 기록 파일과 게시판 적기
 - `custom/omapi/omapi/guard/` — 커밋·푸시의 비밀값과 푸시 목적지 검사
 - `custom/omapi/omapi/search/` — 기록 색인과 찾기
+- `custom/omapi/omapi/screens/` — 오마피 화면마다 보일 내용 읽기
+- `custom/omapi/omapi/services.py` — 등록된 서비스 켜고 끄기
+- `custom/omapi/omapi/drawings.py` — 아키텍처 그림 저장과 산출물로 내보내기
+- `custom/omapi/omapi/usage.py` — 예약 업무가 남겨 둘 사용량
 - `custom/omapi/omapi/migrate/move.py` — ohmyPM의 기록 옮기기
+- `custom/omapi/canvas/` — 아키텍처 메이커가 틀로 띄우는 캔버스(excalidraw)
 - `custom/omapi/tests/` — 기록 손실, 비밀값, 푸시 목적지, 옮기기 테스트
 - `custom/orchestra/` — `orchestra` 명령(배정기) 패키지
 - `custom/orchestra/README.md` — `orchestra` 명령 여섯 개의 쓰는 법

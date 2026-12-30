@@ -54,8 +54,10 @@ function pickAttempt(reference: string | undefined, reason: string | undefined) 
   if (!task.rival || !reason) {
     throw new BadInputError('pick needs one of several attempts and a reason')
   }
-  if (!isPassed(readDecisions(orchestra.id), task.id)) {
-    throw new NotNowError(`${task.id} has not passed a review`)
+  const records = readDecisions(orchestra.id)
+  const missing = [task.id, task.rival].find((id) => !isPassed(records, id))
+  if (missing) {
+    throw new NotNowError(`${missing} has not passed yet; compare first, then pick`)
   }
   return appendDecision({ kind: 'picked', orchestra: orchestra.id, task: task.id, reason })
 }

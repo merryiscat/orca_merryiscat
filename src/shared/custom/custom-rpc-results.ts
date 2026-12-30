@@ -20,4 +20,12 @@ export type CustomRpcResults = {
   'custom.settings.read': OrchestraSettingsRead
   'custom.settings.write': OrchestraSettingsWriteResult
   'custom.omapi.read': OmapiReadResult
+  'custom.omapi.service': { running: boolean }
+  'custom.omapi.board.write': { ok: true }
+  'custom.omapi.settings.save': { ok: true }
+  'custom.omapi.arch.create': { id: string; version: number }
+  'custom.omapi.arch.upload': { ok: true }
+  'custom.omapi.arch.save': { version: number }
+  'custom.omapi.arch.export': { path: string }
+  'custom.omapi.arch.delete': { ok: true }
 }

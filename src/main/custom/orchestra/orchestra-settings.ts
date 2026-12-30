@@ -1,7 +1,6 @@
 import { createHash } from 'node:crypto'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { runProcess } from '@orca/process-host'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import type { OrchestraSettingsWriteResult } from '../../../shared/custom/custom-rpc-results'
@@ -10,11 +9,8 @@ import {
   type OrchestraSettings,
   type OrchestraSettingsRead
 } from '../../../shared/custom/orchestra-settings'
-import { requireCustomRoot } from '../custom-root'
+import { SETTINGS_FILE, updateSettingsFile } from '../update-settings-file'
 import { customHome } from './orchestra-records'
-
-const FILE = 'settings.json'
-const WRITE_TIMEOUT_MS = 70_000
 
 // Same reading as custom/orchestra/src/settings: only an explicit false hands a kind over.
 const Settings = lazyZodSchema(() => {
@@ -43,7 +39,7 @@ function parse(raw: Record<string, unknown>): OrchestraSettingsRead {
 
 async function readRaw(): Promise<Record<string, unknown>> {
   try {
-    return record(JSON.parse(await readFile(join(customHome(), FILE), 'utf8')))
+    return record(JSON.parse(await readFile(join(customHome(), SETTINGS_FILE), 'utf8')))
   } catch {
     return {}
   }
@@ -52,20 +48,6 @@ async function readRaw(): Promise<Record<string, unknown>> {
 export async function readOrchestraSettings(): Promise<OrchestraSettingsRead> {
   return parse(await readRaw())
 }
-
-const CHANGED_MEANWHILE = 9
-// The Omapi commands write other parts of this file, so its lock and replacement are theirs.
-const WRITE = `
-import json, sys
-sys.path.insert(0, sys.argv[1])
-from omapi.store import update_json
-change = json.load(sys.stdin)
-def apply(old):
-    if any(old.get(part) != value for part, value in change["before"].items()):
-        sys.exit(${CHANGED_MEANWHILE})
-    return {**old, **change["after"]}
-update_json("${FILE}", {}, apply)
-`
 
 export async function writeOrchestraSettings(change: {
   revision: string
@@ -77,18 +59,9 @@ export async function writeOrchestraSettings(change: {
   if (revision !== change.revision) {
     return { saved: false, settings: { revision, ask, models } }
   }
-  const { code, stderr } = await runProcess({
-    program: 'python3',
-    args: ['-I', '-c', WRITE, join(await requireCustomRoot(), 'omapi')],
-    env: { ...process.env, ORCA_CUSTOM_HOME: customHome() },
-    input: JSON.stringify({
-      before: { ask: raw.ask ?? null, models: raw.models ?? null },
-      after: { ask: { ...ask, ...change.ask }, models: { ...models, ...change.models } }
-    }),
-    timeoutMs: WRITE_TIMEOUT_MS
+  const saved = await updateSettingsFile({
+    before: { ask: raw.ask ?? null, models: raw.models ?? null },
+    after: { ask: { ...ask, ...change.ask }, models: { ...models, ...change.models } }
   })
-  if (code !== 0 && code !== CHANGED_MEANWHILE) {
-    throw new Error(`custom_settings_write_failed: ${stderr.trim().split('\n').at(-1) ?? ''}`)
-  }
-  return { saved: code === 0, settings: await readOrchestraSettings() }
+  return { saved, settings: await readOrchestraSettings() }
 }
