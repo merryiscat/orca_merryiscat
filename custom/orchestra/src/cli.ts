@@ -1,166 +1,194 @@
-import { readFileSync } from 'node:fs'
-import { assignTask, type AssignRequest } from './assign-task.ts'
+import { assignTask } from './assign-task.ts'
+import { finalReview, MAIN_UNIT } from './deliver/final-review.ts'
+import { mergeChildren } from './deliver/merge-children.ts'
+import { openPullRequest } from './deliver/open-pull-request.ts'
+import { reviewTask } from './deliver/review-task.ts'
+import { BadInputError, NotNowError, RefusedError } from './errors.ts'
+import { parseAssignRequest } from './input/assign-request.ts'
+import { Fields, readInput, readJson } from './input/read-input.ts'
 import { loadJevSettings } from './judge/jev-settings.ts'
 import { ForbiddenFieldError } from './judge/outgoing-state.ts'
-import { concurrentPairs, parsePlan, placementOf, PlanError, type PlanTask } from './plan/plan.ts'
 import {
-  loadOrchestra,
-  newId,
-  readDecisions,
-  RecordError,
-  saveOrchestra,
-  type Orchestra,
-  type TaskResult
-} from './records/record-store.ts'
-import { TIERS } from './rules/assignment.ts'
+  answerQuestion,
+  changeAnswer,
+  judgeQuestion,
+  judgeStopped
+} from './mediate/answer-worker.ts'
+import { askPerson, tellAnswer } from './mediate/ask-person.ts'
+import { isWriter, PlanError } from './plan/plan.ts'
+import { addTasks, savePlan } from './plan/save-plan.ts'
+import { appendDecision, isPassed, readDecisions, type TaskResult } from './records/decisions.ts'
+import { findOrchestra, findTask } from './records/orchestras.ts'
+import { RecordError } from './records/record-files.ts'
+import { searchLog } from './records/search-log.ts'
+import { endDebate, nextDebateRound, startDebate } from './run/debate.ts'
 import { openConductor } from './run/open-conductor.ts'
-import {
-  createRun,
-  currentWorkspace,
-  NotNowError,
-  recordResult,
-  startTask
-} from './run/start-task.ts'
+import { dropTask, recordResult, startTask } from './run/start-task.ts'
+import { findUnplanned, handOver, resumeOrchestra, stopOrchestra } from './run/steer-orchestra.ts'
 
-const EXIT = { failed: 1, badInput: 2, notNow: 3, notRecorded: 4 } as const
+const EXIT = { failed: 1, badInput: 2, notNow: 3, notRecorded: 4, refused: 5 } as const
 const RESULTS: readonly TaskResult[] = ['succeeded', 'failed', 'rejected']
 
-const USAGE = `usage:
-  orchestra open <workspace> [request file]    open a conductor chat
-  orchestra plan [plan file]                   check a plan and make it startable
-  orchestra start <orchestra>/<task>           start one worker as assigned
-  orchestra result <orchestra>/<task> <succeeded|failed|rejected>
-  orchestra log <orchestra>                    decisions and results so far
-  orchestra assign [task file]                 show an assignment, start nothing
-A missing file means stdin.`
+type Args = (string | undefined)[]
+type Command = { takes: string; run: (...args: Args) => unknown }
 
-class BadInputError extends Error {}
-
-function isText(value: unknown): value is string {
-  return typeof value === 'string'
+function fields(file: string | undefined, ...known: string[]): Fields {
+  return new Fields(readJson(file), known)
 }
 
-function readInput(file: string | undefined): string {
-  try {
-    return readFileSync(file ?? 0, 'utf8')
-  } catch {
-    throw new BadInputError('input could not be read')
+function finishTask(reference: string | undefined, value: string | undefined, reason?: string) {
+  const { orchestra, task } = findTask(reference)
+  const result = RESULTS.find((known) => known === value)
+  if (!result) {
+    throw new BadInputError(`result must be one of ${RESULTS.join(', ')}`)
   }
+  if (result === 'succeeded' && isWriter(task)) {
+    throw new BadInputError(`${task.id} changes files, so review decides whether it succeeded`)
+  }
+  return recordResult(orchestra, task.id, result, reason ?? null)
 }
 
-function readJson(file: string | undefined): unknown {
-  const text = readInput(file)
-  try {
-    return JSON.parse(text)
-  } catch {
-    throw new BadInputError('input is not JSON')
+function pickAttempt(reference: string | undefined, reason: string | undefined) {
+  const { orchestra, task } = findTask(reference)
+  if (!task.rival || !reason) {
+    throw new BadInputError('pick needs one of several attempts and a reason')
   }
+  if (!isPassed(readDecisions(orchestra.id), task.id)) {
+    throw new NotNowError(`${task.id} has not passed a review`)
+  }
+  return appendDecision({ kind: 'picked', orchestra: orchestra.id, task: task.id, reason })
 }
 
-function parseAssignRequest(input: unknown): AssignRequest {
-  const value: Partial<AssignRequest> = typeof input === 'object' && input !== null ? input : {}
-  const { kind = 'work', summary, guess, seniorModel } = value
-  if (!['work', 'integrate', 'review', 'judge'].includes(kind)) {
-    throw new BadInputError('kind must be work, integrate, review or judge')
-  }
-  if (!guess || !TIERS.includes(guess)) {
-    throw new BadInputError(`guess must be one of ${TIERS.join(', ')}`)
-  }
-  if (seniorModel !== undefined && !['fable', 'gpt-6.3-astra'].includes(seniorModel)) {
-    throw new BadInputError('seniorModel must be fable or gpt-6.3-astra')
-  }
-  if (typeof summary !== 'object' || summary === null || !isText(summary.goal)) {
-    throw new BadInputError('summary.goal is required')
-  }
-  const { scope, ...texts } = summary
-  if (
-    !Object.values(texts).every(isText) ||
-    (scope !== undefined && !(Array.isArray(scope) && scope.every(isText)))
-  ) {
-    throw new BadInputError('summary fields must be text, and scope a list of paths')
-  }
-  return { kind, summary, guess, seniorModel }
-}
-
-function findOrchestra(id: string | undefined): Orchestra {
-  const orchestra = loadOrchestra(id ?? '')
-  if (!orchestra) {
-    throw new BadInputError(`no orchestra ${id ?? ''}`)
-  }
-  return orchestra
-}
-
-function findTask(reference: string | undefined): { orchestra: Orchestra; task: PlanTask } {
-  const [id, taskId] = (reference ?? '').split('/')
-  const orchestra = findOrchestra(id)
-  const task = orchestra.plan.tasks.find((candidate) => candidate.id === taskId)
-  if (!task) {
-    throw new BadInputError(`no task ${taskId ?? ''} in ${orchestra.id}`)
-  }
-  return { orchestra, task }
-}
-
-async function savePlan(file: string | undefined): Promise<unknown> {
-  const plan = parsePlan(readJson(file))
-  const workspace = await currentWorkspace()
-  const run = await createRun(plan.goal)
-  const orchestra: Orchestra = {
-    v: 1,
-    id: newId('o'),
-    at: new Date().toISOString(),
-    run,
-    workspace,
-    plan
-  }
-  saveOrchestra(orchestra)
-  const pairs = concurrentPairs(plan.tasks)
-  return {
-    orchestra: orchestra.id,
-    run,
-    tasks: plan.tasks.map((task) => ({
-      start: `${orchestra.id}/${task.id}`,
-      where: task.workspace ?? placementOf(plan, task),
-      after: task.after,
-      alongside: pairs
-        .filter((pair) => pair.includes(task))
-        .map(([a, b]) => (a === task ? b.id : a.id))
-    }))
-  }
-}
-
-async function run([command = '', first, second, ...rest]: string[]): Promise<unknown> {
-  if (rest.length > 0 || (second !== undefined && command !== 'open' && command !== 'result')) {
-    throw new BadInputError(USAGE)
-  }
-  switch (command) {
-    case 'assign':
-      return assignTask(parseAssignRequest(readJson(first)), loadJevSettings())
-    case 'plan':
-      return savePlan(first)
-    case 'start': {
-      const { orchestra, task } = findTask(first)
+const COMMANDS: Record<string, Command> = {
+  open: {
+    takes: '<workspace> [request file]',
+    run: (workspace, file) => {
+      const request = workspace ? readInput(file).trim() : ''
+      if (!workspace || !request) {
+        throw new BadInputError('open needs a workspace and a request')
+      }
+      return openConductor(workspace, request)
+    }
+  },
+  plan: { takes: '[plan file]', run: (file) => savePlan(readJson(file)) },
+  add: {
+    takes: '<orchestra> [file with a list of tasks]',
+    run: (id, file) => addTasks(findOrchestra(id), readJson(file))
+  },
+  start: {
+    takes: '<orchestra>/<task>',
+    run: (reference) => {
+      const { orchestra, task } = findTask(reference)
       return startTask(orchestra, task)
     }
-    case 'result': {
-      const { orchestra, task } = findTask(first)
-      const result = RESULTS.find((known) => known === second)
-      if (!result) {
-        throw new BadInputError(`result must be one of ${RESULTS.join(', ')}`)
+  },
+  result: {
+    takes: '<orchestra>/<task> <succeeded|failed|rejected> [reason]',
+    run: finishTask
+  },
+  drop: {
+    takes: '<orchestra>/<task> <reason>',
+    run: (reference, reason) => {
+      const { orchestra, task } = findTask(reference)
+      if (!reason) {
+        throw new BadInputError('drop needs a reason')
       }
-      return recordResult(orchestra, task, result)
+      return dropTask(orchestra, task.id, reason)
     }
-    case 'log':
-      return readDecisions(findOrchestra(first).id)
-    case 'open': {
-      const request = first ? readInput(second).trim() : ''
-      if (!first || !request) {
-        throw new BadInputError(USAGE)
-      }
-      return openConductor(first, request)
+  },
+  'judge-question': {
+    takes: '<orchestra> <message id> [design]',
+    run: (id, message, design) =>
+      judgeQuestion(findOrchestra(id), message ?? '', design === 'design')
+  },
+  'judge-stopped': {
+    takes: '<orchestra>/<task> [question]',
+    run: (reference, confirmed) => {
+      const { orchestra, task } = findTask(reference)
+      return judgeStopped(orchestra, task.id, confirmed === 'question')
     }
-    default:
-      throw new BadInputError(USAGE)
+  },
+  answer: {
+    takes: '<judgement> [file: answer, reason, by, otherAnswer, otherBy, debate]',
+    run: (scope, file) =>
+      answerQuestion(
+        scope ?? '',
+        fields(file, 'answer', 'reason', 'by', 'otherAnswer', 'otherBy', 'debate')
+      )
+  },
+  ask: {
+    takes: '<orchestra>/<task> [file: question, recommend, options, why, judgement]',
+    run: (reference, file) => {
+      const { orchestra, task } = findTask(reference)
+      return askPerson(
+        orchestra,
+        task.id,
+        fields(file, 'question', 'recommend', 'options', 'why', 'judgement')
+      )
+    }
+  },
+  tell: {
+    takes: "<question> [file with the person's answer]",
+    run: (ask, file) => tellAnswer(ask ?? '', readInput(file))
+  },
+  change: {
+    takes: '<answer> [file: answer, how, reason]',
+    run: (answer, file) => changeAnswer(answer ?? '', fields(file, 'answer', 'how', 'reason'))
+  },
+  review: {
+    takes: '<orchestra>/<task> [file: verdict, findings, evidence, by]',
+    run: (reference, file) => {
+      const { orchestra, task } = findTask(reference)
+      return reviewTask(orchestra, task, fields(file, 'verdict', 'findings', 'evidence', 'by'))
+    }
+  },
+  pick: { takes: '<orchestra>/<attempt> <reason>', run: pickAttempt },
+  merge: { takes: '<orchestra>', run: (id) => mergeChildren(findOrchestra(id)) },
+  final: {
+    takes: '<orchestra>[/<independent task>] [file: by, verdict, findings, evidence]',
+    run: (reference, file) => {
+      const [id, unit = MAIN_UNIT] = (reference ?? '').split('/')
+      return finalReview(
+        findOrchestra(id),
+        unit,
+        fields(file, 'by', 'verdict', 'findings', 'evidence')
+      )
+    }
+  },
+  pr: {
+    takes: '<orchestra>[/<independent task>] [file: title, body]',
+    run: (reference, file) => {
+      const [id, unit = MAIN_UNIT] = (reference ?? '').split('/')
+      return openPullRequest(findOrchestra(id), unit, fields(file, 'title', 'body'))
+    }
+  },
+  debate: {
+    takes: '<orchestra> [file: topic, criteria]',
+    run: (id, file) => startDebate(findOrchestra(id), fields(file, 'topic', 'criteria'))
+  },
+  'debate-next': { takes: '<debate>', run: (id) => nextDebateRound(id ?? '') },
+  'debate-end': {
+    takes: '<debate> [file: agreed, conclusion, common, open, needed]',
+    run: (id, file) =>
+      endDebate(id ?? '', fields(file, 'agreed', 'conclusion', 'common', 'open', 'needed'))
+  },
+  stop: { takes: '<orchestra>', run: (id) => stopOrchestra(findOrchestra(id)) },
+  resume: { takes: '<orchestra>', run: (id) => resumeOrchestra(findOrchestra(id)) },
+  handover: {
+    takes: '<orchestra> [fable|opus]',
+    run: (id, model) => handOver(findOrchestra(id), model === 'fable' ? 'fable' : 'opus')
+  },
+  audit: { takes: '<orchestra>', run: (id) => findUnplanned(findOrchestra(id)) },
+  log: { takes: '<orchestra> [word]', run: (id, word) => searchLog(findOrchestra(id), word) },
+  assign: {
+    takes: '[task file]',
+    run: (file) => assignTask(parseAssignRequest(readJson(file)), loadJevSettings())
   }
+}
+
+function usage(): string {
+  const lines = Object.entries(COMMANDS).map(([name, { takes }]) => `  orchestra ${name} ${takes}`)
+  return `usage:\n${lines.join('\n')}\nA missing file means stdin.`
 }
 
 function exitCodeOf(error: unknown): number {
@@ -174,12 +202,19 @@ function exitCodeOf(error: unknown): number {
   if (error instanceof NotNowError) {
     return EXIT.notNow
   }
+  if (error instanceof RefusedError) {
+    return EXIT.refused
+  }
   return error instanceof RecordError ? EXIT.notRecorded : EXIT.failed
 }
 
-export async function main(argv: string[]): Promise<void> {
+export async function main([name = '', ...args]: string[]): Promise<void> {
   try {
-    process.stdout.write(`${JSON.stringify(await run(argv), null, 2)}\n`)
+    const command = Object.hasOwn(COMMANDS, name) ? COMMANDS[name] : undefined
+    if (!command || args.length > 3) {
+      throw new BadInputError(usage())
+    }
+    process.stdout.write(`${JSON.stringify(await command.run(...args), null, 2)}\n`)
   } catch (error) {
     process.stderr.write(`${error instanceof Error ? error.message : 'unexpected error'}\n`)
     process.exitCode = exitCodeOf(error)

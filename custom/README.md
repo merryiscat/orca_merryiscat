@@ -1,10 +1,24 @@
 # custom/
 
-오르카에 더한 자체 코드 모음이다. 작업을 나눠 모델과 강도를 정해 작업자에게 맡기는 `orchestra` 명령과 그에 딸린 설정·스킬이 들어 있다.
+오르카에 더한 자체 코드 모음이다. 작업을 나눠 모델과 강도를 정해 작업자에게 맡기는 `orchestra` 명령, 프로젝트 기록을 다루는 `omapi` 명령, 그에 딸린 설정·스킬이 들어 있다.
 
 - `custom/` — 위에 적은 자체 코드의 맨 위 폴더
 - `custom/README.md` — 이 폴더의 파일 목록 (지금 이 문서)
 - `custom/secret-patterns.json` — 비밀 값을 찾아내는 이름별 정규식 목록
+- `custom/omapi/` — `omapi` 명령(프로젝트 기록) 패키지. Python 표준 라이브러리만 쓴다
+- `custom/omapi/README.md` — `omapi` 명령의 쓰는 법
+- `custom/omapi/bin/omapi` — `omapi/cli.py`의 `main`을 부르는 실행 파일
+- `custom/omapi/hooks/` — 세션에만 거는 git 훅. 모두 `run-hook`으로 이어진 링크이고, 원래 훅을 이어 부른다
+- `custom/omapi/omapi/cli.py` — 명령줄 인자를 읽어 각 명령을 처리하고 종료 코드를 정하는 진입점
+- `custom/omapi/omapi/store.py` — 자료 폴더, DB 모양, 설정 파일 읽고 쓰기
+- `custom/omapi/omapi/paths.py` — 프로젝트 밖으로 나가는 링크를 따라가지 않는 파일 읽고 쓰기
+- `custom/omapi/omapi/gitutil.py` — git 실행
+- `custom/omapi/omapi/rules/` — 단계, 산출물, WBS, 다음 할 일을 읽고 점검하는 규칙
+- `custom/omapi/omapi/records/` — 잠금, 대기 파일, 기록 파일과 게시판 적기
+- `custom/omapi/omapi/guard/` — 커밋·푸시의 비밀값과 푸시 목적지 검사
+- `custom/omapi/omapi/search/` — 기록 색인과 찾기
+- `custom/omapi/omapi/migrate/move.py` — ohmyPM의 기록 옮기기
+- `custom/omapi/tests/` — 기록 손실, 비밀값, 푸시 목적지, 옮기기 테스트
 - `custom/orchestra/` — `orchestra` 명령(배정기) 패키지
 - `custom/orchestra/README.md` — `orchestra` 명령 여섯 개의 쓰는 법
 - `custom/orchestra/.env.example` — Jev 주소·모델·API 키를 적는 `.env`의 틀

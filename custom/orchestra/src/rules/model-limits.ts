@@ -1,6 +1,11 @@
 import type { Assignment } from './assignment.ts'
 
-export type SpentLimits = { fable: boolean; astra: boolean }
+export type SpentLimits = {
+  fable: boolean
+  astra: boolean
+  /** When Claude opens again, if every Claude model is out until then. */
+  claudeUntil: number | null
+}
 
 function field(value: unknown, ...path: string[]): unknown {
   return path.reduce<unknown>(
@@ -18,7 +23,11 @@ export function readSpentLimits(accounts: unknown, now = Date.now()): SpentLimit
       typeof used === 'number' && used >= 100 && !(typeof resetsAt === 'number' && resetsAt <= now)
     )
   }
+  const claudeResets = ['session', 'weekly']
+    .filter((window) => spent('claude', window))
+    .map((window) => Number(field(accounts, 'rateLimits', 'claude', window, 'resetsAt')) || 0)
   return {
+    claudeUntil: claudeResets.length > 0 ? Math.max(...claudeResets) : null,
     fable: spent('claude', 'fableWeekly'),
     astra: spent('codex', 'session') || spent('codex', 'weekly')
   }
