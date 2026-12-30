@@ -53,10 +53,14 @@ export async function findUnplanned(orchestra: Orchestra): Promise<unknown> {
         : []
     )
   )
+  // A start records its worker only once it is up, so an assigned task is already covered.
+  const assigned = new Set(
+    records.flatMap((record) => (record.kind === 'assign' ? record.orcaTask : []))
+  )
   const { workers } = await orca(['orchestration', 'worker-list', '--run', orchestra.run])
   return (Array.isArray(workers) ? workers : []).filter(isRecord).flatMap((worker) => {
     const dispatch = textField(worker, 'dispatchId')
-    return known.has(dispatch)
+    return known.has(dispatch) || assigned.has(textField(worker, 'taskId'))
       ? []
       : appendDecision({
           kind: 'unplanned',
