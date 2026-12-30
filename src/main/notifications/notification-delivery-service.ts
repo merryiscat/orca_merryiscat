@@ -220,7 +220,7 @@ export function createNotificationDeliveryService(
         deps.dispatchMobileNotification({
           type: 'notification',
           emittedAt: deps.now(),
-          source: request.source,
+          source: request.source === 'orchestra-report' ? 'agent-task-complete' : request.source,
           ...(!desktopAllowed ? { desktopAllowed: false } : {}),
           title: options.title,
           body: options.body,

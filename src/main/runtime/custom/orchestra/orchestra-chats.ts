@@ -25,6 +25,8 @@ import {
   type OrchestraRecord
 } from './orchestra-records'
 
+const WORK_KINDS = new Set<string>(['started', 'follow_up', 'tasks_added'])
+
 function dispatchState(db: OrchestrationDb, dispatch: string): OrchestraTaskState {
   const status = db.dispatches.getDispatchContextById(dispatch)?.status
   if (status === 'pending' || status === 'dispatched') {
@@ -115,13 +117,19 @@ function reportsOf(
   })
 }
 
+/** A change asked for after the report starts the work again until the next one. */
+function isRunning(records: readonly DecisionRecord[]): boolean {
+  const last = records.findLast(({ kind }) => WORK_KINDS.has(kind) || kind === 'done')
+  return !isStopped(records) && last?.kind !== 'done'
+}
+
 type Records = { decisions: DecisionRecord[]; answers: AnswerRecord[]; asks: AskRecord[] }
 
 function orchestraView(
   db: OrchestrationDb,
   orchestra: OrchestraRecord,
   { decisions, answers, asks }: Records
-): Pick<OrchestraChat, 'tasks' | 'asks' | 'reports'> {
+): Pick<OrchestraChat, 'running' | 'tasks' | 'asks' | 'reports'> {
   const records = decisions.filter((record) => record.orchestra === orchestra.id)
   const open = isStopped(records)
     ? []
@@ -131,6 +139,7 @@ function orchestraView(
   const dropped = new Set(records.flatMap((r) => (r.kind === 'dropped' ? r.task : [])))
   const added = records.flatMap((record) => (record.kind === 'tasks_added' ? record.tasks : []))
   return {
+    running: isRunning(records),
     tasks: [...orchestra.plan.tasks, ...added]
       .filter(({ id }) => !dropped.has(id))
       .map(({ id, title }) => ({
@@ -198,6 +207,7 @@ export async function readOrchestraChats(
     return {
       sessions: workerDockSourceSessions(chat),
       workspace: orchestras[0]!.workspace,
+      running: views.some(({ running }) => running),
       tasks: views.flatMap(({ tasks }) => tasks),
       asks: views.flatMap((view) => view.asks),
       reports: views.flatMap(({ reports }) => reports)

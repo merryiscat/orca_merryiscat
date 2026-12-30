@@ -37925,6 +37925,8 @@
         "normal": "普通任务",
         "hard": "困难任务"
       },
+      "reportAlert": "编排的最终报告",
+      "reportAlertDescription": "交给编排的工作全部结束时。",
       "askTitle": "需要问我的事",
       "modelsTitle": "模型分配",
       "settingsFailed": "无法保存设置",

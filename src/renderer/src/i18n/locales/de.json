@@ -37933,6 +37933,8 @@
         "normal": "Normale Aufgaben",
         "hard": "Schwierige Aufgaben"
       },
+      "reportAlert": "Abschlussbericht des Orchesters",
+      "reportAlertDescription": "Alles, was einem Orchester übergeben wurde, ist beendet.",
       "askTitle": "Mich fragen bei",
       "modelsTitle": "Modelle",
       "settingsFailed": "Einstellung konnte nicht gespeichert werden",

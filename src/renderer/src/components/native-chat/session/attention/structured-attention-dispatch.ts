@@ -129,7 +129,11 @@ function dispatchStructuredAttention(
   if (sessionId !== tab.entityId) {
     return
   }
-  if (news.outcome === 'success' && isConductorPause(subscriptionTarget, sessionId)) {
+  if (
+    news.agentState === 'done' &&
+    news.outcome === 'success' &&
+    isConductorPause(subscriptionTarget, sessionId)
+  ) {
     return
   }
   const origin = structuredAttentionOrigin(edge)

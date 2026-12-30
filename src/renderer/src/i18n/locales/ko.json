@@ -38069,6 +38069,8 @@
         "normal": "보통 일",
         "hard": "어려운 일"
       },
+      "reportAlert": "오케스트라 최종 보고",
+      "reportAlertDescription": "맡긴 일이 모두 끝나거나 더 나아갈 수 없을 때.",
       "askTitle": "나에게 물을 일",
       "modelsTitle": "모델 배정",
       "settingsFailed": "설정을 저장하지 못했습니다",

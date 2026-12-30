@@ -37894,6 +37894,8 @@
         "normal": "普通の作業",
         "hard": "難しい作業"
       },
+      "reportAlert": "オーケストラの最終報告",
+      "reportAlertDescription": "任せた作業がすべて終わったとき。",
       "askTitle": "確認が必要なこと",
       "modelsTitle": "モデルの割り当て",
       "settingsFailed": "設定を保存できませんでした",

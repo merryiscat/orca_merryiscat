@@ -38615,6 +38615,8 @@
         "normal": "Tareas normales",
         "hard": "Tareas difíciles"
       },
+      "reportAlert": "Informe final de la orquesta",
+      "reportAlertDescription": "Todo lo encargado a una orquesta ha terminado.",
       "askTitle": "Preguntarme sobre",
       "modelsTitle": "Modelos",
       "settingsFailed": "No se pudo guardar el ajuste",

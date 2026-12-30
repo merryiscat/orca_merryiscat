@@ -38631,6 +38631,8 @@
         "normal": "Tarefas normais",
         "hard": "Tarefas difíceis"
       },
+      "reportAlert": "Relatório final da orquestra",
+      "reportAlertDescription": "Tudo o que foi entregue a uma orquestra terminou.",
       "askTitle": "Perguntar para mim sobre",
       "modelsTitle": "Modelos",
       "settingsFailed": "Não foi possível salvar a configuração",

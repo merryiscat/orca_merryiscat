@@ -38088,6 +38088,8 @@
         "normal": "Normal tasks",
         "hard": "Hard tasks"
       },
+      "reportAlert": "Orchestra final report",
+      "reportAlertDescription": "Everything handed to an orchestra is over.",
       "askTitle": "Ask me about",
       "modelsTitle": "Models",
       "settingsFailed": "Couldn't save the setting",

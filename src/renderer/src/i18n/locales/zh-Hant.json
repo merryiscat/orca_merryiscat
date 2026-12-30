@@ -37921,6 +37921,8 @@
         "normal": "一般工作",
         "hard": "困難工作"
       },
+      "reportAlert": "編排的最終報告",
+      "reportAlertDescription": "交給編排的工作全部結束時。",
       "askTitle": "需要問我的事",
       "modelsTitle": "模型分配",
       "settingsFailed": "無法儲存設定",

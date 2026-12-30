@@ -37933,6 +37933,8 @@
         "normal": "Normal görevler",
         "hard": "Zor görevler"
       },
+      "reportAlert": "Orkestranın son raporu",
+      "reportAlertDescription": "Bir orkestraya verilen her iş bitti.",
       "askTitle": "Bana sorulacaklar",
       "modelsTitle": "Modeller",
       "settingsFailed": "Ayar kaydedilemedi",

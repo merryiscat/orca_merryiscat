@@ -28,6 +28,8 @@ export const OrchestraChatsFrame = lazyZodSchema(() => {
     /** The conductor's chat and the ones /clear continued it into. */
     sessions: z.array(z.string()),
     workspace: z.string(),
+    /** Work was handed over and neither reported nor stopped. */
+    running: z.boolean().default(false),
     tasks: z.array(Task),
     asks: z.array(Ask),
     reports: z.array(Report)

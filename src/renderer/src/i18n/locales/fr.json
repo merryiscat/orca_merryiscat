@@ -38615,6 +38615,8 @@
         "normal": "Tâches normales",
         "hard": "Tâches difficiles"
       },
+      "reportAlert": "Rapport final de l'orchestre",
+      "reportAlertDescription": "Tout ce qui a été confié à un orchestre est terminé.",
       "askTitle": "Me demander pour",
       "modelsTitle": "Modèles",
       "settingsFailed": "Impossible d'enregistrer le réglage",

@@ -71,7 +71,7 @@ function announce(environmentId: string, chat: OrchestraChat, news: News): void 
   const id = `orchestra:${environmentId}:${news.id}`
   deliverAgentAttentionNotification(
     {
-      source: 'agent-task-complete',
+      source: news.state === 'done' ? 'orchestra-report' : 'agent-task-complete',
       surface: 'agent-session',
       notificationId: id,
       attentionKey: id,
@@ -127,7 +127,7 @@ export function createOrchestraAnnouncer(
   }
 }
 
-/** A conductor's turn that ended with work still going, or whose end was already announced. */
+/** A conductor's turn that ended before its report, or whose report was already announced. */
 export function isConductorPause(
   target: RuntimeClientTarget | undefined,
   sessionId: string
@@ -136,7 +136,5 @@ export function isConductorPause(
     return true
   }
   const chat = findOrchestraChat(target ?? { kind: 'local' }, sessionId)
-  return (
-    chat !== null && (chat.asks.length > 0 || chat.tasks.some(({ state }) => state === 'working'))
-  )
+  return chat?.running === true
 }
