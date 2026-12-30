@@ -1,0 +1,53 @@
+# orchestra
+
+`custom/orchestra/bin/orchestra <명령>`으로 실행한다. Node 24 이상이 필요하다.
+
+- 성공하면 표준 출력에 JSON 하나를 찍고 0으로 끝난다. 실패하면 표준 오류에 까닭을 글로 찍고, 표준 출력에는 아무것도 찍지 않는다.
+- `open`, `plan`, `assign`은 파일을 안 주면 표준 입력을 읽는다.
+- 명령이 없거나 모르는 명령이거나 인자가 남으면 쓰는 법을 표준 오류에 찍고 2로 끝난다.
+
+| 끝난 번호 | 뜻 |
+| --- | --- |
+| 0 | 성공 |
+| 1 | 실행 실패. 오르카 명령이 실패했거나 그 밖의 오류 |
+| 2 | 입력이 잘못됨 |
+| 3 | 입력은 맞지만 지금은 할 수 없음 |
+| 4 | 기록을 쓰지 못함 |
+
+## `orchestra open <워크스페이스> [요청 파일]` - 지휘자 채팅을 연다
+
+- 넣는 것: 워크스페이스는 `path:<경로>`, `name:<이름>`, `active`처럼 `orca`의 `--worktree`에 주는 값이다. 요청은 일반 글이다.
+- 나오는 것: `orca agent launch`의 결과 그대로. `outcome`(`kind`, `handle`), `worktreeId`, `receipt`, `prompt` 등이 들어 있다.
+- 끝난 번호: 1 채팅을 열지 못함(그런 워크스페이스가 없을 때 포함). 2 워크스페이스를 적지 않았거나, 요청이 비었거나, 파일을 읽지 못함.
+
+## `orchestra plan [계획 파일]` - 계획을 검사하고 저장한다
+
+- 넣는 것: JSON `{ "goal", "criteria": [글], "tasks": [작업] }`. 셋 다 비울 수 없다. 오르카 워크스페이스 안에서 실행한다. 작업의 칸은 다음과 같고, 다른 칸이 있으면 거절한다.
+  - 필수: `id`(소문자·숫자·`-`, `-`로 시작할 수 없고 31자까지), `title`, `goal`, `instructions`, `verify`, `scope`(저장소 안 경로 목록, `review`·`judge`만 비워도 됨), `after`(먼저 끝나야 할 작업의 `id` 목록), `guess`(`easy`·`normal`·`hard`)
+  - 선택: `kind`(`work`가 기본, `integrate`·`review`·`judge`), `notes`, `seniorModel`(`fable`·`gpt-6.3-astra`, `work`에는 못 씀), `repo`, `workspace`
+- 나오는 것: `orchestra`(오케스트라 번호), `run`(오르카 Run 번호), `tasks`. 작업마다 `start`(`start`에 넣을 값), `where`(`current`, `new-child` 또는 적은 `workspace`), `after`, `alongside`(동시에 돌 수 있는 작업)가 있다.
+- 끝난 번호: 1 워크스페이스를 찾지 못했거나 Run을 만들지 못함. 2 읽지 못했거나, JSON이 아니거나, 계획에 문제가 있음(한 줄에 하나씩 나온다. 동시에 돌 작업의 `scope`가 겹치거나 비밀 값이 든 것도 문제다). 4 계획을 저장하지 못함.
+
+## `orchestra start <오케스트라>/<작업>` - 작업자 하나를 띄운다
+
+- 넣는 것: `plan`이 알려 준 `start` 값. 모델과 강도는 `assign`과 같은 방법으로 정한다.
+- 나오는 것: `started` 기록. `id`, `at`, `orchestra`, `task`, `of`(배정 기록의 `id`), `dispatch`, `used`(실제로 쓴 `agent`, `model`, `effort`, `workspace`, `providerModel`)가 들어 있다.
+- 끝난 번호: 1 오르카나 git 명령이 실패했거나 기록을 읽지 못함(`log`의 마지막 `start_failed`에서 `nothingStarted`가 `true`면 다시 띄울 수 있다). 2 그런 오케스트라나 작업이 없음. 3 이미 시작했거나, 작업자가 떠 있을 수 있거나, `after`의 작업이 아직 `succeeded`가 아니거나, 새 워크스페이스를 만들어야 하는데 커밋하지 않은 것이 있음. 4 기록을 쓰지 못함(작업자는 이미 떠 있을 수 있다).
+
+## `orchestra result <오케스트라>/<작업> <succeeded|failed|rejected>` - 결과를 적는다
+
+- 넣는 것: `start`와 같은 값, 그리고 결과 하나.
+- 나오는 것: `result` 기록. `id`, `at`, `orchestra`, `task`, `of`(`started` 기록의 `id`), `result`, `seconds`(시작부터 걸린 초)가 들어 있다. 마지막과 같은 결과를 또 적으면 새로 쓰지 않고 앞의 기록을 돌려준다.
+- 끝난 번호: 1 기록을 읽지 못함. 2 오케스트라나 작업이 없거나 결과 값이 틀림. 3 아직 시작하지 않은 작업. 4 기록을 쓰지 못함.
+
+## `orchestra log <오케스트라>` - 지금까지의 기록을 본다
+
+- 넣는 것: `plan`이 알려 준 오케스트라 번호.
+- 나오는 것: 기록의 배열, 적힌 차례대로. `kind`는 `assign`(배정), `started`, `start_failed`(`nothingStarted`, `detail`), `result` 중 하나다. 기록이 없으면 `[]`.
+- 끝난 번호: 1 기록을 읽지 못함. 2 그런 오케스트라가 없음.
+
+## `orchestra assign [작업 파일]` - 배정만 보고 아무것도 띄우지 않는다
+
+- 넣는 것: JSON `{ "kind", "summary": { "goal", "scope": [경로], "verify", "notes" }, "guess", "seniorModel" }`. `summary.goal`과 `guess`만 필수다. 쓸 수 있는 값은 `plan`의 작업과 같고, `seniorModel`은 `work`에서는 무시된다. `kind`가 `work`면 `summary`를 외부 판정 서비스 Jev에 보낸다. 비밀 값이 보이면 보내지 않는다.
+- 나오는 것: `judge`(Jev의 판정, 실패하면 `ok: false`와 `reason`, `work`가 아니면 `null`), `guess`, `rule`(`agent`, `model`, `effort`, `tier`, `review`, `why`). Jev가 실패해도 `guess`로 배정하고 0으로 끝난다.
+- 끝난 번호: 2 읽지 못했거나, JSON이 아니거나, 값이 틀리거나, `work`인데 `summary`에 모르는 칸이 있음.
