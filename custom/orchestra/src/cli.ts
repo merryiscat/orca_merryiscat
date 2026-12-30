@@ -23,7 +23,7 @@ import { RecordError } from './records/record-files.ts'
 import { searchLog } from './records/search-log.ts'
 import { endDebate, nextDebateRound, startDebate } from './run/debate.ts'
 import { openConductor } from './run/open-conductor.ts'
-import { recordResult, startTask } from './run/start-task.ts'
+import { dropTask, recordResult, startTask } from './run/start-task.ts'
 import { findUnplanned, handOver, resumeOrchestra, stopOrchestra } from './run/steer-orchestra.ts'
 
 const EXIT = { failed: 1, badInput: 2, notNow: 3, notRecorded: 4, refused: 5 } as const
@@ -86,6 +86,16 @@ const COMMANDS: Record<string, Command> = {
     takes: '<orchestra>/<task> <succeeded|failed|rejected> [reason]',
     run: finishTask
   },
+  drop: {
+    takes: '<orchestra>/<task> <reason>',
+    run: (reference, reason) => {
+      const { orchestra, task } = findTask(reference)
+      if (!reason) {
+        throw new BadInputError('drop needs a reason')
+      }
+      return dropTask(orchestra, task.id, reason)
+    }
+  },
   'judge-question': {
     takes: '<orchestra> <message id> [design]',
     run: (id, message, design) =>
@@ -107,13 +117,13 @@ const COMMANDS: Record<string, Command> = {
       )
   },
   ask: {
-    takes: '<orchestra>/<task> [file: question, recommend, options, why, message]',
+    takes: '<orchestra>/<task> [file: question, recommend, options, why, judgement]',
     run: (reference, file) => {
       const { orchestra, task } = findTask(reference)
       return askPerson(
         orchestra,
         task.id,
-        fields(file, 'question', 'recommend', 'options', 'why', 'message')
+        fields(file, 'question', 'recommend', 'options', 'why', 'judgement')
       )
     }
   },

@@ -50,7 +50,7 @@ export async function reviewTask(
   if (!started || !dispatch || !path) {
     throw new NotNowError(`${task.id} has not started`)
   }
-  const away = lastOf(records, task.id, 'assign')?.where !== 'current'
+  const away = path !== orchestra.workspace
   if (away && asked === 'pass' && !(await isClean(path))) {
     throw new NotNowError(`${task.id} left uncommitted changes in ${path}`)
   }

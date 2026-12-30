@@ -20,10 +20,10 @@ export const SCOPE_QUESTIONS = {
   },
   deploy: {
     type: 'noul',
-    instructions: '이 질문의 답이 다른 사람이 쓰는 곳에 내보내는 일로 이어지는가?',
+    instructions: '이 질문의 답에 따라 다른 사람이 쓰는 곳에 무엇이 실제로 나가는가?',
     criteria: {
       true: '운영 서버 배포, 릴리스, 패키지나 글의 공개가 있다',
-      false: '개발 환경과 브랜치 안에서 끝난다'
+      false: '개발 환경과 브랜치 안에서 끝난다. 화면에 무엇을 어떻게 보일지 고르는 것은 여기에 든다'
     }
   },
   payment: {

@@ -26,8 +26,13 @@ export function findOrchestra(id: string | undefined): Orchestra {
   if (!saved) {
     throw new BadInputError(`no orchestra ${id ?? ''}`)
   }
-  const added = ofKind(readDecisions(saved.id), 'tasks_added').flatMap(({ tasks }) => tasks)
-  return { ...saved, plan: { ...saved.plan, tasks: [...saved.plan.tasks, ...added] } }
+  const records = readDecisions(saved.id)
+  const added = ofKind(records, 'tasks_added').flatMap(({ tasks }) => tasks)
+  const dropped = new Set(ofKind(records, 'dropped').map(({ task }) => task))
+  const tasks = [...saved.plan.tasks, ...added]
+    .filter(({ id: task }) => !dropped.has(task))
+    .map((task) => ({ ...task, after: task.after.filter((id) => !dropped.has(id)) }))
+  return { ...saved, plan: { ...saved.plan, tasks } }
 }
 
 export function findTask(reference: string | undefined): { orchestra: Orchestra; task: PlanTask } {

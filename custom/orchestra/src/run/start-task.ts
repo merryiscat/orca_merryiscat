@@ -26,6 +26,9 @@ import { workerOutcome } from './worker-mail.ts'
 
 type Records = readonly DecisionRecord[]
 
+/** What a plan writes to run a task in the conductor's own workspace. */
+export const HERE_NAME = 'here'
+
 /** Whether later work can build on this task: approved, and merged when it ran elsewhere. */
 export function isIn(orchestra: Orchestra, records: Records, id: string): boolean {
   const { tasks } = orchestra.plan
@@ -89,7 +92,7 @@ async function placeArgs(
   where: string,
   attempt: number
 ): Promise<string[]> {
-  if (where === 'current') {
+  if (where === 'current' || where === HERE_NAME) {
     return ['--worktree', `path:${orchestra.workspace}`]
   }
   if (where !== 'new-child' && where !== 'new-top-level') {
@@ -183,7 +186,7 @@ export async function startTask(orchestra: Orchestra, task: PlanTask): Promise<D
     title: task.title,
     summary: goal,
     brief: workerBrief(orchestra.plan, task, {
-      ownWorkspace: where !== 'current',
+      ownWorkspace: where !== 'current' && where !== HERE_NAME,
       sources,
       earlier: retry ? earlierAttempt(orchestra, records, task.id) : null
     }),
@@ -217,6 +220,17 @@ export function recordResult(
     reason,
     seconds: Math.round((Date.now() - Date.parse(started.at)) / 1000)
   })
+}
+
+/** Takes a task that will not be done out of the plan. What waited for it no longer does. */
+export function dropTask(orchestra: Orchestra, task: string, reason: string): DecisionRecord {
+  const records = readDecisions(orchestra.id)
+  const started = lastOf(records, task, 'started')
+  const result = lastOf(records, task, 'result')
+  if (started && (result?.of !== started.id || result.result === 'succeeded')) {
+    throw new NotNowError(`${task} is running or done; record how it ended first`)
+  }
+  return appendDecision({ kind: 'dropped', orchestra: orchestra.id, task, reason })
 }
 
 export async function createRun(objective: string): Promise<string> {

@@ -1,16 +1,23 @@
 import { BadInputError, NotNowError } from '../errors.ts'
 import type { Fields } from '../input/read-input.ts'
-import { appendAsk, openAsks, readAsks } from '../records/answers.ts'
+import { appendAsk, openAsks, readAnswers, readAsks, type ScopeRecord } from '../records/answers.ts'
 import { appendDecision, currentDispatch, readDecisions } from '../records/decisions.ts'
 import { findOrchestra, type Orchestra } from '../records/orchestras.ts'
-import { findQuestion, replyTo, sendToWorker, tellWaiting } from '../run/worker-mail.ts'
+import { replyTo, sendToWorker, tellWaiting } from '../run/worker-mail.ts'
 
 export async function askPerson(
   orchestra: Orchestra,
   task: string,
   input: Fields
 ): Promise<unknown> {
-  const message = input.optional('message')
+  const judgement = input.optional('judgement')
+  const scope = readAnswers(orchestra.id).find(
+    (record): record is ScopeRecord => record.kind === 'scope' && record.id === judgement
+  )
+  if (judgement && scope?.task !== task) {
+    throw new BadInputError(`${judgement} is not a judgement of a question from ${task}`)
+  }
+  const message = scope?.message ?? null
   const ask = appendAsk({
     kind: 'open',
     orchestra: orchestra.id,
@@ -21,9 +28,8 @@ export async function askPerson(
     options: input.list('options'),
     why: input.text('why')
   })
-  if (message) {
-    const { dispatch } = await findQuestion(orchestra.run, message)
-    await tellWaiting(orchestra.run, dispatch, message)
+  if (scope && message) {
+    await tellWaiting(orchestra.run, scope.dispatch, message)
   }
   return { ask: ask.id, next: 'write the question in this chat and end your turn' }
 }

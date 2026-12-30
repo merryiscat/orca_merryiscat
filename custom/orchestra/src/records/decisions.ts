@@ -47,6 +47,7 @@ export type DecisionRecord = Stamped &
       })
     | (OfTask & { kind: 'unplanned'; dispatch: string; workspace: string | null })
     | (OfTask & { kind: 'picked'; reason: string })
+    | (OfTask & { kind: 'dropped'; reason: string })
     | (OfTask & { kind: 'conflict'; files: string[] })
     | (OfOrchestra & { kind: 'tasks_added'; tasks: PlanTask[] })
     | (OfOrchestra & {

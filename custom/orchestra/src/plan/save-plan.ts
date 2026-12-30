@@ -1,9 +1,10 @@
-import { NotNowError } from '../errors.ts'
+import { BadInputError, NotNowError } from '../errors.ts'
 import { loadJevSettings } from '../judge/jev-settings.ts'
 import { appendDecision, isStopped, readDecisions } from '../records/decisions.ts'
 import { saveOrchestra, type Orchestra } from '../records/orchestras.ts'
 import { newId } from '../records/record-files.ts'
-import { createRun, currentWorkspace, isIn } from '../run/start-task.ts'
+import { orca } from '../run/orca-command.ts'
+import { createRun, currentWorkspace, HERE_NAME, isIn } from '../run/start-task.ts'
 import {
   concurrentPairs,
   isWriter,
@@ -28,8 +29,22 @@ function describe(id: string, plan: Plan, tasks: readonly PlanTask[]): unknown[]
   }))
 }
 
+/** A name Orca cannot resolve would only fail once the worker is due. */
+async function checkWorkspaces(tasks: readonly PlanTask[]): Promise<void> {
+  for (const { id, workspace } of tasks) {
+    if (workspace && workspace !== HERE_NAME) {
+      await orca(['worktree', 'show', '--worktree', workspace]).catch(() => {
+        throw new BadInputError(
+          `${id}: Orca cannot tell which workspace ${workspace} is; use "${HERE_NAME}", path:<folder> or id:<id>`
+        )
+      })
+    }
+  }
+}
+
 export async function savePlan(value: unknown): Promise<unknown> {
   const plan = await refineOrder(parsePlan(value), loadJevSettings())
+  await checkWorkspaces(plan.tasks)
   const workspace = await currentWorkspace()
   const run = await createRun(plan.goal)
   const id = newId('o')
@@ -37,7 +52,7 @@ export async function savePlan(value: unknown): Promise<unknown> {
   return { orchestra: id, run, tasks: describe(id, plan, plan.tasks) }
 }
 
-export function addTasks(orchestra: Orchestra, value: unknown): unknown {
+export async function addTasks(orchestra: Orchestra, value: unknown): Promise<unknown> {
   const records = readDecisions(orchestra.id)
   if (isStopped(records)) {
     throw new NotNowError(`${orchestra.id} is stopped`)
@@ -47,6 +62,7 @@ export function addTasks(orchestra: Orchestra, value: unknown): unknown {
     .filter((task) => isWriter(task) && !task.rival && isIn(orchestra, records, task.id))
     .map(({ id }) => id)
   const tasks = parseAddedTasks(plan, value, settled)
+  await checkWorkspaces(tasks)
   appendDecision({ kind: 'tasks_added', orchestra: orchestra.id, tasks })
   return describe(orchestra.id, { ...plan, tasks: [...plan.tasks, ...tasks] }, tasks)
 }
