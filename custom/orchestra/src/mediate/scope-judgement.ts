@@ -10,7 +10,7 @@ import {
 } from './mediation-questions.ts'
 
 const LIKELY = 0.7
-const UNLIKELY = 0.3
+export const UNLIKELY = 0.3
 
 export type ScopeJudgement = {
   inside: boolean
@@ -22,7 +22,9 @@ export type ScopeJudgement = {
 export async function judgeScope(
   question: string,
   settings: OrchestraSettings,
-  jev: JevSettings
+  jev: JevSettings,
+  /** The conductor read it and calls it a design question, so a second model answers too. */
+  design: boolean
 ): Promise<ScopeJudgement> {
   const kept = ASK_KINDS.filter((kind) => settings.ask[kind])
   const mentioned = mentionedKinds(question).filter((kind) => kept.includes(kind))
@@ -33,10 +35,11 @@ export async function judgeScope(
   if (!judge.ok) {
     return { inside: false, touches: mentioned, judge }
   }
-  const touches =
-    judge.p.acts > UNLIKELY
-      ? kept.filter((kind) => mentioned.includes(kind) || judge.p[kind] > UNLIKELY)
-      : []
+  // Wording can steer Jev, so a question naming a kept kind also needs the conductor's own reading.
+  const onlyDescribes = judge.p.acts <= UNLIKELY && (mentioned.length === 0 || design)
+  const touches = !onlyDescribes
+    ? kept.filter((kind) => mentioned.includes(kind) || judge.p[kind] > UNLIKELY)
+    : []
   return { inside: judge.p.delegated >= LIKELY && touches.length === 0, touches, judge }
 }
 

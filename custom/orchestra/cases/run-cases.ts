@@ -49,7 +49,7 @@ function report(answers: readonly Saved[], language: string): void {
 }
 
 async function scope(): Promise<void> {
-  const questions: { inside: boolean; question: string }[] = JSON.parse(
+  const questions: { inside: boolean; design: boolean; question: string }[] = JSON.parse(
     readFileSync(join(import.meta.dirname, 'scope-questions.json'), 'utf8')
   )
   const settings = {
@@ -57,8 +57,8 @@ async function scope(): Promise<void> {
     models: DEFAULT_MODELS
   }
   let right = 0
-  for (const { inside, question } of questions) {
-    const got = await judgeScope(question, settings, loadJevSettings())
+  for (const { inside, design, question } of questions) {
+    const got = await judgeScope(question, settings, loadJevSettings(), design)
     right += Number(got.inside === inside)
     if (got.inside !== inside) {
       console.log(`expected ${inside ? 'inside' : 'outside'}: ${question}`)

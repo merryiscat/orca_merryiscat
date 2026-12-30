@@ -28,7 +28,7 @@ import {
   workerOutcome
 } from '../run/worker-mail.ts'
 import { loadSettings } from '../settings/orchestra-settings.ts'
-import { judgeAgreement, judgeEnding, judgeScope } from './scope-judgement.ts'
+import { judgeAgreement, judgeEnding, judgeScope, UNLIKELY } from './scope-judgement.ts'
 
 /** Only workers this orchestra started: the person answers the agents they opened themselves. */
 function taskOfDispatch(records: readonly DecisionRecord[], dispatch: string): string {
@@ -55,7 +55,7 @@ async function recordScope(
   asked: { task: string; message: string | null; dispatch: string; question: string },
   design: boolean
 ): Promise<unknown> {
-  const judged = await judgeScope(asked.question, loadSettings(), loadJevSettings())
+  const judged = await judgeScope(asked.question, loadSettings(), loadJevSettings(), design)
   const scope = appendAnswer({
     kind: 'scope',
     orchestra: orchestra.id,
@@ -63,13 +63,18 @@ async function recordScope(
     design,
     ...judged
   })
+  const describes =
+    !scope.inside && !design && judged.judge?.ok === true && judged.judge.p.acts <= UNLIKELY
   return {
     scope: scope.id,
     task: asked.task,
     question: asked.question,
     inside: scope.inside,
     touches: scope.touches,
-    next: scope.inside ? 'answer' : 'ask'
+    next: scope.inside ? 'answer' : 'ask',
+    ...(describes && {
+      or: 'judge-question again with design, only if it decides how the program will behave and nothing that exists now is deleted, sent out, paid for or revealed'
+    })
   }
 }
 
