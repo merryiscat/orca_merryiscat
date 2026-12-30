@@ -13,6 +13,7 @@ from pathlib import Path
 
 from omapi import store
 from omapi.guard import push, scan
+from omapi.migrate import move as moving
 from omapi.records import boards, journal, project_files, projects
 from omapi.rules import deliverables, next_task, progress, wbs, wbs_rules
 
@@ -203,6 +204,11 @@ def cmd_missing(a) -> tuple[int, dict]:
     return 0, {"missing": boards.missing(a.work, _day(a.date), store.projects())}
 
 
+def cmd_move(a) -> tuple[int, dict]:
+    got = moving.move(a.run, Path(a.old_home), Path(a.old_config))
+    return 0 if got["ok"] else FAILED, got
+
+
 def cmd_hook_env(_a) -> tuple[int, dict]:
     # GIT_CONFIG_KEY_n은 쓰지 않는다. 이름에 KEY가 든 변수를 지우는 에이전트에서 git이 모두 멈춘다.
     ours = f"'core.hooksPath={HOOKS}'"
@@ -280,6 +286,10 @@ def _parser() -> argparse.ArgumentParser:
     p = add("missing", cmd_missing, "그날 몫이 빠진 프로젝트")
     p.add_argument("work", choices=["weekly", "audit", "board"])
     p.add_argument("--date")
+    p = add("move", cmd_move, "ohmyPM의 기록 옮기기. --run이 없으면 세기만 함")
+    p.add_argument("--run", action="store_true")
+    p.add_argument("--from", dest="old_home", default=str(moving.OLD_HOME))
+    p.add_argument("--from-config", dest="old_config", default=str(moving.OLD_CONFIG))
     add("hook-env", cmd_hook_env, "세션에 git 훅을 거는 환경 변수")
     return top
 
@@ -313,7 +323,7 @@ def main(argv: list[str]) -> int:
         code, got = a.handler(a)
     except journal.WriteFailed as e:
         code, got = NOT_WRITTEN, {"error": str(e)}
-    except (journal.NotManaged, store.BrokenSettings) as e:
+    except (journal.NotManaged, store.BrokenSettings, moving.MoveFailed) as e:
         code, got = NOT_NOW, {"error": str(e)}
     except ValueError as e:
         code, got = BAD_INPUT, {"error": str(e)}
