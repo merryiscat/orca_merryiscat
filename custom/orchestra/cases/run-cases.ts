@@ -2,9 +2,11 @@ import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { assignTask, type TaskSummary } from '../src/assign-task.ts'
 import { loadJevSettings } from '../src/judge/jev-settings.ts'
+import { judgeScope } from '../src/mediate/scope-judgement.ts'
 import { writeWhole } from '../src/records/record-files.ts'
 import {
   assignFromJudgement,
+  DEFAULT_MODELS,
   type Effort,
   type Tier,
   type Triple
@@ -13,6 +15,7 @@ import {
 /*
  * node cases/run-cases.ts ask <ko|en>      asks Jev about every case and saves the answers
  * node cases/run-cases.ts replay <file>    applies today's rules to saved answers, no calls
+ * node cases/run-cases.ts scope            asks Jev whose decision each sample question is
  */
 type Case = { id: string; tier: Tier; effort: Effort; ko: TaskSummary; en: TaskSummary }
 type Saved = {
@@ -43,6 +46,25 @@ function report(answers: readonly Saved[], language: string): void {
     }
   }
   console.log(`${language}: tier ${tiers}/${cases.length}, effort ${efforts}/${cases.length}`)
+}
+
+async function scope(): Promise<void> {
+  const questions: { inside: boolean; question: string }[] = JSON.parse(
+    readFileSync(join(import.meta.dirname, 'scope-questions.json'), 'utf8')
+  )
+  const settings = {
+    ask: { delete: true, deploy: true, payment: true, secret: true },
+    models: DEFAULT_MODELS
+  }
+  let right = 0
+  for (const { inside, question } of questions) {
+    const got = await judgeScope(question, settings, loadJevSettings())
+    right += Number(got.inside === inside)
+    if (got.inside !== inside) {
+      console.log(`expected ${inside ? 'inside' : 'outside'}: ${question}`)
+    }
+  }
+  console.log(`scope ${right}/${questions.length}`)
 }
 
 async function ask(language: 'ko' | 'en'): Promise<void> {
@@ -93,7 +115,9 @@ if (mode === 'ask' && (target === 'ko' || target === 'en')) {
   await ask(target)
 } else if (mode === 'replay' && target) {
   replay(target)
+} else if (mode === 'scope') {
+  await scope()
 } else {
-  console.error('usage: run-cases.ts ask <ko|en> | replay <file>')
+  console.error('usage: run-cases.ts ask <ko|en> | replay <file> | scope')
   process.exitCode = 2
 }

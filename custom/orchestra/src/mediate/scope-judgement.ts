@@ -1,7 +1,7 @@
 import { askProbabilities, type Probabilities } from '../judge/ask-probabilities.ts'
 import type { JevSettings } from '../judge/jev-settings.ts'
 import { ASK_KINDS, type AskKind, type OrchestraSettings } from '../settings/orchestra-settings.ts'
-import { mentionedKinds } from './ask-kinds.ts'
+import { mentionedKinds, namesCommand } from './ask-kinds.ts'
 import {
   SAME_CONCLUSION,
   SAME_FINDING,
@@ -16,7 +16,7 @@ export type ScopeJudgement = {
   inside: boolean
   /** Kinds the person kept that the question touches, found by code or by Jev. */
   touches: AskKind[]
-  judge: Probabilities<'delegated' | AskKind> | null
+  judge: Probabilities<'delegated' | 'acts' | AskKind> | null
 }
 
 export async function judgeScope(
@@ -26,14 +26,17 @@ export async function judgeScope(
 ): Promise<ScopeJudgement> {
   const kept = ASK_KINDS.filter((kind) => settings.ask[kind])
   const mentioned = mentionedKinds(question).filter((kind) => kept.includes(kind))
-  if (mentioned.length > 0) {
+  if (mentioned.length > 0 && namesCommand(question)) {
     return { inside: false, touches: mentioned, judge: null }
   }
   const judge = await askProbabilities('question', { question }, scopeQuestions(settings.ask), jev)
   if (!judge.ok) {
-    return { inside: false, touches: [], judge }
+    return { inside: false, touches: mentioned, judge }
   }
-  const touches = kept.filter((kind) => judge.p[kind] > UNLIKELY)
+  const touches =
+    judge.p.acts > UNLIKELY
+      ? kept.filter((kind) => mentioned.includes(kind) || judge.p[kind] > UNLIKELY)
+      : []
   return { inside: judge.p.delegated >= LIKELY && touches.length === 0, touches, judge }
 }
 

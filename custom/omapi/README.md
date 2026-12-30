@@ -37,10 +37,8 @@
 - `audit <프로젝트> <요약> --kind <종류> [--findings <JSON>]`
 - `lab <글> --by <연구원> --title <제목> [--project] [--source] [--weekly]`
 - `board <프로젝트> [글] --by <이름> --title <제목>` 또는 `--post <번호>`(댓글), `--react like|dislike|view`
-
 - `talk start|read|end` 게시판 토론. 정한 시간이 지나면 글과 댓글이 거절되고, `end`가 점수를 적는다
 - `learn <프로젝트> <배운 것>` 토론에서 배운 것
-
 - `service <번호> start`, `service <번호> stop --pid <프로세스>` `services.json`에 등록된 서비스 켜고 끄기. 그 프로젝트 폴더에서 도는 프로세스만 끈다
 - `drawing new|save|export|delete [번호]` 아키텍처 그림. `save`는 읽었을 때의 `--version`이 지금과 다르면 3으로 끝나고 덮지 않는다. 지운 그림은 `omapi/arch-deleted`로 옮긴다
 
