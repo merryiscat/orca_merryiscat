@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { OmapiCard } from './omapi-layout'
 import type { OmapiContent } from '../../../../shared/custom/omapi-screen-content'
 
 type CalendarEvent = OmapiContent<'dashboard'>['events'][number]
@@ -48,19 +49,16 @@ function EventButton({
 }): React.JSX.Element {
   const text = withProject && event.name ? `${event.name} · ${event.title}` : event.title
   return (
-    <Button
-      variant="secondary"
-      size="xs"
+    <OmapiCard
       title={text}
-      disabled={!onOpen}
       className={cn(
-        'block h-5 w-full truncate px-1.5 text-left font-normal disabled:opacity-100',
-        event.planned && 'border border-dashed border-border bg-transparent'
+        'truncate rounded-md px-1.5 py-0.5',
+        event.planned ? 'border border-dashed border-border' : 'bg-secondary'
       )}
-      onClick={() => onOpen?.(event)}
+      onClick={onOpen ? () => onOpen(event) : undefined}
     >
       {text}
-    </Button>
+    </OmapiCard>
   )
 }
 
@@ -143,24 +141,26 @@ export function OmapiCalendar({
               {listed.length > SHOWN_PER_DAY ? (
                 <Popover>
                   <PopoverTrigger asChild>
-                    <Button variant="ghost" size="xs" className="h-5 justify-start px-1.5">
+                    <Button variant="ghost" size="xs-compact" className="justify-start">
                       {t('custom.omapi.moreEvents', '{{total}} more', {
                         total: listed.length - SHOWN_PER_DAY
                       })}
                     </Button>
                   </PopoverTrigger>
-                  <PopoverContent className="scrollbar-sleek flex max-h-72 w-72 flex-col gap-1 overflow-y-auto p-2">
-                    <div className="px-1 pb-1 text-xs font-medium">
-                      {dateIn(day, { month: 'long', day: 'numeric' })}
+                  <PopoverContent className="w-72">
+                    <div className="scrollbar-sleek flex max-h-72 flex-col gap-1 overflow-y-auto text-xs">
+                      <div className="px-1 pb-1 text-xs font-medium">
+                        {dateIn(day, { month: 'long', day: 'numeric' })}
+                      </div>
+                      {listed.map((event, at) => (
+                        <EventButton
+                          key={at}
+                          event={event}
+                          withProject={withProject}
+                          onOpen={onOpen}
+                        />
+                      ))}
                     </div>
-                    {listed.map((event, at) => (
-                      <EventButton
-                        key={at}
-                        event={event}
-                        withProject={withProject}
-                        onOpen={onOpen}
-                      />
-                    ))}
                   </PopoverContent>
                 </Popover>
               ) : null}

@@ -26,6 +26,11 @@ export async function sendUpload(target: RuntimeClientTarget, text: string): Pro
 export type SaveState = 'saved' | 'saving' | 'failed' | 'changed'
 type DrawingChange = { scene?: unknown; title?: string; project?: string }
 
+const mergeChanges = (older: DrawingChange | null, newer: DrawingChange | null): DrawingChange => ({
+  ...older,
+  ...newer
+})
+
 /** One drawing's saves, one at a time; it finishes the last one after the screen is left. */
 export class DrawingSaver {
   private pending: DrawingChange | null = null
@@ -40,7 +45,7 @@ export class DrawingSaver {
   ) {}
 
   change(change: DrawingChange): void {
-    this.pending = { ...this.pending, ...change }
+    this.pending = mergeChanges(this.pending, change)
     void this.run()
   }
 
@@ -78,7 +83,7 @@ export class DrawingSaver {
     } catch (error) {
       console.warn('[omapi] saving the drawing failed', error)
       this.running = false
-      this.pending = { ...change, ...(this.pending as DrawingChange | null) }
+      this.pending = mergeChanges(change, this.pending)
       this.show(String(error).includes('drawing_changed') ? 'changed' : 'failed')
     }
   }

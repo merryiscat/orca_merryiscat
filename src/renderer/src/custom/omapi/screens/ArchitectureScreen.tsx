@@ -171,12 +171,7 @@ function DrawingEditor({
                 saver.change({ project: next })
               }}
             />
-            <Button
-              variant="outline"
-              size="xs"
-              className="text-destructive"
-              onClick={() => void remove()}
-            >
+            <Button variant="destructive-chip" size="xs" onClick={() => void remove()}>
               {t('custom.omapi.deleteDrawing', 'Delete drawing')}
             </Button>
           </div>

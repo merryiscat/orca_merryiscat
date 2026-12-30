@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import type { z } from 'zod'
 import type { OmapiReadQuery } from '../../../../shared/custom/omapi-screens'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 
 const READ_TIMEOUT_MS = 20_000
@@ -34,57 +35,53 @@ export function useOmapiContent<T>(
     if (!target) {
       return
     }
-    let live = true
-    setBusy(true)
-    callRuntimeRpc(
-      target,
-      'custom.omapi.read',
-      { screen, project, item, kind, page },
-      { timeoutMs: READ_TIMEOUT_MS }
-    )
-      .then(({ content }) => schema.nullable().parse(content))
-      .then(
-        (content) => {
-          if (live) {
-            setKept({ scope, content, failed: false })
-          }
-        },
-        (error: unknown) => {
-          console.warn('[omapi] reading the screen failed', error)
-          if (live) {
-            setKept((last) => ({
-              scope,
-              content: last?.scope === scope ? last.content : undefined,
-              failed: true
-            }))
-          }
-        }
+    let latest = 0
+    const read = (): void => {
+      latest += 1
+      const turn = latest
+      setBusy(true)
+      callRuntimeRpc(
+        target,
+        'custom.omapi.read',
+        { screen, project, item, kind, page },
+        { timeoutMs: READ_TIMEOUT_MS }
       )
-      .finally(() => {
-        if (live) {
-          setBusy(false)
-        }
-      })
+        .then(({ content }) => schema.nullable().parse(content))
+        .then(
+          (content) => {
+            if (turn === latest) {
+              setKept({ scope, content, failed: false })
+            }
+          },
+          (error: unknown) => {
+            console.warn('[omapi] reading the screen failed', error)
+            if (turn === latest) {
+              setKept((last) => ({
+                scope,
+                content: last?.scope === scope ? last.content : undefined,
+                failed: true
+              }))
+            }
+          }
+        )
+        .finally(() => {
+          if (turn === latest) {
+            setBusy(false)
+          }
+        })
+    }
+    const stop = reread
+      ? installWindowVisibilityInterval({
+          run: read,
+          intervalMs: REREAD_MS,
+          slowWhileUnfocused: true
+        })
+      : read()
     return () => {
-      live = false
+      latest = -1
+      stop?.()
     }
-  }, [target, schema, screen, project, item, kind, page, scope, attempt])
-  useEffect(() => {
-    if (!reread) {
-      return
-    }
-    const again = (): void => {
-      if (document.visibilityState === 'visible') {
-        reload()
-      }
-    }
-    const timer = setInterval(again, REREAD_MS)
-    document.addEventListener('visibilitychange', again)
-    return () => {
-      clearInterval(timer)
-      document.removeEventListener('visibilitychange', again)
-    }
-  }, [reread, reload])
+  }, [target, schema, screen, project, item, kind, page, scope, attempt, reread])
   const current = kept?.scope === scope ? kept : null
   return { content: current?.content, failed: current?.failed ?? false, busy, reload }
 }

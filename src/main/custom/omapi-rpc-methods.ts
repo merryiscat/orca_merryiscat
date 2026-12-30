@@ -10,6 +10,7 @@ import {
   CustomOmapiService,
   CustomOmapiSettingsSave
 } from '../../shared/rpc-contract/custom-params'
+import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import { defineMethod } from '../runtime/rpc/core'
 import { addUploadPart, takeUpload } from './arch-uploads'
 import { assertPerson } from './assert-person'
@@ -19,10 +20,10 @@ import { saveOmapiSettings } from './save-omapi-settings'
 
 /** The person's name on the board. */
 const ME = '나'
-const Running = z.object({ running: z.boolean() })
-const Created = z.object({ id: z.string(), version: z.number() })
-const Saved = z.object({ version: z.number() })
-const Exported = z.object({ path: z.string() })
+const Running = lazyZodSchema(() => z.object({ running: z.boolean() }))
+const Created = lazyZodSchema(() => z.object({ id: z.string(), version: z.number() }))
+const Saved = lazyZodSchema(() => z.object({ version: z.number() }))
+const Exported = lazyZodSchema(() => z.object({ path: z.string() }))
 const OK = { ok: true } as const
 // A host answers at most 4 MiB, so a larger drawing could be saved but never opened again.
 const MAX_SCENE_BYTES = 3.5 * 1024 * 1024

@@ -5,6 +5,7 @@ import { translate } from '@/i18n/i18n'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useAppStore } from '@/store'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import type { OmapiProject } from './omapi-bots'
 
 const listeners = new Set<() => void>()
@@ -31,11 +32,8 @@ export function manageNextAddedProject(target: RuntimeClientTarget): void {
   stopWaiting?.()
   const hostId = getRuntimeTargetHostId(target)
   const known = new Set(useAppStore.getState().repos.map((repo) => repo.id))
-  const unsubscribe = useAppStore.subscribe((state, before) => {
-    if (state.repos === before.repos) {
-      return
-    }
-    const added = state.repos.find((repo) => !known.has(repo.id))
+  const unsubscribe = subscribeAppStoreKeys(['repos'], () => {
+    const added = useAppStore.getState().repos.find((repo) => !known.has(repo.id))
     if (!added) {
       return
     }

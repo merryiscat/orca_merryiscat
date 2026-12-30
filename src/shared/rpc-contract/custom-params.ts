@@ -12,8 +12,8 @@ export const CustomOrchestraOpen = lazyZodSchema(() =>
     .strict()
 )
 
-const projectPath = z.string().min(1).max(4096)
-const drawingId = z.string().regex(/^[a-f0-9]{12}$/)
+const projectPath = lazyZodSchema(() => z.string().min(1).max(4096))
+const drawingId = lazyZodSchema(() => z.string().regex(/^[a-f0-9]{12}$/))
 
 export const CustomOmapiRead = lazyZodSchema(() =>
   z
@@ -73,7 +73,7 @@ export const CustomOmapiArchCreate = lazyZodSchema(() =>
   z.object({ title: z.string().min(1).max(80), project: z.string().max(4096).default('') }).strict()
 )
 
-const uploadId = z.uuid()
+const uploadId = lazyZodSchema(() => z.uuid())
 
 /** A paired host closes the socket on a frame over 1 MiB, so drawings arrive in parts. */
 export const ARCH_UPLOAD_PART_CHARS = 200_000

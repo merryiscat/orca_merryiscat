@@ -5,14 +5,13 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 import { RailPageBody } from '@/components/rail-page/RailPage'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import { cn } from '@/lib/class-names'
 import { appStoreActions } from '@/store/actions'
 import { OmapiBotPane, OmapiSidePane } from '../OmapiBotPane'
 import { OmapiCalendar } from '../OmapiCalendar'
 import { OmapiNewBot } from '../OmapiNewBot'
 import { OmapiReadBody } from '../OmapiReadState'
 import { PM_BOT, useOmapiBots } from '../omapi-bots'
-import { OmapiHeader, OmapiScroll, OmapiSection } from '../omapi-layout'
+import { OmapiCard, OmapiHeader, OmapiScroll, OmapiSection } from '../omapi-layout'
 import { omapiScreenLabel } from '../omapi-screen-presentation'
 import { useOmapiContent } from '../use-omapi-content'
 
@@ -34,12 +33,11 @@ export function DashboardScreen({ target }: { target: RuntimeClientTarget }): Re
           actions={
             <>
               <Button
-                variant="ghost"
+                variant={botOpen ? 'quiet-fill' : 'ghost'}
                 size="icon-toolbar"
                 aria-pressed={botOpen}
                 aria-label={t('custom.omapi.pmBot', 'PM bot')}
                 title={t('custom.omapi.pmBot', 'PM bot')}
-                className={cn(botOpen && 'bg-accent')}
                 onClick={() => setBotOpen(!botOpen)}
               >
                 <Bot />
@@ -78,10 +76,9 @@ export function DashboardScreen({ target }: { target: RuntimeClientTarget }): Re
                 <OmapiSection title={t('custom.omapi.lastSessions', 'Last sessions')}>
                   <div className="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-3">
                     {content.sessions.map((session) => (
-                      <Button
+                      <OmapiCard
                         key={session.path}
-                        variant="outline"
-                        className="h-auto flex-col items-start justify-start gap-1.5 p-3 text-left whitespace-normal"
+                        className="flex flex-col gap-1.5 rounded-md border border-border bg-card p-3 text-sm"
                         onClick={() =>
                           appStoreActions.openOmapiPage({ screen: 'room', project: session.path })
                         }
@@ -90,7 +87,7 @@ export function DashboardScreen({ target }: { target: RuntimeClientTarget }): Re
                         <span className="line-clamp-5 text-xs font-normal break-words text-muted-foreground">
                           {session.summary || t('custom.omapi.noSession', 'No sessions')}
                         </span>
-                      </Button>
+                      </OmapiCard>
                     ))}
                   </div>
                 </OmapiSection>

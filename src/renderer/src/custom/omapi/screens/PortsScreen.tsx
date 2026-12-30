@@ -34,7 +34,7 @@ function CommandButton({ command }: { command: string }): React.JSX.Element {
           {t('custom.omapi.command', 'Command')}
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-96 p-3">
+      <PopoverContent align="end" className="w-96">
         <code className="font-mono text-xs break-all select-text">{command}</code>
       </PopoverContent>
     </Popover>
@@ -81,19 +81,17 @@ function ServiceActions({
           ? t('custom.omapi.stopFailed', "Couldn't stop the service.")
           : t('custom.omapi.startFailed', "Couldn't start the service.")
       )
-    } finally {
-      setBusy(false)
-      onChanged()
     }
+    setBusy(false)
+    onChanged()
   }
   return (
     <div className="flex justify-end gap-1.5">
       {service.command || running ? (
         <Button
-          variant="outline"
+          variant={running ? 'destructive-chip' : 'outline'}
           size="xs"
           disabled={busy || (running && pid === null)}
-          className={running ? 'text-destructive' : undefined}
           onClick={() => void change()}
         >
           {running ? t('custom.omapi.stop', 'Stop') : t('custom.omapi.start', 'Start')}

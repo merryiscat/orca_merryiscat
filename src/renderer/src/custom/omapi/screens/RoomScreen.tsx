@@ -16,6 +16,7 @@ import { OmapiNewBot } from '../OmapiNewBot'
 import { OmapiReadBody } from '../OmapiReadState'
 import { projectBotName, useOmapiBots, writeInBotBox } from '../omapi-bots'
 import {
+  OmapiCard,
   OmapiFold,
   OmapiHeader,
   OmapiLink,
@@ -83,8 +84,11 @@ function Questions({
           const asks = question?.decisions?.length
             ? question.decisions
             : [{ question: question?.gist ?? question?.text ?? title, replies: [] }]
-          return asks.map((ask, index) => (
-            <div key={`${uid}:${index}`} className="flex flex-wrap items-center gap-3 px-3 py-2.5">
+          return asks.map((ask) => (
+            <div
+              key={`${uid}:${ask.question}`}
+              className="flex flex-wrap items-center gap-3 px-3 py-2.5"
+            >
               <div className="min-w-60 flex-1">
                 <div className="text-sm font-medium break-words">{ask.question}</div>
                 {ask.question === title ? null : (
@@ -142,18 +146,13 @@ function Tasks({
             <h3 className="text-xs font-medium text-muted-foreground">{name}</h3>
             <div className="scrollbar-sleek flex max-h-96 flex-col gap-1.5 overflow-y-auto">
               {cards.map((card) => (
-                <Button
+                <OmapiCard
                   key={`${card.id}:${card.name}`}
-                  variant="outline"
-                  size="sm"
-                  disabled={!onWrite}
-                  className="h-auto shrink-0 justify-start py-1.5 text-left font-normal whitespace-normal disabled:opacity-100"
-                  onClick={() => onWrite?.(`[${card.id} ${card.name}] `)}
+                  className="rounded-md border border-border bg-card px-3 py-1.5 text-sm break-words"
+                  onClick={onWrite ? () => onWrite(`[${card.id} ${card.name}] `) : undefined}
                 >
-                  <span className="min-w-0 break-words">
-                    {card.id} {card.name}
-                  </span>
-                </Button>
+                  {card.id} {card.name}
+                </OmapiCard>
               ))}
             </div>
           </div>
@@ -283,12 +282,11 @@ export function RoomScreen({
           actions={
             <>
               <Button
-                variant="ghost"
+                variant={botOpen ? 'quiet-fill' : 'ghost'}
                 size="icon-toolbar"
                 aria-pressed={botOpen}
                 aria-label={botLabel}
                 title={botLabel}
-                className={cn(botOpen && 'bg-accent')}
                 onClick={() => setBotOpen(!botOpen)}
               >
                 <BotIcon />

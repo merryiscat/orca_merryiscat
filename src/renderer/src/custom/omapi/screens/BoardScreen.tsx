@@ -81,10 +81,9 @@ function LikeButton({
   const t = useTranslate()
   return (
     <Button
-      variant="ghost"
+      variant={liked ? 'ghost' : 'ghost-muted'}
       size="xs"
       aria-pressed={liked}
-      className={cn('text-muted-foreground', liked && 'text-foreground')}
       onClick={onLike}
     >
       <ThumbsUp className={cn(liked && 'fill-current')} />
@@ -120,10 +119,9 @@ function CommentThread({
           onLike={() => void onWrite({ comment: comment.id, write: 'like' })}
         />
         <Button
-          variant="ghost"
+          variant="ghost-muted"
           size="xs"
           aria-expanded={replying}
-          className="text-muted-foreground"
           onClick={() => setReplying(!replying)}
         >
           {reply}

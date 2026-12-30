@@ -73,12 +73,16 @@ export function OmapiFold({
   const Chevron = open ? ChevronDown : ChevronRight
   return (
     <Collapsible open={open} onOpenChange={setOpen}>
-      <CollapsibleTrigger variant="row" className="justify-start gap-2">
-        <Chevron className="size-4 shrink-0 text-muted-foreground" />
-        <span className="min-w-0 truncate">{title}</span>
-        {note ? <span className="text-xs font-normal text-muted-foreground">{note}</span> : null}
+      <CollapsibleTrigger variant="row">
+        <span className="flex min-w-0 items-center gap-2">
+          <Chevron className="size-4 shrink-0 text-muted-foreground" />
+          <span className="min-w-0 truncate">{title}</span>
+          {note ? <span className="text-xs font-normal text-muted-foreground">{note}</span> : null}
+        </span>
       </CollapsibleTrigger>
-      <CollapsibleContent className="py-2 pl-6">{children}</CollapsibleContent>
+      <CollapsibleContent>
+        <div className="py-2 pl-6">{children}</div>
+      </CollapsibleContent>
     </Collapsible>
   )
 }
@@ -99,10 +103,8 @@ export function OmapiTable({
     <div role="table" className="min-w-0 text-sm">
       {heads ? (
         <div role="row" className={cn(LIST_TABLE_HEADER_CLASS, 'grid gap-3 px-2', columns)}>
-          {heads.map((head, index) => (
-            <span role="columnheader" key={head || index}>
-              {head}
-            </span>
+          {React.Children.map(heads, (head) => (
+            <span role="columnheader">{head}</span>
           ))}
         </div>
       ) : null}
@@ -116,8 +118,8 @@ export function OmapiTable({
             columns
           )}
         >
-          {row.cells.map((cell, index) => (
-            <div role="cell" key={index} className="min-w-0 break-words">
+          {React.Children.map(row.cells, (cell) => (
+            <div role="cell" className="min-w-0 break-words">
               {cell}
             </div>
           ))}
@@ -141,6 +143,36 @@ export function OmapiLink({
   )
 }
 
+/** A card with its own look; a button only when there is something to do. */
+export function OmapiCard({
+  className,
+  title,
+  onClick,
+  children
+}: {
+  className: string
+  title?: string
+  onClick?: () => void
+  children: React.ReactNode
+}): React.JSX.Element {
+  const look = cn('min-w-0 text-left font-normal whitespace-normal', className)
+  return onClick ? (
+    <Button
+      variant="ghost"
+      size="inlineInherit"
+      title={title}
+      className="w-full items-stretch"
+      onClick={onClick}
+    >
+      <span className={cn(look, 'flex-1 hover:bg-accent')}>{children}</span>
+    </Button>
+  ) : (
+    <div title={title} className={look}>
+      {children}
+    </div>
+  )
+}
+
 export function ProjectLink({
   path,
   children
@@ -158,10 +190,8 @@ export function ProjectLink({
 export function BulletList({ lines }: { lines: readonly string[] }): React.JSX.Element {
   return (
     <ul className="list-disc space-y-1 pl-4 text-sm">
-      {lines.map((line, index) => (
-        <li key={index} className="break-words">
-          {line}
-        </li>
+      {React.Children.map(lines, (line) => (
+        <li className="break-words">{line}</li>
       ))}
     </ul>
   )
@@ -206,10 +236,12 @@ export function OmapiNavItem({
       variant={current ? 'quiet-fill' : 'ghost'}
       size="sm"
       aria-current={current ? 'page' : undefined}
-      className="h-auto min-h-7 w-full justify-start py-1 text-left font-normal whitespace-normal"
+      className="h-auto min-h-7 w-full justify-start"
       onClick={onClick}
     >
-      {children}
+      <span className="flex w-full min-w-0 items-center gap-2 py-1 text-left font-normal whitespace-normal">
+        {children}
+      </span>
     </Button>
   )
 }

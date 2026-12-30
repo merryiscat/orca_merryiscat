@@ -76,10 +76,8 @@ function LabContent({
         {headings.length ? (
           <>
             <OmapiNavLabel>{t('custom.omapi.labOutline', 'In this document')}</OmapiNavLabel>
-            {headings.map((heading, index) => (
-              <OmapiNavItem key={index} onClick={() => showHeading(index)}>
-                {heading}
-              </OmapiNavItem>
+            {React.Children.map(headings, (heading, index) => (
+              <OmapiNavItem onClick={() => showHeading(index)}>{heading}</OmapiNavItem>
             ))}
           </>
         ) : null}

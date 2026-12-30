@@ -131,8 +131,8 @@ function Report({ report }: { report: AuditReport }): React.JSX.Element {
           />
         </OmapiFold>
       ) : null}
-      {report.findings.map((finding, index) => (
-        <Finding key={index} finding={finding} />
+      {report.findings.map((finding) => (
+        <Finding key={`${finding.where}:${finding.title}`} finding={finding} />
       ))}
       {report.unchecked.length ? (
         <OmapiFold title={t('custom.omapi.unchecked', 'Not checked')}>

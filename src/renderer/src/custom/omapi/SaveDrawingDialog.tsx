@@ -21,6 +21,29 @@ import { OmapiSelect } from './OmapiSelect'
 type Drawing = NonNullable<OmapiContent<'architecture'>['drawing']>
 type Stage = 'plan' | 'design'
 
+const exportPath = (stage: Stage, name: string): string => `docs/arch/${stage}/${name}.png`
+
+async function exportDrawing(
+  target: RuntimeClientTarget,
+  png: () => Promise<string | null>,
+  place: { id: string; project: string; stage: Stage; name: string }
+): Promise<{ path: string } | 'empty' | 'taken' | 'failed'> {
+  try {
+    const base64 = await png()
+    return base64
+      ? await callRuntimeRpc(
+          target,
+          'custom.omapi.arch.export',
+          { ...place, upload: await sendUpload(target, base64) },
+          { timeoutMs: 30_000 }
+        )
+      : 'empty'
+  } catch (error) {
+    console.warn('[omapi] saving the drawing to the project failed', error)
+    return String(error).includes('name_taken') ? 'taken' : 'failed'
+  }
+}
+
 export function SaveDrawingDialog({
   target,
   drawing,
@@ -43,36 +66,25 @@ export function SaveDrawingDialog({
   const save = async (): Promise<void> => {
     setBusy(true)
     setError(null)
-    try {
-      const base64 = await png()
-      if (!base64) {
-        setError(t('custom.omapi.drawingEmpty', 'The drawing is empty.'))
-        return
-      }
-      const { path } = await callRuntimeRpc(
-        target,
-        'custom.omapi.arch.export',
-        {
-          id: drawing.id,
-          project,
-          stage,
-          name: name.trim(),
-          upload: await sendUpload(target, base64)
-        },
-        { timeoutMs: 30_000 }
-      )
-      toast.success(t('custom.omapi.drawingExported', 'Saved {{path}}', { path }))
+    const got = await exportDrawing(target, png, {
+      id: drawing.id,
+      project,
+      stage,
+      name: name.trim()
+    })
+    setBusy(false)
+    if (typeof got === 'object') {
+      toast.success(t('custom.omapi.drawingExported', 'Saved {{path}}', got))
       onClose()
-    } catch (failure) {
-      console.warn('[omapi] saving the drawing to the project failed', failure)
-      setError(
-        String(failure).includes('name_taken')
+      return
+    }
+    setError(
+      got === 'empty'
+        ? t('custom.omapi.drawingEmpty', 'The drawing is empty.')
+        : got === 'taken'
           ? t('custom.omapi.drawingNameTaken', 'Another file already has this name.')
           : t('custom.omapi.exportFailed', "Couldn't save it to the project.")
-      )
-    } finally {
-      setBusy(false)
-    }
+    )
   }
   const rows = [
     {
@@ -118,7 +130,7 @@ export function SaveDrawingDialog({
         <DialogHeader>
           <DialogTitle>{t('custom.omapi.exportDrawing', 'Save as deliverable')}</DialogTitle>
           <DialogDescription className="break-all">
-            {`docs/arch/${stage}/${name.trim()}.png`}
+            {exportPath(stage, name.trim())}
           </DialogDescription>
         </DialogHeader>
         <form
