@@ -1,6 +1,8 @@
 """토론의 마감과 점수, 단계가 넘어갈 때의 감리."""
 
 import contextlib
+import json
+import os
 import sqlite3
 
 from support import Case
@@ -46,3 +48,17 @@ class Jobs(Case):
         self.omapi("stage", "project", "--to", "테스트")
         self.omapi("stage", "project", "--to", "구현")
         self.assertEqual(self.omapi("missing", "audit")[1]["missing"], [])
+
+    def test_scheduled_work_stops_where_the_persons_share_begins(self):
+        fake = self.dir / "bin" / "orca"
+        fake.parent.mkdir()
+        path = f"{fake.parent}:{os.environ['PATH']}"
+
+        def code(session: float, weekly: float, resets: int = 4102444800000) -> int:
+            windows = {"session": {"usedPercent": session, "resetsAt": resets}, "weekly": {"usedPercent": weekly, "resetsAt": resets}}
+            fake.write_text("#!/bin/sh\necho '" + json.dumps({"result": {"rateLimits": {"claude": windows}}}) + "'\n", encoding="utf-8")
+            fake.chmod(0o755)
+            return self.omapi("may-run", "weekly", PATH=path)[0]
+
+        self.assertEqual([code(69, 0), code(70, 0), code(0, 89), code(0, 90)], [0, 1, 0, 1])
+        self.assertEqual(code(100, 100, resets=1000), 0)
