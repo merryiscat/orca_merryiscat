@@ -14,6 +14,10 @@ import {
 import { LAZY_REPOSITORY_RPC_METHOD_GROUPS } from './lazy-repository-rpc-method-groups'
 
 const SERVICE_GROUPS = [
+  group(
+    ['custom.'],
+    async () => (await import('../../../custom/custom-rpc-methods')).CUSTOM_METHODS
+  ),
   group(['ssh.'], async () => (await import('./ssh/ssh')).SSH_METHODS),
   group([], async () => (await import('./plugins/plugin-list-rpc')).PLUGIN_LIST_METHODS, {
     exactNames: ['plugins.list']

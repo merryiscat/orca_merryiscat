@@ -26,6 +26,7 @@ export const HOST_OPERATION_OWNERSHIP = {
   clipboard: 'host',
   computer: 'host',
   connector: 'host',
+  custom: 'host',
   desktopBrowserBridge: 'host',
   diagnostics: 'host',
   emulator: 'host',

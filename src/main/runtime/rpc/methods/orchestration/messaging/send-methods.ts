@@ -39,6 +39,7 @@ import { recordWorkerStatusNoteIfOwnCoordinator } from './worker-status-note'
 import { sentSessionRequestRouting } from './sent-session-request-journal'
 import { prepareGroupMailBinding } from '../../../../../bots/groups/bot-group-peer-mail-binding'
 import { withRecipientWarnings, type SendRecipientWarning } from './send-recipient-warning'
+import { requireJudgedSend } from '../../../../../custom/orchestra/require-judged-answer'
 
 export const ORCHESTRATION_SEND_METHODS = [
   defineOrchestrationMethod({
@@ -185,6 +186,7 @@ export const ORCHESTRATION_SEND_METHODS = [
       const withSendWarnings = withRecipientWarnings(sendWarnings)
 
       if (!isGroupAddress(to)) {
+        await requireJudgedSend(runtime, to, params.body)
         const passiveNote = recordWorkerStatusNoteIfOwnCoordinator(
           { db, dispatchId: routing.dispatchId, finished: Boolean(finished), from, senderPaneKey },
           { to, params, forItem, recordMutationReceipt, withSendWarnings }

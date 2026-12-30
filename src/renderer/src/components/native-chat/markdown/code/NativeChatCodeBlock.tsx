@@ -13,6 +13,7 @@ import { NativeChatHtmlPreview, NativeChatHtmlViewToggle } from './NativeChatHtm
 import { isHtmlDocumentCodeBlock } from '../../../../../../shared/markdown/html-document-fences'
 import { useNativeChatFindInDrawnSource } from '../../viewport/find/NativeChatFindDrawnSource'
 import { observeTranscriptVisibility } from '../../media/images/native-chat-image-visibility'
+import { withOrchestraReport } from '../../../../custom/orchestra/OrchestraReportCard'
 
 /** Code fences need their own copy target rather than the whole chat message. */
 export function NativeChatCodeBlock({
@@ -65,7 +66,9 @@ export function NativeChatCodeBlock({
     </>
   ) : null
 
-  return (
+  return withOrchestraReport(
+    language,
+    code,
     <div
       dir="ltr"
       data-native-chat-code-block={code ? '' : undefined}

@@ -36655,5 +36655,62 @@
   "resetUndo": {
     "message": "{{setting}} auf Standardwert zurückgesetzt",
     "undo": "Rückgängig"
+  },
+  "custom": {
+    "omapi": {
+      "projects": "Projekte",
+      "close": "Schließen",
+      "readFailed": "Die Einträge konnten nicht gelesen werden.",
+      "retry": "Erneut versuchen",
+      "empty": "Keine Einträge",
+      "dashboard": "Dashboard",
+      "weekly": "Wochenbericht",
+      "board": "Pinnwand",
+      "lab": "Labor",
+      "audit": "Prüfung",
+      "architecture": "Architektur-Editor",
+      "agents": "Agenten",
+      "ports": "Ports"
+    },
+    "orchestra": {
+      "openFailed": "Orchester konnte nicht geöffnet werden",
+      "new": "Neues Orchester",
+      "tab": "Orchester",
+      "state": {
+        "asks": "Antwort nötig",
+        "working": "In Arbeit",
+        "waiting": "Wartet",
+        "done": "Fertig",
+        "stopped": "Gestoppt",
+        "failed": "Fehlgeschlagen"
+      },
+      "tasks": "Aufgaben",
+      "settings": "Orchester-Einstellungen",
+      "alreadyAnswered": "Bereits beantwortet",
+      "answerFailed": "Antwort konnte nicht gesendet werden",
+      "stopFailed": "Nicht alle Aufgaben konnten gestoppt werden",
+      "report": {
+        "unfinished": "Nicht fertig",
+        "left": "Noch offen",
+        "pullRequests": "Pull Requests",
+        "decided": "Für dich entschieden",
+        "checked": "Geprüft"
+      },
+      "ask": {
+        "delete": "Löschen",
+        "deploy": "Bereitstellen",
+        "payment": "Zahlungen",
+        "secret": "Geheimnisse"
+      },
+      "tier": {
+        "easy": "Einfache Aufgaben",
+        "normal": "Normale Aufgaben",
+        "hard": "Schwierige Aufgaben"
+      },
+      "askTitle": "Mich fragen bei",
+      "modelsTitle": "Modelle",
+      "settingsFailed": "Einstellung konnte nicht gespeichert werden",
+      "settingsReadFailed": "Orchester-Einstellungen konnten nicht gelesen werden"
+    }
   }
 }

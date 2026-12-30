@@ -36669,5 +36669,62 @@
   "resetUndo": {
     "message": "{{setting}} 已重置为默认值",
     "undo": "撤销"
+  },
+  "custom": {
+    "omapi": {
+      "projects": "项目",
+      "close": "关闭",
+      "readFailed": "无法读取记录。",
+      "retry": "重试",
+      "empty": "没有记录",
+      "dashboard": "仪表板",
+      "weekly": "周报",
+      "board": "公告板",
+      "lab": "实验室",
+      "audit": "审查",
+      "architecture": "架构制作器",
+      "agents": "智能体",
+      "ports": "端口"
+    },
+    "orchestra": {
+      "openFailed": "无法打开编排",
+      "new": "新建编排",
+      "tab": "编排",
+      "state": {
+        "asks": "需要回答",
+        "working": "进行中",
+        "waiting": "等待中",
+        "done": "已完成",
+        "stopped": "已停止",
+        "failed": "失败"
+      },
+      "tasks": "交办的任务",
+      "settings": "乐团设置",
+      "alreadyAnswered": "已经回答过",
+      "answerFailed": "无法发送回答",
+      "stopFailed": "有任务未能停止",
+      "report": {
+        "unfinished": "未完成",
+        "left": "剩余事项",
+        "pullRequests": "拉取请求",
+        "decided": "代你决定的事项",
+        "checked": "已检查"
+      },
+      "ask": {
+        "delete": "删除",
+        "deploy": "部署",
+        "payment": "付款",
+        "secret": "机密信息"
+      },
+      "tier": {
+        "easy": "简单任务",
+        "normal": "普通任务",
+        "hard": "困难任务"
+      },
+      "askTitle": "需要问我的事",
+      "modelsTitle": "模型分配",
+      "settingsFailed": "无法保存设置",
+      "settingsReadFailed": "无法读取乐团设置"
+    }
   }
 }

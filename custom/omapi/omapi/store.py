@@ -128,8 +128,8 @@ def update_json(name: str, empty, change) -> None:
         write_atomic(home() / name, json.dumps(change(read_json(name, empty)), ensure_ascii=False, indent=2) + "\n")
 
 
-def projects() -> list[dict]:
-    """관리하는 프로젝트. 설정에서 켜고 끈 것이 옮겨 온 목록보다 먼저다."""
+def all_projects() -> list[dict]:
+    """설정에서 켜고 끈 것이 옮겨 온 목록보다 먼저다."""
     rows = {}
     if (omapi_dir() / "omapi.db").exists():
         with contextlib.closing(open_db()) as db:
@@ -139,7 +139,12 @@ def projects() -> list[dict]:
             old = rows.get(p["path"], {"managed": 1})
             rows[p["path"]] = {"path": p["path"], "name": p.get("name") or old.get("name") or Path(p["path"]).name,
                                "managed": int(p.get("managed", old["managed"]))}
-    return sorted((r for r in rows.values() if r["managed"]), key=lambda r: r["name"])
+    return sorted(rows.values(), key=lambda r: r["name"].lower())
+
+
+def projects() -> list[dict]:
+    """관리하는 프로젝트."""
+    return [r for r in all_projects() if r["managed"]]
 
 
 def wbs_settings() -> dict:

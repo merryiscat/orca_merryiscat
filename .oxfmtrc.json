@@ -5,6 +5,7 @@
   "printWidth": 100,
   "trailingComma": "none",
   "ignorePatterns": [
+    "custom/omapi/canvas/vendor/**",
     "cloud/apps/connector-wake/test/wake-protocol.ts",
     "cloud/apps/push/src/push-server.ts",
     "cloud/apps/relay-edge/src/alerts-rules.ts",

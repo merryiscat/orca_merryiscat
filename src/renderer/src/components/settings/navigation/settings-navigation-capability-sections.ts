@@ -1,3 +1,4 @@
+import { getOmapiSettingsSection } from '@/custom/omapi/omapi-settings-section'
 import { LinearIcon } from '@/components/icons/LinearIcon'
 import { getAccountsPaneSearchEntries } from '@/components/settings/accounts/accounts-search'
 import { getAgentsPaneSearchEntries } from '@/components/settings/agents/agents-search'
@@ -101,6 +102,7 @@ export function buildCapabilitySettingsSections(
       }),
       group: 'capabilities'
     },
+    getOmapiSettingsSection(t),
     // Expose only with connected Linear; its skill needs linked provider capability.
     ...(isLinearConnected
       ? [

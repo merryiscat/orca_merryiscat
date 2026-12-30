@@ -88,6 +88,14 @@ def _push_targets(config: Path, paths: dict[str, str]) -> dict[str, dict]:
     return out
 
 
+def _researchers(config: Path) -> dict:
+    """사용자가 더한 연구원의 이름."""
+    with contextlib.suppress(FileNotFoundError):
+        got = json.loads((config / "lab.json").read_text(encoding="utf-8")).get("researchers") or {}
+        return {key: r["name"] for key, r in got.items() if r.get("name")}
+    return {}
+
+
 def move(run: bool = False, old_home: Path = OLD_HOME, old_config: Path = OLD_CONFIG) -> dict:
     """→ {run, ok, tables, files, settings, left}. run이 아니면 세기만 하고 아무것도 쓰지 않는다."""
     file = old_home / "ohmypm.db"
@@ -109,7 +117,7 @@ def move(run: bool = False, old_home: Path = OLD_HOME, old_config: Path = OLD_CO
     push = _push_targets(old_config, names)
     if run:
         _write_tables(rows)
-        _write_settings(ports, budget, push)
+        _write_settings(ports, budget, push, _researchers(old_config))
     for table, columns, name, got in rows:
         line = {"from": name, "to": table, "before": len(got)}
         if run:
@@ -153,7 +161,7 @@ def _write_tables(rows: list) -> None:
             new.executemany(f"INSERT OR REPLACE INTO {table} ({columns}) VALUES ({marks})", got)
 
 
-def _write_settings(ports: list, budget: tuple | None, push: dict) -> None:
+def _write_settings(ports: list, budget: tuple | None, push: dict, researchers: dict) -> None:
     """이미 있는 값은 그대로 둔다. 옮긴 뒤 사용자가 바꾼 설정일 수 있다."""
     def services(have: list) -> list:
         ids = {s.get("id") for s in have}
@@ -164,6 +172,7 @@ def _write_settings(ports: list, budget: tuple | None, push: dict) -> None:
         if budget:
             have.setdefault("wbs", dict(zip(("plan", "daily", "reserve", "human_daily"), budget)))
         have["push"] = {**push, **(have.get("push") or {})}
+        have["researchers"] = {**researchers, **(have.get("researchers") or {})}
         return have
 
     store.update_json("services.json", [], services)

@@ -1,3 +1,4 @@
+import type { CustomRpcResults } from '../custom/custom-rpc-results'
 import type { AccountRpcResults } from './accounts/account-rpc-results'
 import type { ArtifactRpcResults } from './artifacts/artifact-rpc-results'
 import type { BotRpcResults } from './bots-rpc-results'
@@ -26,6 +27,7 @@ export type RpcResultByMethod = AccountRpcResults &
   ArtifactRpcResults &
   BotRpcResults &
   BrowserRpcResults &
+  CustomRpcResults &
   FileRpcResults &
   GitHubRpcResults &
   GitRpcResults &

@@ -22,7 +22,7 @@ def main_folder(path: Path) -> Path:
 def resolve(given: str) -> str:
     managed = store.projects()
     for p in managed:
-        if given == p["name"]:
+        if given in (p["path"], p["name"]):
             return p["path"]
     path = Path(given).expanduser()
     if not path.is_dir():

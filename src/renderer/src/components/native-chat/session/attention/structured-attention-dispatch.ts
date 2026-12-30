@@ -56,6 +56,7 @@ import {
 } from './structured-attention-bot-context'
 import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import type { StructuredTab } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
+import { isConductorPause } from '../../../../custom/orchestra/orchestra-attention'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 
 export function dispatchStructuredTurnCompletionAttention(
@@ -104,6 +105,9 @@ function dispatchStructuredAttention(
   const sessionId = edge.type === 'prompt' ? edge.prompt.sessionId : edge.completion.sessionId
   // Recheck session ownership where the pane key is minted so old news cannot mark a rebound tab.
   if (sessionId !== tab.entityId) {
+    return
+  }
+  if (news.outcome === 'success' && isConductorPause(subscriptionTarget, sessionId)) {
     return
   }
   const origin = structuredAttentionOrigin(edge)

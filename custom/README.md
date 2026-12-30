@@ -1,80 +1,35 @@
 # custom/
 
-오르카에 더한 자체 코드 모음이다. 작업을 나눠 모델과 강도를 정해 작업자에게 맡기는 `orchestra` 명령, 프로젝트 기록을 다루는 `omapi` 명령, 원본을 받아 병합하는 `sync-upstream` 명령, 그에 딸린 설정·스킬이 들어 있다.
+오르카에 더한 자체 코드 모음이다. 일을 나눠 작업자에게 맡기는 오케스트라, 프로젝트 기록을 다루는 오마피, 원본을 매일 받는 명령이 들어 있다.
 
-- `custom/` — 위에 적은 자체 코드의 맨 위 폴더
-- `custom/README.md` — 이 폴더의 파일 목록 (지금 이 문서)
-- `custom/secret-patterns.json` — 비밀 값을 찾아내는 이름별 정규식 목록
-- `custom/omapi/` — `omapi` 명령(프로젝트 기록) 패키지. Python 표준 라이브러리만 쓴다
-- `custom/omapi/README.md` — `omapi` 명령의 쓰는 법
-- `custom/omapi/bin/omapi` — `omapi/cli.py`의 `main`을 부르는 실행 파일
-- `custom/omapi/hooks/` — 세션에만 거는 git 훅. 모두 `run-hook`으로 이어진 링크이고, 원래 훅을 이어 부른다
-- `custom/omapi/omapi/cli.py` — 명령줄 인자를 읽어 각 명령을 처리하고 종료 코드를 정하는 진입점
-- `custom/omapi/omapi/store.py` — 자료 폴더, DB 모양, 설정 파일 읽고 쓰기
-- `custom/omapi/omapi/paths.py` — 프로젝트 밖으로 나가는 링크를 따라가지 않는 파일 읽고 쓰기
-- `custom/omapi/omapi/gitutil.py` — git 실행
-- `custom/omapi/omapi/rules/` — 단계, 산출물, WBS, 다음 할 일을 읽고 점검하는 규칙
-- `custom/omapi/omapi/records/` — 잠금, 대기 파일, 기록 파일과 게시판 적기
-- `custom/omapi/omapi/guard/` — 커밋·푸시의 비밀값과 푸시 목적지 검사
-- `custom/omapi/omapi/search/` — 기록 색인과 찾기
-- `custom/omapi/omapi/migrate/move.py` — ohmyPM의 기록 옮기기
-- `custom/omapi/tests/` — 기록 손실, 비밀값, 푸시 목적지, 옮기기 테스트
-- `custom/orchestra/` — `orchestra` 명령(배정기) 패키지
-- `custom/orchestra/README.md` — `orchestra` 명령 여섯 개의 쓰는 법
-- `custom/orchestra/.env.example` — Jev 주소·모델·API 키를 적는 `.env`의 틀
-- `custom/orchestra/package.json` — 패키지 이름, 테스트 스크립트, Node 버전(24 이상)
-- `custom/orchestra/tsconfig.json` — TypeScript 타입 검사 설정
-- `custom/orchestra/bin/` — 실행 파일 폴더
-- `custom/orchestra/bin/orchestra` — `src/cli.ts`의 `main`을 부르는 실행 파일
-- `custom/orchestra/src/` — 소스 코드 폴더
-- `custom/orchestra/src/cli.ts` — 명령줄 인자를 읽어 각 명령을 처리하고 종료 코드를 정하는 진입점
-- `custom/orchestra/src/assign-task.ts` — Jev 판단을 받아 배정을 정하고, 실패하면 지휘자의 추정을 쓰는 흐름
-- `custom/orchestra/src/assign-task.test.ts` — 배정 흐름, 실패 시 대체, 키와 주소 짝짓기 테스트
-- `custom/orchestra/src/judge/` — Jev에게 판단을 묻는 코드 폴더
-- `custom/orchestra/src/judge/code-removal.ts` — 밖으로 보낼 글에서 코드를 빼는 필터
-- `custom/orchestra/src/judge/jev-client.ts` — Jev에 HTTP 요청을 보내고 답을 읽는 클라이언트
-- `custom/orchestra/src/judge/jev-settings.ts` — `.env`를 찾아 Jev 주소·키·모델 설정을 읽는 코드
-- `custom/orchestra/src/judge/outgoing-state.ts` — 허용 안 된 항목이 있으면 요청 전체를 거절하고, 비밀 검사와 코드 제거를 거치는 코드
-- `custom/orchestra/src/judge/outgoing-state.test.ts` — 코드·비밀 값·허용 안 된 항목이 나가지 않는지 테스트
-- `custom/orchestra/src/judge/secret-scan.ts` — 글에 비밀 값이 있는지 찾아 종류만 알려 주는 검사기
-- `custom/orchestra/src/judge/task-questions.ts` — Jev에게 묻는 고정 질문 다섯 개와 답 해석
-- `custom/orchestra/src/plan/` — 계획 검사 코드 폴더
-- `custom/orchestra/src/plan/plan.ts` — 계획 JSON 검사와 작업을 띄울 워크스페이스 결정
-- `custom/orchestra/src/plan/plan.test.ts` — 계획 검사와 워크스페이스 배치 테스트
-- `custom/orchestra/src/plan/scope-overlap.ts` — 작업의 고칠 곳 경로를 정리하고 겹침을 찾는 코드
-- `custom/orchestra/src/records/` — 기록 저장 코드 폴더
-- `custom/orchestra/src/records/record-store.ts` — 오케스트라와 배정·시작·결과 기록을 파일로 쓰고 읽는 저장소
-- `custom/orchestra/src/rules/` — 배정 규칙 폴더
-- `custom/orchestra/src/rules/assignment.ts` — 판단 값이나 추정으로 에이전트·모델·강도를 정하는 규칙
-- `custom/orchestra/src/rules/assignment.test.ts` — 등급·문턱값·위험 신호별 배정 규칙과 사용 한도가 찬 모델의 대체 테스트
-- `custom/orchestra/src/rules/model-limits.ts` — 계정의 사용 한도를 읽어 다 찬 모델의 작업을 다른 모델로 넘기는 규칙
-- `custom/orchestra/src/run/` — 오르카 명령을 실행하는 코드 폴더
-- `custom/orchestra/src/run/open-conductor.ts` — 지휘자 채팅을 여는 코드
-- `custom/orchestra/src/run/orca-command.ts` — `orca` CLI를 실행하고 JSON 응답을 읽는 코드
-- `custom/orchestra/src/run/start-task.ts` — 사용 한도를 반영해 작업자를 띄우고 배정·시작·결과를 기록하는 코드
-- `custom/orchestra/src/run/start-task.test.ts` — 기록 순서, 선행 작업 대기, 재시작, 자식 워크스페이스 테스트
-- `custom/orchestra/src/run/worker-brief.ts` — 작업자에게 넘길 지시문을 만드는 코드
-- `custom/sync/` — `sync-upstream` 명령(원본 받기) 패키지
-- `custom/sync/README.md` — `sync-upstream` 명령의 쓰는 법, 끝난 번호, 막혔을 때 이어 푸는 법
-- `custom/sync/package.json` — 패키지 이름, 테스트 스크립트, Node 버전(24 이상)
-- `custom/sync/tsconfig.json` — TypeScript 타입 검사 설정
-- `custom/sync/bin/` — 실행 파일 폴더
-- `custom/sync/bin/sync-upstream` — `src/cli.ts`의 `main`을 부르는 실행 파일
-- `custom/sync/src/` — 소스 코드 폴더
-- `custom/sync/src/cli.ts` — 옵션을 읽어 한 번 돌리고, 기록과 표준 출력을 쓰고 종료 코드를 정하는 진입점
-- `custom/sync/src/sync-upstream.ts` — 받기, 병합, 검사, 올리기의 차례와 기본 검사·설치 명령
-- `custom/sync/src/sync-upstream.test.ts` — 잘못 올리기, 커밋·변경 손실, 잠금 테스트
-- `custom/sync/src/fork-main.ts` — 갈라졌는지 보고 포크와 로컬 `main`을 앞으로 옮기는 코드
-- `custom/sync/src/fork-remote.ts` — `origin`과 `upstream`의 주소와 `origin`의 fetch 매핑이 맞는지 보고 포크에 올리는 코드
-- `custom/sync/src/open-worktree.ts` — 따로 둔 worktree를 만들거나, 이 명령이 만든 것인지 보고 여는 코드
-- `custom/sync/src/merge-worktree.ts` — worktree를 누가 손대는 중인지 보고 병합하는 코드
-- `custom/sync/src/overwritten-files.ts` — 병합이 덮어쓸 추적 안 된 파일 찾기
-- `custom/sync/src/run-checks.ts` — 검사 명령과, 의존성 파일이 바뀌었을 때만 설치 명령을 돌리는 코드
-- `custom/sync/src/orchestration-changes.ts` — 오케스트레이션 쪽 경로 목록과 그곳을 고친 원본 커밋 찾기
-- `custom/sync/src/sync-report.ts` — 결과의 모양과 상태별 끝난 번호
-- `custom/sync/src/run-lock.ts` — 한 번에 하나만 돌게 하는, 번호가 붙은 잠금 파일
-- `custom/sync/src/custom-home.ts` — 기록·잠금·worktree를 두는 폴더
-- `custom/sync/src/git.ts` — git 실행
-- `custom/skills/` — 에이전트 스킬 폴더
-- `custom/skills/conductor/` — 지휘자 스킬 폴더
-- `custom/skills/conductor/SKILL.md` — 지휘자가 계획·배정·확인·보고하는 절차
+| 폴더             | 무엇                                                                       | 쓰는 법                    |
+| ---------------- | -------------------------------------------------------------------------- | -------------------------- |
+| `orchestra/`     | 지휘자가 부르는 배정기. 모델과 강도를 정하고 작업자를 띄우고 결과를 합친다 | `orchestra/README.md`      |
+| `omapi/`         | 프로젝트의 단계·WBS·보고를 읽고 쓰는 명령과 커밋 전 검사                   | `omapi/README.md`          |
+| `sync/`          | 원본을 받아 `merryiscat`에 병합하는 명령                                   | `sync/README.md`           |
+| `skills/`        | 지휘자, 담당 봇, PM 봇의 절차                                              | 폴더마다 `SKILL.md`        |
+| `upstream-diff/` | 원본 파일마다 바뀐 줄이 20줄을 넘는지 검사                                 | `check-upstream-lines.mjs` |
+
+`secret-patterns.json`은 오케스트라와 오마피가 함께 쓰는, 비밀 값을 찾는 규칙이다. 앱과 서버에 더한 화면·요청은 `src/renderer/src/custom`, `src/main/custom`, `src/shared/custom`에 있고, 원본 파일에는 부르는 몇 줄만 있다.
+
+## 처음 준비
+
+1. Node 24, Python 3.13, `git`, `gh`, `orca`가 있어야 한다. `gh`는 내 계정으로 로그인해 둔다.
+2. `orchestra/.env.example`을 저장소 맨 위의 `.env`로 옮겨 Jev 키를 채운다. `.env`는 git에 올라가지 않는다.
+3. `origin`은 내 포크, `upstream`은 원본 오르카여야 한다. 원본으로는 푸시하지 않는다.
+4. 앱의 설정에서 왼쪽 아이콘 줄(`experimentalAppRail`)을 켜면 오마피 단추가 보인다.
+
+설정과 기록은 모두 `~/.local/share/orca-custom`에 있다. 다른 컴퓨터로 옮기거나 되돌릴 때 이 폴더를 복사한다.
+
+## 앱과 서버 빌드
+
+| 대상               | 명령                                                                      | 이 리눅스 서버에서 걸린 시간 |
+| ------------------ | ------------------------------------------------------------------------- | ---------------------------- |
+| 앱                 | `pnpm exec electron-vite build`                                           | 46초 (다시 빌드 약 15초)     |
+| 서버의 모바일 화면 | `pnpm build:mobile-web` (먼저 `pnpm -C mobile install --frozen-lockfile`) | 35초                         |
+| 서버               | `pnpm build:orcad` (Rust의 `cargo` 필요)                                  | 26초                         |
+
+- 서버 결과물은 `out/orcad/`이고, `out/runtimes/`의 Node로 `orcad.js`를 실행한다.
+- 저장소 밖에 설치한 서버에는 이 폴더의 경로를 `ORCA_CUSTOM_ROOT`로 알려 준다. 폴더를 찾지 못하면 오케스트라 아이콘과 오마피 단추가 보이지 않는다.
+- 개발용은 `ORCA_USER_DATA`(서버 데이터), `ORCA_CUSTOM_HOME`(배정기 기록), `HOME`, 포트를 설치된 것과 다르게 두고 띄운다.
+- Windows 설치 파일은 Windows에서만 만들 수 있다. 포크의 GitHub Actions에서 `Custom Windows App`을 돌리거나, Windows PC에서 `pnpm build:win`을 부른다. 버전에 `-custom.`이 든 앱은 원본 판으로 스스로 업데이트하지 않는다.

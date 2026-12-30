@@ -11,11 +11,12 @@ import sys
 from datetime import date, datetime
 from pathlib import Path
 
-from omapi import store
+from omapi import drawings, services, store, usage
 from omapi.guard import push, scan
 from omapi.migrate import move as moving
 from omapi.records import boards, journal, project_files, projects
-from omapi.rules import deliverables, next_task, progress, wbs, wbs_rules
+from omapi.rules import deliverables, next_task, progress, wbs
+from omapi.screens import SCREENS, calendar
 from omapi.search import index, sources
 
 FAILED, BAD_INPUT, NOT_NOW, NOT_WRITTEN, BLOCKED = 1, 2, 3, 4, 5
@@ -80,24 +81,6 @@ def cmd_docs(a) -> tuple[int, dict]:
                                     "next": (deliverables.next_missing(rows) or {}).get("key")}
 
 
-def _reports(only: str | None) -> list[dict]:
-    """하루 몫을 프로젝트끼리 나누므로 하나만 볼 때도 모두 함께 센다."""
-    paths = [p["path"] for p in store.projects()]
-    if only and only not in paths:
-        paths.append(only)
-    out = []
-    for path in paths:
-        text = _read_wbs(path)
-        tasks = wbs.parse(text)
-        if path == only or tasks:
-            for t in tasks:
-                t.update(estimate=wbs.SEED.get(t["size"]), actual=0)
-            problems = wbs_rules.state(text, deliverables.wbs_needed(deliverables.not_applicable(path))) if text else ["WBS가 없음"]
-            out.append({"project": path, "count": len(tasks), "tasks": tasks, "problems": problems})
-    wbs.schedule(out, store.wbs_settings(), date.today())
-    return [r for r in out if only in (None, r["project"])]
-
-
 def cmd_wbs(a) -> tuple[int, dict]:
     project = projects.resolve(a.project) if a.project else None
     if a.task or a.state:
@@ -107,7 +90,7 @@ def cmd_wbs(a) -> tuple[int, dict]:
             raise journal.NotManaged(f"{a.task}번은 사용자가 확인할 줄이 남아 있어 완료로 적지 않음")
         project_files.set_task(_read_wbs(project), a.task, a.state, _day(None))
         return 0, journal.write(project, "task", task=a.task, state=a.state, day=_day(None))
-    got = _reports(project)
+    got = calendar.reports(project)
     return FAILED if project and got[0]["problems"] else 0, got[0] if project else {"projects": got}
 
 
@@ -182,7 +165,7 @@ def cmd_board(a) -> tuple[int, dict]:
             raise ValueError("반응할 --post나 --comment를 적음. 댓글에는 view가 없음")
         return 0, {"written": [boards.react(target, number, by, a.react)]}
     if a.post:
-        return 0, {"written": [boards.add_comment(a.post, by, _text(a.text))]}
+        return 0, {"written": [boards.add_comment(a.post, by, _text(a.text), a.comment)]}
     if not a.title:
         raise ValueError("새 글에는 --title을 적음")
     return 0, {"written": [boards.add_post(projects.resolve(a.project), by, _one_line(a.title), _text(a.text), _day(a.date))]}
@@ -212,6 +195,43 @@ def cmd_check(a) -> tuple[int, dict]:
 
 def cmd_missing(a) -> tuple[int, dict]:
     return 0, {"missing": boards.missing(a.work, _day(a.date), store.projects())}
+
+
+def cmd_may_run(_a) -> tuple[int, dict]:
+    why = usage.held()
+    return FAILED if why else 0, {"run": not why, "why": why}
+
+
+def _given_json(empty):
+    got = json.loads(sys.stdin.read() or "null")
+    if type(got) is not type(empty):
+        raise ValueError("표준 입력의 모양이 다름")
+    return got
+
+
+def cmd_read(a) -> tuple[int, dict]:
+    if a.screen == "room" and not a.project:
+        raise ValueError("룸은 --project와 함께 읽음")
+    a.ports = _given_json([]) if a.screen == "ports" else []
+    return 0, SCREENS[a.screen](a)
+
+
+def cmd_service(a) -> tuple[int, dict]:
+    if a.to == "start":
+        return 0, services.start(a.id)
+    if not a.pid:
+        raise ValueError("끌 때는 확인한 프로세스 번호를 --pid로 적음")
+    return 0, services.stop(a.id, a.pid)
+
+
+def cmd_drawing(a) -> tuple[int, dict]:
+    if a.what == "new":
+        return 0, drawings.new(_one_line(a.title or ""), a.project or "")
+    if not a.id:
+        raise ValueError("그림 번호를 적음")
+    if a.what == "delete":
+        return 0, drawings.delete(a.id)
+    return 0, drawings.save(a.id, a.version, _given_json({})) if a.what == "save" else drawings.export(a.id, _given_json({}))
 
 
 def cmd_move(a) -> tuple[int, dict]:
@@ -286,7 +306,7 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--by", required=True, help="글쓴이")
     p.add_argument("--title")
     p.add_argument("--post", type=int, help="댓글이나 반응을 달 글")
-    p.add_argument("--comment", type=int, help="반응을 달 댓글")
+    p.add_argument("--comment", type=int, help="반응이나 답글을 달 댓글")
     p.add_argument("--react", choices=["like", "dislike", "view"])
     p.add_argument("--date")
     p = add("search", cmd_search, "기록 찾기")
@@ -302,6 +322,24 @@ def _parser() -> argparse.ArgumentParser:
     p = add("missing", cmd_missing, "그날 몫이 빠진 프로젝트")
     p.add_argument("work", choices=["weekly", "audit", "board"])
     p.add_argument("--date")
+    p = add("may-run", cmd_may_run, "예약 업무를 지금 돌려도 되는지")
+    p.add_argument("work")
+    p = add("read", cmd_read, "오마피 화면의 내용")
+    p.add_argument("screen", choices=list(SCREENS))
+    p.add_argument("--project", help="랩실에서는 연구원")
+    p.add_argument("--page", type=int, default=1)
+    p.add_argument("--item", help="달, 날짜, 번호, 문서처럼 화면 안에서 고른 것")
+    p.add_argument("--kind", choices=["notes", "principles", "records"], help="랩실 문서의 갈래")
+    p = add("service", cmd_service, "등록된 서비스 켜고 끄기")
+    p.add_argument("id")
+    p.add_argument("to", choices=["start", "stop"])
+    p.add_argument("--pid", type=int)
+    p = add("drawing", cmd_drawing, "아키텍처 그림 만들기, 저장, 산출물로 내보내기, 삭제")
+    p.add_argument("what", choices=["new", "save", "export", "delete"])
+    p.add_argument("id", nargs="?")
+    p.add_argument("--version", type=int, default=0)
+    p.add_argument("--title")
+    p.add_argument("--project")
     p = add("move", cmd_move, "ohmyPM의 기록 옮기기. --run이 없으면 세기만 함")
     p.add_argument("--run", action="store_true")
     p.add_argument("--from", dest="old_home", default=str(moving.OLD_HOME))
@@ -324,6 +362,8 @@ def _show(command: str, got: dict) -> str:
     if command == "search" and "results" in got:
         return "\n\n".join(f"{r['title']}" + (f" › {r['section']}" if r["section"] else "") + f"\n{r['path']}\n{r['body'][:400]}"
                            for r in got["results"]) or "찾은 것이 없음"
+    if command == "may-run":
+        return "\n".join(got["why"])
     if "written" in got:
         return "나중에 적힘" if got.get("later") else "적음: " + ", ".join(got["written"])
     if command == "wbs" and "tasks" in got:

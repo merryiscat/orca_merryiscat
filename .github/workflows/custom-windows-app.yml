@@ -1,0 +1,107 @@
+name: Custom Windows App
+
+# Builds this fork's desktop app by hand. Nothing is published: the installer is a run artifact.
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: custom-windows-app
+  cancel-in-progress: true
+
+jobs:
+  build-win:
+    if: github.repository != 'stablyai/orca'
+    runs-on: windows-2022
+    timeout-minutes: 90
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      JOBS: max
+      NODE_OPTIONS: --max-old-space-size=4096
+
+    steps:
+      - name: Enable parallel checkout
+        shell: bash
+        run: |
+          git config --global checkout.workers 0
+          echo 'TrackFileAccess=false' >> "$GITHUB_ENV"
+
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      # The -custom. part keeps the app from updating itself to the original's releases.
+      - name: Name this build
+        shell: bash
+        run: |
+          base="$(node -p "require('./package.json').version.split('-')[0]")"
+          echo "ORCA_LOCAL_BUILD_VERSION=$base-custom.$(date -u +%Y%m%d%H%M)" >> "$GITHUB_ENV"
+
+      - name: Setup pnpm
+        uses: pnpm/setup@v2
+        with:
+          install: false
+
+      - name: Setup Node.js
+        id: setup-node
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+
+      - name: Build desktop Rust helpers
+        shell: bash
+        run: |
+          set -euo pipefail
+          for helper in windows/build-windows-cli-launcher windows/build-windows-agent-hook build-orca-terminal-host build-orca-sidecar; do
+            node "config/scripts/native-build/$helper.mjs"
+          done
+
+      - name: Install dependencies
+        shell: bash
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm rebuild bun
+          pnpm run --if-present build:packages
+
+      - name: Prepare Windows Electron native runtime
+        uses: ./.github/actions/prepare-native-runtime
+        with:
+          native-runtime: electron
+          node-version: ${{ steps.setup-node.outputs.node-version }}
+          persist-native-cache: 'false'
+
+      - uses: ./.github/actions/install-mobile-dependencies
+
+      - name: Build app
+        shell: bash
+        run: pnpm build:release
+
+      - name: Build Bun AOT runtime asset
+        uses: ./.github/actions/build-bun-aot-runtime-asset
+
+      - name: Package
+        shell: bash
+        env:
+          ORCA_BUILD_COMMIT: ${{ github.sha }}
+          ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
+          ORCA_BUNDLED_BUN_AOT_RUNTIME: .build/bun-aot-runtime/orca-runtime-win32-x64.exe
+          ORCA_REQUIRE_BUNDLED_BUN_AOT_RUNTIME: '1'
+        run: |
+          set -euo pipefail
+          node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron
+          pnpm exec electron-builder --config config/electron-builder.config.cjs --win --publish never
+          test -s dist/orca-windows-setup.exe
+
+      - name: Keep the installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: orca-custom-windows
+          path: dist/orca-windows-setup.exe
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
