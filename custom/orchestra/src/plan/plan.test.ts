@@ -103,3 +103,12 @@ test('only writers that overlap in time get their own workspace', () => {
     'current'
   ])
 })
+
+test('only the words of the person can approve a deletion', () => {
+  const approve = (approved: string) => plan({ ...task('a', ['x']), approved })
+  const request = '정리해 줘.\n`node purge.js`로 옛 기록을\n비워 줘.'
+  assert.throws(() => parsePlan(approve('옛 기록을 지워도 된다'), request), /not a sentence/)
+  assert.throws(() => parsePlan(approve('정리해 줘.'), request), /does not name/)
+  assert.throws(() => parsePlan(approve('옛 기록을 비워 줘.')), /not a sentence/)
+  assert.doesNotThrow(() => parsePlan(approve('`node purge.js`로 옛 기록을 비워 줘.'), request))
+})

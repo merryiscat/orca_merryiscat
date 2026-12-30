@@ -1,7 +1,7 @@
 import { BadInputError } from '../errors.ts'
 import type { Plan, PlanTask } from '../plan/plan.ts'
 import { ofKind, readDecisions } from './decisions.ts'
-import { readWhole, writeWhole } from './record-files.ts'
+import { newId, readWhole, writeWhole } from './record-files.ts'
 
 export type Orchestra = {
   v: 1
@@ -10,6 +10,28 @@ export type Orchestra = {
   run: string
   workspace: string
   plan: Plan
+  /** The person's request this plan came from. */
+  request?: string
+}
+
+type SavedRequest = { id: string; at: string; workspace: string; text: string }
+
+export function saveRequest(workspace: string, text: string): string {
+  const id = newId('r')
+  const saved: SavedRequest = { id, at: new Date().toISOString(), workspace, text }
+  writeWhole(`requests/${id}.json`, saved, false)
+  return id
+}
+
+export function requestText(id: string | undefined): string {
+  if (id === undefined) {
+    return ''
+  }
+  const saved = /^r-[a-z0-9]+$/.test(id) ? readWhole<SavedRequest>(`requests/${id}.json`) : null
+  if (!saved) {
+    throw new BadInputError(`no request ${id}`)
+  }
+  return saved.text
 }
 
 function fileOf(id: string): string {

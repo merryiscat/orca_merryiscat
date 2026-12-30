@@ -3,7 +3,7 @@ import { ASK_KINDS, type AskKind } from '../settings/orchestra-settings.ts'
 /** Read before Jev is asked, so text inside a question cannot talk its way past them. */
 const WORDS: Record<AskKind, RegExp> = {
   delete:
-    /삭제|지우|지운|지울|지워|강제\s*(?:로\s*)?푸시|초기화|날려|비워도|\b(?:delet\w*|drop(?:ping)?\s+(?:the\s+)?\w+|truncate|purge|wipe|eras\w+)\b|\brm\s+-|force[\s-]*push|push\s+(?:--force|-f)\b|reset\s+--hard/i,
+    /삭제|지우|지운|지울|지워|강제\s*(?:로\s*)?푸시|초기화|날려|날린|비우|비운|비울|비워|\b(?:delet\w*|drop(?:ping)?\s+(?:the\s+)?\w+|truncate|purge|wipe|eras\w+)\b|\brm\s+-|force[\s-]*push|push\s+(?:--force|-f)\b|reset\s+--hard/i,
   deploy:
     /배포|릴리[스즈]|출시|게시할|운영\s*(?:서버|환경|에\s)|프로덕션|\b(?:deploy\w*|releas(?:e|ing)|publish\w*|production)\b/i,
   payment:
