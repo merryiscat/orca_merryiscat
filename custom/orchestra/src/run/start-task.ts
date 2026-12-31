@@ -1,7 +1,7 @@
 import { assignTask, type AssignDecision } from '../assign-task.ts'
 import { NotNowError } from '../errors.ts'
 import { loadJevSettings } from '../judge/jev-settings.ts'
-import { isWriter, placementOf, type PlanTask } from '../plan/plan.ts'
+import { isWriter, placementOf, type Placement, type PlanTask } from '../plan/plan.ts'
 import {
   appendDecision,
   currentDispatch,
@@ -107,7 +107,9 @@ async function placeArgs(
         '--base-branch',
         await baseBranch(orchestra.workspace)
       ]
-  return ['--worktree', where, '--name', name, ...from, '--setup', 'run']
+  // Only where Orca shows it: the recorded `where` still decides what merges into the conductor.
+  const shown: Placement = task.repo ? 'new-top-level' : 'new-child'
+  return ['--worktree', shown, '--name', name, ...from, '--setup', 'run']
 }
 
 /** Two workers in one workspace would overwrite each other. */
