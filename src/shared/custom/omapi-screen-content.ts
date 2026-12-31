@@ -90,7 +90,9 @@ export const OMAPI_CONTENT = {
           name: z.string(),
           state: z.enum(['missing', 'undrawn', 'locked', 'ready', 'off']),
           date: z.string(),
-          path: z.string()
+          path: z.string(),
+          // Older servers leave it out.
+          stage: z.number().default(-1)
         })
       ),
       audits: z.array(auditBrief)

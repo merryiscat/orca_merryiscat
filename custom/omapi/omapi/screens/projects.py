@@ -9,6 +9,7 @@ from omapi.rules import deliverables, drawings, next_task, progress, wbs
 from omapi.screens import calendar, reports, sessions
 
 NEXT_SHOWN, DONE_SHOWN = 6, 6
+DESIGN_STAGE = next(progress.PHASE_NAMES.index(stage) for stage, key, *_ in deliverables.ITEMS if key == "design")
 
 
 def listing() -> list[dict]:
@@ -40,10 +41,11 @@ def _docs(project: str, now: dict) -> list[dict]:
         if not file and r.get("later"):
             continue
         out.append({"name": r["what"].partition(" — ")[0], "state": "missing" if not file else "locked" if r.get("locked") else
-                    "ready" if r["status"] == "ok" else "off", "date": _changed(Path(project, file)) if file else "", "path": file})
+                    "ready" if r["status"] == "ok" else "off", "date": _changed(Path(project, file)) if file else "", "path": file,
+                    "stage": progress.PHASE_NAMES.index(r["stage"])})
     pictures = [{"name": f"아키텍처 구성도 · {d['name']}", "state": "ready", "date": _changed(Path(project, d["path"])),
-                 "path": d["path"]} for d in drawings.listing(project)]
-    return out + (pictures or [{"name": "아키텍처 구성도", "state": "undrawn", "date": "", "path": ""}])
+                 "path": d["path"], "stage": DESIGN_STAGE} for d in drawings.listing(project)]
+    return out + (pictures or [{"name": "아키텍처 구성도", "state": "undrawn", "date": "", "path": "", "stage": DESIGN_STAGE}])
 
 
 def _tasks(tasks: list[dict]) -> dict:
