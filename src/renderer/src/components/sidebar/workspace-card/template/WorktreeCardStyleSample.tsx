@@ -4,7 +4,6 @@ import { agentStateLabel } from '@/lib/agent-status/presentation/agent-state-lab
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { ReviewIcon } from '@/components/github/review-status-icon'
 import { RepoMarkView } from '@/components/repo/RepoMark'
-import { Badge } from '@/components/ui/badge'
 import { TruncatedSidebarLabel } from '@/components/ui/truncated-sidebar-label'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -88,7 +87,12 @@ const SAMPLE_PARTS: Readonly<Record<string, CardInlineElement<SampleCard>['rende
         appearance={{ icon: { type: 'letters', text: 'ST' }, color: 'var(--muted-foreground)' }}
       />
     ),
-  ProjectNameBadge: () => <Badge variant="projectName">{PROJECT}</Badge>,
+  ProjectTitle: () => (
+    <span className="block min-w-0 truncate text-[13px] leading-5 text-foreground">{PROJECT}</span>
+  ),
+  WorkspaceName: (_props, _children, { title }) => (
+    <span className="block min-w-0 truncate text-2xs leading-4 text-foreground/75">{title}</span>
+  ),
   Branch: () => branch,
   IdentityLabel: () => branch,
   Indicators: () => <ReviewIcon review={REVIEW} className="size-3.5" />,

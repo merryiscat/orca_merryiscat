@@ -1,0 +1,25 @@
+/* main.css already dims a sleeping card's text; these dim its colored marks with it. */
+[data-worktree-card-surface] > [data-worktree-sleeping-dim] {
+  [data-window-marker-avatar] {
+    opacity: 0.4;
+  }
+
+  [data-worktree-title-pr-slot] {
+    opacity: 0.75;
+  }
+}
+
+/* Read or pointed at, a sleeping card gets its text back; its marks and moon still say it sleeps. */
+[data-worktree-card-surface]:is(:hover, [data-worktree-card-active], [data-worktree-card-selected])
+  > [data-worktree-sleeping-dim],
+[data-worktree-card-surface] > [data-worktree-sleeping-dim]:has(.worktree-card-unread-title) {
+  color: inherit;
+  --foreground: inherit;
+  --muted-foreground: inherit;
+  --muted: inherit;
+  --border: inherit;
+
+  [data-window-marker-avatar] {
+    opacity: 0.75;
+  }
+}

@@ -216,14 +216,6 @@ export const badgeOff260 = cardListFixture({
   projectBadge: false
 })
 export const prFocused260 = cardListFixture({ repos: ZH_REPOS, width: 260, v2: false })
-export const popoverFromName = defineFixture({
-  ...badgeOff260,
-  width: 580,
-  interact: async (frame) => {
-    frame.querySelector<HTMLButtonElement>('[data-worktree-card-project-name]')?.click()
-    await new Promise((resolve) => setTimeout(resolve, 250))
-  }
-})
 
 function cardDisplayMenuFixture({
   prFocused = false,
