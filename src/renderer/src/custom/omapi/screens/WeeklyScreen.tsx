@@ -1,4 +1,5 @@
 import type React from 'react'
+import { MessageSquare } from 'lucide-react'
 import { OMAPI_CONTENT, type OmapiContent } from '#shared/custom/omapi-screen-content'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { useBotNeedsYouItems } from '@/components/bots/hosts/use-bot-needs-you-items'
@@ -7,9 +8,11 @@ import { RailPageToolbar, RailPageViews } from '@/components/rail-page/RailPageT
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
-import { OmapiBotPane } from '../OmapiBotPane'
+import { OmapiBotPane, OmapiSidePane } from '../OmapiBotPane'
+import { OmapiNewBot } from '../OmapiNewBot'
+import { OmapiQuestions } from '../OmapiQuestions'
 import { OmapiEmpty, OmapiReadBody } from '../OmapiReadState'
-import { useOmapiBots } from '../omapi-bots'
+import { projectBotName, useOmapiBots, writeInBotBox } from '../omapi-bots'
 import {
   BulletList,
   OmapiFold,
@@ -71,46 +74,76 @@ function ShareCard({ share }: { share: Share }): React.JSX.Element {
   )
 }
 
+export function WeeklyChecks({
+  questions,
+  open,
+  closed,
+  onWrite
+}: {
+  questions: React.ComponentProps<typeof OmapiQuestions>['items']
+  open: readonly string[]
+  closed: readonly string[]
+  /** Left out while the project has no bot to write to. */
+  onWrite?: (text: string) => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <>
+      {onWrite ? <OmapiQuestions items={questions} onWrite={onWrite} /> : null}
+      <OmapiSection title={t('custom.omapi.openChecks', 'Still to check')}>
+        {!open.length ? (
+          <p className="text-sm text-muted-foreground">{t('custom.omapi.none', 'None')}</p>
+        ) : onWrite ? (
+          <div className="flex flex-col gap-1.5">
+            {[...new Set(open)].map((line) => (
+              <Button
+                key={line}
+                variant="outline"
+                size="choice-row"
+                className="min-h-9 has-[>svg]:px-3"
+                onClick={() => onWrite(`[${line}] `)}
+              >
+                <span className="min-w-0 flex-1 break-words">{line}</span>
+                <MessageSquare className="text-muted-foreground" />
+              </Button>
+            ))}
+          </div>
+        ) : (
+          <BulletList lines={open} />
+        )}
+        {closed.length ? (
+          <OmapiFold title={t('custom.omapi.closedChecks', 'Closed checks')}>
+            <BulletList lines={closed} />
+          </OmapiFold>
+        ) : null}
+      </OmapiSection>
+    </>
+  )
+}
+
 function OneProject({
   one,
+  day,
   target
 }: {
   one: NonNullable<Weekly['one']>
+  day?: string
   target: RuntimeClientTarget
 }): React.JSX.Element {
   const t = useTranslate()
-  const bot = useOmapiBots(target).ofProject(one)
+  const bots = useOmapiBots(target)
+  const bot = bots.ofProject(one)
   const { read } = useBotNeedsYouItems(bot)
-  const open = [
-    ...(read?.items ?? []).map((item) => item.question?.gist ?? item.title),
-    ...one.open
-  ]
+  const botLabel = t('custom.omapi.projectBot', 'Project bot')
   return (
     <>
       <OmapiScroll>
-        <OmapiSection
-          title={t('custom.omapi.openChecks', 'Still to check')}
-          actions={
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => appStoreActions.openOmapiPage({ screen: 'room', project: one.path })}
-            >
-              {t('custom.omapi.openRoom', 'Open room')}
-            </Button>
-          }
-        >
-          {open.length ? (
-            <BulletList lines={open} />
-          ) : (
-            <p className="text-sm text-muted-foreground">{t('custom.omapi.none', 'None')}</p>
-          )}
-          {one.closed.length ? (
-            <OmapiFold title={t('custom.omapi.closedChecks', 'Closed checks')}>
-              <BulletList lines={one.closed} />
-            </OmapiFold>
-          ) : null}
-        </OmapiSection>
+        <WeeklyChecks
+          questions={read?.items ?? []}
+          open={one.open}
+          closed={one.closed}
+          onWrite={bot ? (text) => void writeInBotBox(bot, text) : undefined}
+        />
         {one.share ? (
           <ShareCard share={one.share} />
         ) : (
@@ -119,7 +152,18 @@ function OneProject({
           </p>
         )}
       </OmapiScroll>
-      {bot ? <OmapiBotPane bot={bot} target={target} /> : null}
+      {bot ? (
+        <OmapiBotPane bot={bot} target={target} />
+      ) : (
+        <OmapiSidePane label={botLabel} title={botLabel}>
+          <OmapiNewBot
+            target={target}
+            name={projectBotName(one)}
+            projectId={bots.projectIdOf(one)}
+            back={{ screen: 'weekly', project: one.path, item: day }}
+          />
+        </OmapiSidePane>
+      )}
     </>
   )
 }
@@ -200,7 +244,7 @@ export function WeeklyScreen({
                 ))}
               </OmapiSideNav>
               {content.one ? (
-                <OneProject key={content.one.path} one={content.one} target={target} />
+                <OneProject key={content.one.path} one={content.one} day={day} target={target} />
               ) : (
                 <Overall shares={content.overall} />
               )}
