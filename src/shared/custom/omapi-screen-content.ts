@@ -182,11 +182,6 @@ export const OMAPI_CONTENT = {
         .nullable()
     })
   ),
-  agents: lazyZodSchema(() =>
-    z.object({
-      rows: z.array(project.extend({ points: z.number(), lessons: z.array(z.string()) }))
-    })
-  ),
   lab: lazyZodSchema(() =>
     z.object({
       researchers: z.array(z.object({ id: z.string(), name: z.string() })),
