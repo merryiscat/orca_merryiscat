@@ -11,7 +11,8 @@ import { holdForDaemonProtocol } from './updater-daemon-protocol-hold'
 import { resolveHostPinnedRemoteTarget } from './updater-pinned-remote-target'
 import { managesUpdates } from './updater-release-policy'
 import { getReleaseDownloadUrl } from './updater-release-readiness'
-import { isMerryApp, MERRY_UPDATE_FEED } from '#shared/custom/merry-app'
+import { isMerryApp } from '#shared/custom/merry-app'
+import { MERRY_UPDATE_FEED } from '#shared/custom/merry-release'
 
 /** Picks the release a check looks at and pins the feed to its tag. */
 export class ReleaseFeedPin {

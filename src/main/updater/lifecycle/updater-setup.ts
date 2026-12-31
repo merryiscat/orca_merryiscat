@@ -43,7 +43,8 @@ import type {
   UpdateInstallTrigger
 } from './updater-state'
 import { resolveWindowsUpdateInstallDirectory } from './windows-update-install-directory'
-import { isMerryApp, isMerryBuild, MERRY_UPDATE_FEED } from '#shared/custom/merry-app'
+import { isMerryApp } from '#shared/custom/merry-app'
+import { MERRY_UPDATE_FEED, isMerryBuild } from '#shared/custom/merry-release'
 
 export type UpdaterSetupOptions = UpdateNudgeStore &
   UpdaterSettingsSource & {

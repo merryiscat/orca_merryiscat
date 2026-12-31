@@ -5,7 +5,7 @@ import { NoticeCloseButton } from '../../ui/notice-close-button'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-import { shownAppVersion } from '#shared/custom/merry-app'
+import { shownAppVersion } from '#shared/custom/merry-release'
 
 function isAnimatedGif(url: string | undefined): boolean {
   return typeof url === 'string' && url.toLowerCase().endsWith('.gif')

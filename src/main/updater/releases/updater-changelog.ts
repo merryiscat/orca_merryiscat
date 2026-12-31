@@ -1,7 +1,7 @@
 import { mainSessionFetch } from '../../network/main-session-fetch'
 import type { ChangelogData } from '#shared/updater/update-status-types'
 import { compareVersions } from './updater-fallback'
-import { isMerryBuild } from '#shared/custom/merry-app'
+import { isMerryBuild } from '#shared/custom/merry-release'
 
 type ChangelogEntry = {
   version: string

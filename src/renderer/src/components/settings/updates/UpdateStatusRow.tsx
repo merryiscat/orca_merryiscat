@@ -11,7 +11,6 @@ import {
 } from '@/app-shell/updates/update-check-click-options'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { cn } from '@/lib/class-names'
-import { getReleaseNotesUrlForVersion } from '../../../../../shared/updater/release-channel'
 import type { UpdateStatus } from '../../../../../shared/updater/update-status-types'
 import { formatUpdateDelayDate } from './update-delay-copy'
 import type { UpdateStatusLine, UpdateStatusRowModel } from './update-status-row-model'
@@ -19,7 +18,8 @@ import { UpdateStatusDetails } from './UpdateStatusDetails'
 import { detailsText } from './update-status-details-text'
 import { runUpdateCheck } from './run-update-check'
 import { hasTranslatedUpdaterMessage } from '@/app-shell/updates/updater-message-copy'
-import { MERRY_APP, shownAppVersion } from '#shared/custom/merry-app'
+import { MERRY_APP } from '#shared/custom/merry-app'
+import { getReleaseNotesUrlForVersion, shownAppVersion } from '#shared/custom/merry-release'
 
 // Intl formatter caches key on option identity, so this must be a module constant.
 const PERCENT_FORMAT: Intl.NumberFormatOptions = { style: 'percent', maximumFractionDigits: 0 }

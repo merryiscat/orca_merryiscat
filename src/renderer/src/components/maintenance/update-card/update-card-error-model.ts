@@ -6,11 +6,11 @@ import {
   isWindowsSignatureCheckUnavailableFailure,
   isWindowsSignatureMismatchFailure
 } from '#shared/updater/updater-windows-signature-check'
-import { getReleaseNotesUrlForVersion } from '#shared/updater/release-channel'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { updaterMessageText } from '@/app-shell/updates/updater-message-copy'
 import { isHttp2ProtocolError } from './update-card-visibility'
+import { getReleaseNotesUrlForVersion } from '#shared/custom/merry-release'
 
 export function buildUpdateCardErrorModel(
   {
