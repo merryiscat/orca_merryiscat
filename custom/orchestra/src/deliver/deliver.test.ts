@@ -78,6 +78,7 @@ else if (command === 'worker-list') {
   const lines = fs.readFileSync(${JSON.stringify(workers)}, 'utf8').split('\\n').filter(Boolean)
   ok({ workers: lines.map((line) => JSON.parse(line)) })
 }
+else if (command === 'worker-stop') ok({ state: 'stopped' })
 else if (command === 'worker-release') ok({ state: 'released' })
 else if (command === 'agent list' && !placeOf(flag('--worktree'))) fail('selector_not_found')
 else if (command === 'agent list') ok({ agents: JSON.parse(fs.readFileSync(${JSON.stringify(agents)}, 'utf8')) })
@@ -461,6 +462,36 @@ test('separate work stays until its pull request is merged and nobody touches it
   assert.equal(await tidyWhile('MERGED', approved), false)
 })
 
+/** What was asked of Orca to close, as `<command> <task>`. */
+function closings(): string[] {
+  const started = ofKind(readDecisions(orchestra.id), 'started')
+  return ['worker-stop', 'worker-release'].flatMap((command) =>
+    called(`orchestration ${command}`).map((args) => {
+      const dispatch = args[args.indexOf('--dispatch') + 1]
+      return `${command} ${started.find((one) => one.dispatch === dispatch)?.task ?? dispatch}`
+    })
+  )
+}
+
+test('an end with something left stops no worker still at its unfinished task', async () => {
+  planFor(...['passed', 'working', 'reported'].map((id) => one(id, id)))
+  await startAndApprove('passed')
+  await startTask(orchestra, task('working'))
+  await startTask(orchestra, task('reported'))
+  const rows = readFileSync(workers, 'utf8')
+  const [passed = '', working = '', reported = ''] = rows.split('\n')
+  const atWork = (row: string): string => row.replace('"succeeded"', '"ready"')
+  writeFileSync(workers, [atWork(passed), atWork(working), reported].join('\n'))
+  await finishOrchestra(orchestra, report)
+  assert.deepEqual(closings(), ['worker-stop passed', 'worker-release reported'])
+  assert.ok(existsSync(child('working')))
+
+  writeFileSync(calls, '')
+  writeFileSync(workers, working)
+  await tidyOrchestra(orchestra)
+  assert.deepEqual(closings(), ['worker-release working'])
+})
+
 test('a worker the records do not name is neither closed nor swept away', async () => {
   planFor(one('a', 'a'), one('b', 'b'))
   await startAndApprove('a', 'b')
@@ -475,12 +506,7 @@ test('a worker the records do not name is neither closed nor swept away', async 
   rerun('a', 'ctx_elsewhere', workspace)
   rerun('b', 'ctx_inside', child('b'))
   await finishOrchestra(orchestra, report)
-  const closed = [...called('orchestration worker-stop'), ...called('orchestration worker-release')]
-  const started = ofKind(readDecisions(orchestra.id), 'started').map(({ dispatch }) => dispatch)
-  assert.deepEqual(
-    closed.map((args) => args[args.indexOf('--dispatch') + 1]),
-    started
-  )
+  assert.deepEqual(closings(), ['worker-release a', 'worker-release b'])
   assert.deepEqual([existsSync(child('a')), existsSync(child('b'))], [false, true])
 })
 

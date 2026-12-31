@@ -136,9 +136,9 @@ async function workersOf(orcaRun: string): Promise<OrcaResult[]> {
 }
 
 /** Returns why the agent is still there, or null once it is closed. */
-async function closeAgent(id: string, standing: unknown): Promise<string | null> {
+async function closeAgent(id: string, settled: boolean): Promise<string | null> {
   const dispatch = ['--dispatch', id]
-  if (!SETTLED.includes(String(standing))) {
+  if (!settled) {
     const { state, alreadySettled } = await orca(['orchestration', 'worker-stop', ...dispatch])
     if (alreadySettled !== true) {
       return state === 'stopped' ? null : String(state)
@@ -305,6 +305,11 @@ async function closeWorkers(
     if (terminalState === 'released' || (task !== undefined && open.has(task))) {
       continue
     }
+    const settled = SETTLED.includes(String(state))
+    if (task !== undefined && !settled && isUnfinished(records, task)) {
+      // An end with something left can come while its worker is still at it; a later tidy closes it.
+      continue
+    }
     if (task === undefined) {
       // Not this orchestra's to close, and removing the workspace would close it too.
       if (typeof terminalState === 'string') {
@@ -312,7 +317,7 @@ async function closeWorkers(
       }
       continue
     }
-    const why = await closeAgent(id, state).catch(reasonOf)
+    const why = await closeAgent(id, settled).catch(reasonOf)
     if (why === null) {
       if (!tidied.stopped.includes(task)) {
         tidied.stopped.push(task)
