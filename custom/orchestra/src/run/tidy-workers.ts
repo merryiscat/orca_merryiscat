@@ -5,8 +5,9 @@ import { promisify } from 'node:util'
 import { NotNowError } from '../errors.ts'
 import { isPassed, ofKind, readDecisions, type DecisionRecord } from '../records/decisions.ts'
 import type { Orchestra } from '../records/orchestras.ts'
+import { readReviews, reviewsOf } from '../records/reviews.ts'
 import { git, gitSucceeds, headCommit } from './git.ts'
-import { isRecord, orca, OrcaError, textField, type OrcaResult } from './orca-command.ts'
+import { isRecord, orca, OrcaError, type OrcaResult } from './orca-command.ts'
 
 const run = promisify(execFile)
 
@@ -15,9 +16,13 @@ export type Tidied = {
   /** Tasks whose agents this closed. */
   stopped: string[]
   removed: { workspace: string; branch: string }[]
+  /** Orca took these on but had not finished when it answered. */
+  removing: string[]
   kept: { workspace: string; why: string }[]
   /** Agents that could not be closed. */
   failed: { task: string; why: string }[]
+  /** What cut it short. Everything above still happened. */
+  error?: string
 }
 
 const SETTLED = ['succeeded', 'failed', 'stopped', 'abandoned']
@@ -29,7 +34,7 @@ function folderOf(workspace: string): string {
   return resolve(workspace.split('::').at(-1) ?? workspace)
 }
 
-export function reasonOf(error: unknown): string {
+function reasonOf(error: unknown): string {
   const text = error instanceof Error ? error.message : 'unknown'
   try {
     const reply: unknown = JSON.parse(text)
@@ -52,50 +57,29 @@ function openTasks(records: Records): Set<string> {
   return new Set(begun.filter((task) => !isPassed(records, task)))
 }
 
-/** The workers this orchestra started; others in its run are not its to close. */
-async function ownWorkers(
-  orchestra: Orchestra,
-  records: Records
-): Promise<{ task: string; worker: OrcaResult }[]> {
-  const byDispatch = new Map(
-    records.flatMap((record): [string, string][] =>
-      record.kind === 'started' || record.kind === 'follow_up'
-        ? [[record.dispatch, record.task]]
-        : []
-    )
-  )
-  const byOrcaTask = new Map(
-    ofKind(records, 'assign').map(({ orcaTask, task }) => [orcaTask, task])
-  )
-  const found: { task: string; worker: OrcaResult }[] = []
+async function workersOf(orcaRun: string): Promise<OrcaResult[]> {
+  const found: OrcaResult[] = []
   let page: string[] = []
   do {
     const reply = await orca([
       'orchestration',
       'worker-list',
       '--run',
-      orchestra.run,
+      orcaRun,
       '--limit',
       '100',
       ...page
     ])
-    for (const worker of (Array.isArray(reply.workers) ? reply.workers : []).filter(isRecord)) {
-      const task =
-        byDispatch.get(textField(worker, 'dispatchId')) ??
-        byOrcaTask.get(textField(worker, 'taskId'))
-      if (task !== undefined) {
-        found.push({ task, worker })
-      }
-    }
+    found.push(...(Array.isArray(reply.workers) ? reply.workers : []).filter(isRecord))
     page = typeof reply.nextCursor === 'string' ? ['--cursor', reply.nextCursor] : []
   } while (page.length > 0)
   return found
 }
 
 /** Returns why the agent is still there, or null once it is closed. */
-async function closeAgent(worker: OrcaResult): Promise<string | null> {
-  const dispatch = ['--dispatch', textField(worker, 'dispatchId')]
-  if (!SETTLED.includes(String(worker.state))) {
+async function closeAgent(id: string, standing: unknown): Promise<string | null> {
+  const dispatch = ['--dispatch', id]
+  if (!SETTLED.includes(String(standing))) {
     const { state, alreadySettled } = await orca(['orchestration', 'worker-stop', ...dispatch])
     if (alreadySettled !== true) {
       return state === 'stopped' ? null : String(state)
@@ -111,9 +95,9 @@ async function closeAgent(worker: OrcaResult): Promise<string | null> {
   return closed ? null : String(reason ?? state)
 }
 
-/** Each workspace made for this orchestra, with the tasks that ran in it. */
-function madeWorkspaces(orchestra: Orchestra, records: Records): Map<string, Set<string>> {
-  const made = new Map<string, Set<string>>()
+/** Each workspace made for this orchestra, with the task it was made for. */
+function madeWorkspaces(orchestra: Orchestra, records: Records): Map<string, string> {
+  const made = new Map<string, string>()
   for (const { id, task, where } of ofKind(records, 'assign')) {
     const workspace = ofKind(records, 'started').find(({ of }) => of === id)?.used.workspace
     if ((where !== 'new-child' && where !== 'new-top-level') || !workspace) {
@@ -121,7 +105,7 @@ function madeWorkspaces(orchestra: Orchestra, records: Records): Map<string, Set
     }
     const path = folderOf(workspace)
     if (path !== resolve(orchestra.workspace)) {
-      made.set(path, (made.get(path) ?? new Set()).add(task))
+      made.set(path, task)
     }
   }
   return made
@@ -136,20 +120,8 @@ async function pullRequestOf(path: string, url: string): Promise<Record<string, 
   return isRecord(reply) ? reply : {}
 }
 
-/** Returns null only when nothing would be lost with the workspace; anything unproven is a reason. */
-async function reasonToKeep(
-  orchestra: Orchestra,
-  records: Records,
-  path: string,
-  tasks: ReadonlySet<string>
-): Promise<string | null> {
-  if ((await git(path, 'branch', '--show-current')) === '') {
-    return 'it is not on a branch'
-  }
-  // Named outright: a person's git settings can leave new files out of the status.
-  if ((await git(path, 'status', '--porcelain', '--untracked-files=normal')) !== '') {
-    return 'it has uncommitted changes'
-  }
+/** Why this folder is not, or may not stay, exactly the approved commit. */
+async function changedSince(path: string, commit: string): Promise<string | null> {
   const { agents } = await orca(['agent', 'list', '--worktree', `path:${path}`])
   if (!Array.isArray(agents)) {
     return 'its agents could not be listed'
@@ -157,84 +129,182 @@ async function reasonToKeep(
   if (agents.some((agent) => !isRecord(agent) || agent.state !== 'done')) {
     return 'an agent is still at work in it'
   }
-  const commit = await headCommit(path)
-  const pr = ofKind(records, 'pr').findLast(({ unit }) => tasks.has(unit))
+  if ((await git(path, 'branch', '--show-current')) === '') {
+    return 'it is not on a branch'
+  }
+  // Also tells it from another workspace opened later at the same path.
+  if ((await headCommit(path)) !== commit) {
+    return 'its last commit is not the one that passed review'
+  }
+  // Named outright: a person's git settings can leave new files out of the status.
+  if ((await git(path, 'status', '--porcelain', '--untracked-files=normal')) !== '') {
+    return 'it has uncommitted changes'
+  }
+  // assume-unchanged (lowercase) and skip-worktree (S) keep edits out of any status.
+  if (/^[a-zS] /m.test(await git(path, 'ls-files', '-v'))) {
+    return 'git is told to ignore changes to some of its files'
+  }
+  return null
+}
+
+/** Judged by what was recorded, not by where the conductor's folder stands now. */
+async function notMerged(
+  records: Records,
+  path: string,
+  task: string,
+  commit: string
+): Promise<string | null> {
+  const pr = ofKind(records, 'pr').findLast(({ unit }) => unit === task)
   if (pr) {
     const { state, headRefOid } = await pullRequestOf(path, pr.url)
-    if (state !== 'MERGED') {
-      return `its pull request is not merged: ${pr.url}`
-    }
-    if (headRefOid === commit) {
-      return null
-    }
+    return state === 'MERGED' && headRefOid === commit
+      ? null
+      : `its pull request is not merged at this commit: ${pr.url}`
   }
-  const { workspace } = orchestra
-  const merged =
-    (await git(workspace, 'branch', '--show-current')) !== '' &&
-    (await gitSucceeds(workspace, 'merge-base', '--is-ancestor', commit, 'HEAD'))
-  return merged ? null : 'it has commits that are not merged'
+  const merged = ofKind(records, 'merged').findLast(({ ok, tasks }) => ok && tasks.includes(task))
+  const inside =
+    merged !== undefined &&
+    (await gitSucceeds(path, 'merge-base', '--is-ancestor', commit, merged.commit))
+  return inside ? null : 'it has commits that are not merged'
+}
+
+/** Returns null only when nothing would be lost with the workspace; anything unproven is a reason. */
+async function reasonToKeep(
+  orchestra: Orchestra,
+  records: Records,
+  path: string,
+  task: string
+): Promise<string | null> {
+  const review = reviewsOf(readReviews(orchestra.id), 'review').findLast((r) => r.task === task)
+  const commit = review?.verdict === 'pass' && isPassed(records, task) ? review.commit : null
+  if (commit === null) {
+    return 'its work has not passed review'
+  }
+  return (
+    (await changedSince(path, commit)) ??
+    (await notMerged(records, path, task, commit)) ??
+    // Again, right before the removal: looking up a pull request takes a while.
+    (await changedSince(path, commit))
+  )
 }
 
 /** Never forced: Orca refuses again whatever changed since the check. */
-async function removeWorkspace(path: string): Promise<string> {
+async function removeWorkspace(path: string, tidied: Tidied): Promise<void> {
   const reply = await orca(['worktree', 'rm', '--worktree', `path:${path}`, '--delete-branch'])
-  if (reply.removed !== true && reply.removing !== true) {
+  if (reply.removing === true) {
+    tidied.removing.push(path)
+  } else if (reply.removed === true) {
+    const branch = reply.branchDeleteOutcome
+    tidied.removed.push({
+      workspace: path,
+      branch: typeof branch === 'string' ? branch : 'unknown'
+    })
+  } else {
     throw new OrcaError('Orca did not confirm the removal')
   }
-  return typeof reply.branchDeleteOutcome === 'string' ? reply.branchDeleteOutcome : 'unknown'
 }
 
-/** Closes what a reported orchestra left open, and removes its workspaces whose work is merged. */
-export async function tidyOrchestra(orchestra: Orchestra): Promise<Tidied> {
-  const records = readDecisions(orchestra.id)
-  if (ofKind(records, 'done').length === 0) {
-    throw new NotNowError(`${orchestra.id} is not done yet; done tidies up by itself`)
-  }
+/** Returns the workspaces that must stay because of who is still in them, and why. */
+async function closeWorkers(
+  orchestra: Orchestra,
+  records: Records,
+  tidied: Tidied
+): Promise<Map<string, string>> {
   const open = openTasks(records)
-  const stopped = new Set<string>()
-  const held = new Set<string>()
-  const tidied: Tidied = { stopped: [], removed: [], kept: [], failed: [] }
-  for (const { task, worker } of await ownWorkers(orchestra, records)) {
-    if (open.has(task) || worker.terminalState === 'released') {
+  const tasks = new Map(
+    records.flatMap((record): [string, string][] =>
+      record.kind === 'started' || record.kind === 'follow_up'
+        ? [[record.dispatch, record.task]]
+        : []
+    )
+  )
+  const held = new Map<string, string>()
+  for (const { dispatchId, state, terminalState, workspace } of await workersOf(orchestra.run)) {
+    const id = String(dispatchId)
+    const task = tasks.get(id)
+    const hold = (why: string): unknown =>
+      typeof workspace === 'string' && held.set(folderOf(workspace), why)
+    if (terminalState === 'released' || (task !== undefined && open.has(task))) {
       continue
     }
-    const why = await closeAgent(worker).catch(reasonOf)
+    if (task === undefined) {
+      // Not this orchestra's to close, and removing the workspace would close it too.
+      if (typeof terminalState === 'string') {
+        hold('a worker this orchestra did not record is open in it')
+      }
+      continue
+    }
+    const why = await closeAgent(id, state).catch(reasonOf)
     if (why === null) {
-      stopped.add(task)
+      if (!tidied.stopped.includes(task)) {
+        tidied.stopped.push(task)
+      }
       continue
     }
     tidied.failed.push({ task, why })
     // Any other agent is left to Orca, which removes nothing under one it cannot prove gone.
-    if (HELD.test(why) && typeof worker.workspace === 'string') {
-      held.add(folderOf(worker.workspace))
+    if (HELD.test(why)) {
+      hold('the person keeps its agent open')
     }
   }
-  tidied.stopped = [...stopped]
+  return held
+}
 
-  for (const [workspace, tasks] of madeWorkspaces(orchestra, records)) {
-    const keep = (why: string): number => tidied.kept.push({ workspace, why })
-    if (!existsSync(workspace)) {
-      const known = await orca(['worktree', 'show', '--worktree', `path:${workspace}`]).catch(
-        () => null
-      )
-      if (known) {
-        keep('its folder cannot be read from here')
-      }
-    } else if ([...tasks].some((task) => open.has(task))) {
-      keep('its task is not finished')
-    } else if (held.has(workspace)) {
-      keep('the person keeps its agent open')
-    } else {
-      const why = await reasonToKeep(orchestra, records, workspace, tasks).catch(reasonOf)
-      if (why !== null) {
-        keep(why)
-        continue
-      }
-      await removeWorkspace(workspace).then(
-        (branch) => tidied.removed.push({ workspace, branch }),
-        (error: unknown) => keep(reasonOf(error))
-      )
+/** Returns why the workspace stays, or null once it is gone. */
+async function settleWorkspace(
+  orchestra: Orchestra,
+  records: Records,
+  path: string,
+  task: string,
+  stays: string | undefined,
+  tidied: Tidied
+): Promise<string | null> {
+  if (!existsSync(path)) {
+    // Already gone, unless Orca still knows it, as on another machine.
+    return orca(['worktree', 'show', '--worktree', `path:${path}`]).then(
+      () => 'its folder cannot be read from here',
+      () => null
+    )
+  }
+  const why = stays ?? (await reasonToKeep(orchestra, records, path, task))
+  if (why === null) {
+    await removeWorkspace(path, tidied)
+  }
+  return why
+}
+
+/** Never throws: what was done before a failure is still told. */
+export async function tidyUp(orchestra: Orchestra): Promise<Tidied> {
+  const tidied: Tidied = { stopped: [], removed: [], removing: [], kept: [], failed: [] }
+  const unseen = new Set<string>()
+  try {
+    const records = readDecisions(orchestra.id)
+    const made = madeWorkspaces(orchestra, records)
+    for (const path of [...made.keys()].filter((path) => existsSync(path))) {
+      unseen.add(path)
     }
+    const held = await closeWorkers(orchestra, records, tidied)
+    for (const [workspace, task] of made) {
+      const stays = held.get(workspace)
+      const why = await settleWorkspace(orchestra, records, workspace, task, stays, tidied).catch(
+        reasonOf
+      )
+      unseen.delete(workspace)
+      if (why !== null) {
+        tidied.kept.push({ workspace, why })
+      }
+    }
+  } catch (error) {
+    tidied.error = reasonOf(error)
+    tidied.kept.push(...[...unseen].map((workspace) => ({ workspace, why: 'not looked at' })))
   }
   return tidied
+}
+
+/** Closes what a reported orchestra left open, and removes its workspaces whose work is merged. */
+export async function tidyOrchestra(orchestra: Orchestra): Promise<Tidied> {
+  if (ofKind(readDecisions(orchestra.id), 'done').length === 0) {
+    throw new NotNowError(`${orchestra.id} is not done yet; done tidies up by itself`)
+  }
+  return tidyUp(orchestra)
 }
