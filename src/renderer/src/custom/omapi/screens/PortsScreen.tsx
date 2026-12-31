@@ -2,8 +2,8 @@ import React, { useState } from 'react'
 import { ExternalLink } from 'lucide-react'
 import { toast } from 'sonner'
 import { OMAPI_CONTENT, type OmapiContent } from '#shared/custom/omapi-screen-content'
+import { isLoopbackEndpoint } from '#shared/network/loopback-address'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
-import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { RailPageBody } from '@/components/rail-page/RailPage'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -113,8 +113,6 @@ export function PortsScreen({ target }: { target: RuntimeClientTarget }): React.
     { screen: 'ports' },
     { rereadMs: REREAD_MS }
   )
-  // The host names only addresses other devices can open; its loopback opens when it is this app.
-  const sameDevice = target.kind === 'local' && !isWebClientLocation()
   const projectHead = t('custom.omapi.project', 'Project')
   const portHead = t('custom.omapi.port', 'Port')
   return (
@@ -139,13 +137,10 @@ export function PortsScreen({ target }: { target: RuntimeClientTarget }): React.
                     <ProjectLink key="project" path={service.path}>
                       {service.name}
                     </ProjectLink>,
-                    service.running && (service.url || sameDevice) ? (
+                    // A host older than this app names its own loopback, which opens nowhere else.
+                    service.running && service.url && !isLoopbackEndpoint(service.url) ? (
                       <Button key="port" variant="link" size="inlineInherit" asChild>
-                        <a
-                          href={service.url || `http://localhost:${service.port}`}
-                          target="_blank"
-                          rel="noreferrer"
-                        >
+                        <a href={service.url} target="_blank" rel="noreferrer">
                           {service.port}
                           <ExternalLink />
                         </a>
