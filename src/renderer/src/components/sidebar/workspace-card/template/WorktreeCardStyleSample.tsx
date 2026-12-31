@@ -4,7 +4,6 @@ import { agentStateLabel } from '@/lib/agent-status/presentation/agent-state-lab
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { ReviewIcon } from '@/components/github/review-status-icon'
 import { RepoMarkView } from '@/components/repo/RepoMark'
-import { Badge } from '@/components/ui/badge'
 import { TruncatedSidebarLabel } from '@/components/ui/truncated-sidebar-label'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -66,8 +65,10 @@ const branch = <TruncatedSidebarLabel text={BRANCH} variant="meta" tooltipEnable
 /** The parts a sample card shows; the real ones read live workspaces and look up reviews. */
 const SAMPLE_PARTS: Readonly<Record<string, CardInlineElement<SampleCard>['render']>> = {
   DetailsHover: (_props, children) => children,
-  Title: (_props, _children, { title }) => (
-    <span className="block min-w-0 truncate text-[13px] leading-5 text-foreground">{title}</span>
+  Title: ({ project }, _children, { title }) => (
+    <span className="block min-w-0 truncate text-[13px] leading-5 text-foreground">
+      {project === true ? PROJECT : title}
+    </span>
   ),
   TitleStatus: (_props, _children, { slots }) => slots?.status ?? time,
   StatusLane: (_props, _children, { newStyle }) =>
@@ -88,7 +89,9 @@ const SAMPLE_PARTS: Readonly<Record<string, CardInlineElement<SampleCard>['rende
         appearance={{ icon: { type: 'letters', text: 'ST' }, color: 'var(--muted-foreground)' }}
       />
     ),
-  ProjectNameBadge: () => <Badge variant="projectName">{PROJECT}</Badge>,
+  WorkspaceName: (_props, _children, { title }) => (
+    <span className="block min-w-0 truncate text-2xs leading-4 text-foreground/75">{title}</span>
+  ),
   Branch: () => branch,
   IdentityLabel: () => branch,
   Indicators: () => <ReviewIcon review={REVIEW} className="size-3.5" />,
