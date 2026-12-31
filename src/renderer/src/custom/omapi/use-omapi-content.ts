@@ -23,7 +23,7 @@ export function useOmapiContent<T>(
   target: RuntimeClientTarget | null,
   schema: z.ZodType<T>,
   query: OmapiReadQuery,
-  { reread = true }: { reread?: boolean } = {}
+  { reread = true, rereadMs = REREAD_MS }: { reread?: boolean; rereadMs?: number } = {}
 ): OmapiRead<T> {
   const { screen, project, item, kind, page } = query
   const scope = screen === 'room' ? `room:${project}` : screen
@@ -36,7 +36,15 @@ export function useOmapiContent<T>(
       return
     }
     let latest = 0
+    let reading = false
+    let again = false
     const read = (): void => {
+      // Starting over a read still on its way drops its answer: every time, once reads outlast the gap.
+      if (reading) {
+        again = true
+        return
+      }
+      reading = true
       latest += 1
       const turn = latest
       setBusy(true)
@@ -65,15 +73,21 @@ export function useOmapiContent<T>(
           }
         )
         .finally(() => {
-          if (turn === latest) {
-            setBusy(false)
+          reading = false
+          if (turn !== latest) {
+            return
+          }
+          setBusy(false)
+          if (again) {
+            again = false
+            read()
           }
         })
     }
     const stop = reread
       ? installWindowVisibilityInterval({
           run: read,
-          intervalMs: REREAD_MS,
+          intervalMs: rereadMs,
           slowWhileUnfocused: true
         })
       : read()
@@ -81,7 +95,7 @@ export function useOmapiContent<T>(
       latest = -1
       stop?.()
     }
-  }, [target, schema, screen, project, item, kind, page, scope, attempt, reread])
+  }, [target, schema, screen, project, item, kind, page, scope, attempt, reread, rereadMs])
   const current = kept?.scope === scope ? kept : null
   return { content: current?.content, failed: current?.failed ?? false, busy, reload }
 }
