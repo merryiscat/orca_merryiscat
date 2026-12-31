@@ -15,9 +15,11 @@ import { after, beforeEach, test } from 'node:test'
 import { NotNowError, RefusedError, WorkFailedError } from '../errors.ts'
 import { Fields } from '../input/read-input.ts'
 import { parsePlan } from '../plan/plan.ts'
-import { ofKind, readDecisions, workspacePath } from '../records/decisions.ts'
+import { appendDecision, ofKind, readDecisions, workspacePath } from '../records/decisions.ts'
 import { saveOrchestra, type Orchestra } from '../records/orchestras.ts'
+import { finishOrchestra } from '../run/finish-orchestra.ts'
 import { recordResult, startTask } from '../run/start-task.ts'
+import { tidyOrchestra } from '../run/tidy-workers.ts'
 import { finalReview, MAIN_UNIT } from './final-review.ts'
 import { mergeChildren } from './merge-children.ts'
 import { openPullRequest } from './open-pull-request.ts'
@@ -26,6 +28,8 @@ import { reviewTask } from './review-task.ts'
 // Real git, a stand-in Orca that opens real worktrees, and a gh that only writes down its calls.
 const root = mkdtempSync(join(tmpdir(), 'orchestra-deliver-'))
 const calls = join(root, 'calls')
+const workers = join(root, 'workers')
+const pullRequest = join(root, 'pull-request')
 const bin = join(root, 'bin')
 mkdirSync(bin)
 const program = (name: string, body: string): void => {
@@ -53,21 +57,35 @@ else if (command === 'worker-start') {
     path = from + '-' + flag('--name')
     execFileSync('git', ['-C', from, 'worktree', 'add', '-q', '-b', flag('--name'), path, flag('--base-branch')])
   }
-  ok({ dispatchId: 'ctx_' + n, agent: flag('--agent'), model: flag('--model'), effort: flag('--effort'), workspace: 'repo::' + path })
+  const worker = { dispatchId: 'ctx_' + n, taskId: flag('--task'), state: 'succeeded', workspace: 'repo::' + path }
+  fs.appendFileSync(${JSON.stringify(workers)}, JSON.stringify(worker) + '\\n')
+  ok({ ...worker, agent: flag('--agent'), model: flag('--model'), effort: flag('--effort') })
 }
+else if (command === 'worker-list') {
+  const lines = fs.readFileSync(${JSON.stringify(workers)}, 'utf8').split('\\n').filter(Boolean)
+  ok({ workers: lines.map((line) => JSON.parse(line)) })
+}
+else if (command === 'worker-release') ok({ state: 'released' })
+else if (command === 'agent list') ok({ agents: [] })
 else if (command === 'send') ok({ messageId: 'msg_' + n, dispatchId: 'ctx_' + n })
 else if (command === 'worktree show') ok({ worktree: { baseRef: 'trunk' } })
 else if (command === 'worktree rm') {
   const path = flag('--worktree').replace('path:', '')
-  execFileSync('git', ['-C', path, 'worktree', 'remove', path])
-  ok({})
+  // Deletes whatever it is told to, so only the orchestra's own checks protect the work.
+  const git = (...more) => execFileSync('git', more, { encoding: 'utf8' }).trim()
+  const branch = git('-C', path, 'branch', '--show-current')
+  const repo = git('-C', path, 'rev-parse', '--git-common-dir')
+  git('--git-dir', repo, 'worktree', 'remove', '--force', path)
+  if (args.includes('--delete-branch')) git('--git-dir', repo, 'branch', '-D', branch)
+  ok({ removed: true })
 }
 else ok({})`
 )
 program(
   'gh',
   `if (args[0] === 'api') console.log('me')
-else if (args[1] === 'create') console.log('https://github.com/me/app/pull/1')`
+else if (args[1] === 'create') console.log('https://github.com/me/app/pull/1')
+else if (args[1] === 'view') console.log(fs.readFileSync(${JSON.stringify(pullRequest)}, 'utf8'))`
 )
 const saved = { path: process.env.PATH, global: process.env.GIT_CONFIG_GLOBAL }
 process.env.PATH = `${bin}:${saved.path ?? ''}`
@@ -111,9 +129,21 @@ let orchestra: Orchestra
 const task = (id: string) => orchestra.plan.tasks.find((one) => one.id === id)!
 const child = (id: string): string => workspacePath(readDecisions(orchestra.id), id)!
 
+const one = (id: string, scope: string): object => ({
+  id,
+  title: id,
+  goal: '고친다',
+  instructions: '고친다',
+  scope: [scope],
+  verify: '본다',
+  after: [],
+  guess: 'easy'
+})
+
 beforeEach(() => {
   round += 1
   writeFileSync(calls, '')
+  writeFileSync(workers, '')
   const base = join(root, `r${round}`)
   mkdirSync(base)
   process.env.ORCA_CUSTOM_HOME = join(base, 'home')
@@ -130,16 +160,6 @@ beforeEach(() => {
   git(workspace, 'remote', 'add', 'origin', mine)
   git(workspace, 'push', '-q', 'origin', 'trunk')
   git(workspace, 'checkout', '-q', '-b', 'topic')
-  const one = (id: string, scope: string): object => ({
-    id,
-    title: id,
-    goal: '고친다',
-    instructions: '고친다',
-    scope: [scope],
-    verify: '본다',
-    after: [],
-    guess: 'easy'
-  })
   const plan = parsePlan({
     goal: '목적',
     criteria: ['기준'],
@@ -272,4 +292,73 @@ test('a retry takes over the same workspace one tier up', async () => {
   recordResult(orchestra, 'a', 'failed', 'limit')
   await startTask(orchestra, task('a'))
   assert.equal(ofKind(readDecisions(orchestra.id), 'assign').at(-1)?.rule.model, 'opus')
+})
+
+const report = new Fields({ summary: '끝', checked: ['봄'], left: '남음' }, [
+  'summary',
+  'checked',
+  'left'
+])
+const asPullRequest = (state: string, headRefOid: string): void =>
+  writeFileSync(pullRequest, JSON.stringify({ state, headRefOid }))
+
+test('the end removes the workspaces it made only once all their work is merged', async () => {
+  const earlier = join(root, `r${round}`, 'earlier')
+  git(workspace, 'worktree', 'add', '-q', '-b', 'earlier', earlier)
+  const names = ['merged', 'ahead', 'edited', 'detached', 'solo', 'there']
+  orchestra.plan.tasks = parsePlan({
+    goal: '목적',
+    criteria: ['기준'],
+    checks: ['true'],
+    tasks: [
+      ...names.slice(0, 4).map((id) => one(id, id)),
+      { ...one('solo', 'solo'), product: 'other' },
+      { ...one('there', 'there'), workspace: `path:${earlier}` }
+    ]
+  }).tasks
+  for (const id of names) {
+    await startTask(orchestra, task(id))
+    commit(child(id), id, id)
+    if (id !== 'solo') {
+      git(workspace, 'merge', '-q', '--no-ff', '-m', id, git(child(id), 'rev-parse', 'HEAD'))
+    }
+  }
+  const paths = names.map(child)
+  const left = (): string[] => names.filter((_, i) => existsSync(paths[i]!))
+  commit(child('ahead'), 'more', '')
+  writeFileSync(join(child('edited'), 'new'), 'not committed')
+  git(workspace, 'config', 'status.showUntrackedFiles', 'no')
+  git(child('detached'), 'checkout', '-q', '--detach')
+  const solo = git(child('solo'), 'rev-parse', 'HEAD')
+  const url = 'https://github.com/me/app/pull/1'
+  appendDecision({
+    kind: 'pr',
+    orchestra: orchestra.id,
+    unit: 'solo',
+    url,
+    repo: 'me/app',
+    commit: solo
+  })
+  await assert.rejects(tidyOrchestra(orchestra), NotNowError)
+
+  asPullRequest('OPEN', solo)
+  await finishOrchestra(orchestra, report)
+  assert.deepEqual(left(), ['ahead', 'edited', 'detached', 'solo', 'there'])
+  assert.ok(existsSync(workspace))
+
+  commit(child('solo'), 'late', '')
+  asPullRequest('MERGED', solo)
+  await tidyOrchestra(orchestra)
+  assert.ok(existsSync(child('solo')))
+  asPullRequest('MERGED', git(child('solo'), 'rev-parse', 'HEAD'))
+  await tidyOrchestra(orchestra)
+  assert.deepEqual(left(), ['ahead', 'edited', 'detached', 'there'])
+})
+
+test('work begun after the report is not swept away before its first commit', async () => {
+  await finishOrchestra(orchestra, report)
+  await startTask(orchestra, task('a'))
+  await tidyOrchestra(orchestra)
+  assert.ok(existsSync(child('a')))
+  assert.equal(called('orchestration worker-release').length, 0)
 })

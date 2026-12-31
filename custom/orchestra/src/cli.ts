@@ -26,6 +26,7 @@ import { endDebate, nextDebateRound, startDebate } from './run/debate.ts'
 import { openConductor } from './run/open-conductor.ts'
 import { dropTask, recordResult, startTask } from './run/start-task.ts'
 import { findUnplanned, handOver, resumeOrchestra, stopOrchestra } from './run/steer-orchestra.ts'
+import { tidyOrchestra } from './run/tidy-workers.ts'
 
 const EXIT = { failed: 1, badInput: 2, notNow: 3, notRecorded: 4, refused: 5 } as const
 const RESULTS: readonly TaskResult[] = ['succeeded', 'failed', 'rejected']
@@ -191,6 +192,7 @@ const COMMANDS: Record<string, Command> = {
     run: (id, file) =>
       finishOrchestra(findOrchestra(id), fields(file, 'summary', 'checked', 'left'))
   },
+  tidy: { takes: '<orchestra>', run: (id) => tidyOrchestra(findOrchestra(id)) },
   stop: { takes: '<orchestra>', run: (id) => stopOrchestra(findOrchestra(id)) },
   resume: { takes: '<orchestra>', run: (id) => resumeOrchestra(findOrchestra(id)) },
   handover: {
