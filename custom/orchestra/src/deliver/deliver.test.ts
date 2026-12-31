@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import {
+  appendFileSync,
   chmodSync,
   existsSync,
   mkdirSync,
@@ -15,9 +16,11 @@ import { after, beforeEach, test } from 'node:test'
 import { NotNowError, RefusedError, WorkFailedError } from '../errors.ts'
 import { Fields } from '../input/read-input.ts'
 import { parsePlan } from '../plan/plan.ts'
-import { ofKind, readDecisions, workspacePath } from '../records/decisions.ts'
+import { appendDecision, ofKind, readDecisions, workspacePath } from '../records/decisions.ts'
 import { saveOrchestra, type Orchestra } from '../records/orchestras.ts'
-import { recordResult, startTask } from '../run/start-task.ts'
+import { finishOrchestra } from '../run/finish-orchestra.ts'
+import { dropTask, recordResult, startTask } from '../run/start-task.ts'
+import { tidyOrchestra } from '../run/tidy-workers.ts'
 import { finalReview, MAIN_UNIT } from './final-review.ts'
 import { mergeChildren } from './merge-children.ts'
 import { openPullRequest } from './open-pull-request.ts'
@@ -26,6 +29,13 @@ import { reviewTask } from './review-task.ts'
 // Real git, a stand-in Orca that opens real worktrees, and a gh that only writes down its calls.
 const root = mkdtempSync(join(tmpdir(), 'orchestra-deliver-'))
 const calls = join(root, 'calls')
+const workers = join(root, 'workers')
+const agents = join(root, 'agents')
+const terminals = join(root, 'terminals')
+const shown = join(root, 'shown')
+const places = join(root, 'places')
+const pullRequest = join(root, 'pull-request')
+const meanwhile = join(root, 'meanwhile')
 const bin = join(root, 'bin')
 mkdirSync(bin)
 const program = (name: string, body: string): void => {
@@ -45,6 +55,20 @@ program(
   `const ok = (result) => console.log(JSON.stringify({ ok: true, result }))
 const n = fs.readFileSync(${JSON.stringify(calls)}, 'utf8').split('\\n').length
 const command = args[0] === 'orchestration' ? args[1] : args.slice(0, 2).join(' ')
+// Like Orca's: each workspace keeps its own identity and the task it was made for.
+const places = JSON.parse(fs.readFileSync(${JSON.stringify(places)}, 'utf8'))
+const placeOf = (selector) => selector.startsWith('identity:')
+  ? Object.keys(places).find((path) => 'identity:key-' + places[path].instanceId === selector)
+  : selector.replace(/^(id:repo::|path:)/, '')
+const read = (file) => JSON.parse(fs.readFileSync(file, 'utf8'))
+// A row that names no folder is listed everywhere.
+const isListed = ({ at }) => !at || !args.includes('--worktree') || at === placeOf(flag('--worktree'))
+const paneOf = (id) => read(${JSON.stringify(shown)})[id]?.dispatch?.assigneePaneKey ?? 'tab-' + id + ':leaf'
+const rows = () => fs.readFileSync(${JSON.stringify(workers)}, 'utf8').split('\\n').filter(Boolean).map((line) => JSON.parse(line))
+// Unless a test says otherwise, a worker that reported rests in its own terminal until it is closed.
+const resting = () => rows().filter((row) => row.terminalState === 'reclaimable' && !read(${JSON.stringify(shown)})[row.dispatchId])
+  .map((row) => ({ paneKey: paneOf(row.dispatchId), state: 'done', tabId: 'tab-' + row.dispatchId, leafId: 'leaf', at: row.workspace.replace('repo::', '') }))
+const fail = (code) => { console.log(JSON.stringify({ ok: false, error: { code, message: code } })); process.exit(1) }
 if (command === 'task-create') ok({ taskId: 'task_' + n })
 else if (command === 'worker-start') {
   let path = flag('--worktree').replace('path:', '')
@@ -52,22 +76,72 @@ else if (command === 'worker-start') {
     const from = flag('--repo').replace('path:', '')
     path = from + '-' + flag('--name')
     execFileSync('git', ['-C', from, 'worktree', 'add', '-q', '-b', flag('--name'), path, flag('--base-branch')])
+    places[path] = { instanceId: 'made-' + n, orchestrationProvenance: { taskId: flag('--task') }, createdAt: Date.now() }
+    fs.writeFileSync(${JSON.stringify(places)}, JSON.stringify(places))
   }
-  ok({ dispatchId: 'ctx_' + n, agent: flag('--agent'), model: flag('--model'), effort: flag('--effort'), workspace: 'repo::' + path })
+  const worker = { dispatchId: 'ctx_' + n, taskId: flag('--task'), state: 'succeeded', terminalState: 'reclaimable', workspace: 'repo::' + path }
+  fs.appendFileSync(${JSON.stringify(workers)}, JSON.stringify(worker) + '\\n')
+  ok({ ...worker, agent: flag('--agent'), model: flag('--model'), effort: flag('--effort') })
+}
+else if (command === 'worker-list') {
+  if (!fs.existsSync(${JSON.stringify(workers)})) process.exit(1)
+  ok({ workers: rows() })
+}
+else if (command === 'worker-show') {
+  const live = { terminal: {}, observation: { status: 'live', agentWait: null } }
+  ok({ dispatch: { assigneePaneKey: paneOf(flag('--dispatch')) }, ...live, ...read(${JSON.stringify(shown)})[flag('--dispatch')] })
+}
+else if (command === 'worker-release' && !rows().find((row) => row.dispatchId === flag('--dispatch')).terminalState) {
+  const hadNone = read(${JSON.stringify(shown)})[flag('--dispatch')]?.observation.status === 'unattached'
+  ok({ processAction: 'none', ...(hadNone ? { state: 'released' } : { state: 'retained', reason: 'ownership_transferred' }) })
+}
+else if (command === 'worker-release') {
+  // Closes the agent whatever it is doing, and the tabs beside it, and no longer lists them.
+  const [tab] = paneOf(flag('--dispatch')).split(':')
+  const left = read(${JSON.stringify(agents)}).filter(({ paneKey }) => !paneKey?.startsWith(tab + ':'))
+  fs.writeFileSync(${JSON.stringify(agents)}, JSON.stringify(left))
+  const { terminals, ...more } = read(${JSON.stringify(terminals)})
+  const open = terminals.filter(({ tabId }) => !tabId?.startsWith(tab))
+  fs.writeFileSync(${JSON.stringify(terminals)}, JSON.stringify({ terminals: open, ...more }))
+  const closed = rows().map((row) => row.dispatchId === flag('--dispatch') ? { ...row, terminalState: 'released' } : row)
+  fs.writeFileSync(${JSON.stringify(workers)}, closed.map((row) => JSON.stringify(row) + '\\n').join(''))
+  ok({ state: 'released', processAction: 'closed_agent_terminal' })
+}
+else if (command === 'agent list' && args.includes('--worktree') && !fs.existsSync(placeOf(flag('--worktree')) ?? '')) fail('selector_not_found')
+else if (command === 'agent list') ok({ agents: [...read(${JSON.stringify(agents)}), ...resting()].filter(isListed) })
+else if (command === 'terminal list') {
+  const { terminals, ...more } = read(${JSON.stringify(terminals)})
+  ok({ terminals: [...terminals, ...resting()].filter(isListed), ...more })
 }
 else if (command === 'send') ok({ messageId: 'msg_' + n, dispatchId: 'ctx_' + n })
-else if (command === 'worktree show') ok({ worktree: { baseRef: 'trunk' } })
+else if (command === 'worktree show') {
+  const path = placeOf(flag('--worktree'))
+  if (path?.includes('-far-') && !fs.existsSync(path)) fail('runtime_unavailable')
+  if (!path || !fs.existsSync(path)) fail('selector_not_found')
+  const place = places[path]
+  ok({ worktree: { id: 'repo::' + path, baseRef: 'trunk', ...place, ...(place && { identity: { key: 'key-' + place.instanceId } }) } })
+}
+else if (command === 'worktree rm' && placeOf(flag('--worktree'))?.includes('-slow-')) ok({ removed: false, removing: true })
 else if (command === 'worktree rm') {
-  const path = flag('--worktree').replace('path:', '')
-  execFileSync('git', ['-C', path, 'worktree', 'remove', path])
-  ok({})
+  const path = placeOf(flag('--worktree'))
+  // Deletes whatever it is told to, so only the orchestra's own checks protect the work.
+  const git = (...more) => execFileSync('git', more, { encoding: 'utf8' }).trim()
+  const branch = git('-C', path, 'branch', '--show-current')
+  const repo = git('-C', path, 'rev-parse', '--git-common-dir')
+  git('--git-dir', repo, 'worktree', 'remove', '--force', path)
+  if (args.includes('--delete-branch')) git('--git-dir', repo, 'branch', '-D', branch)
+  ok({ removed: true })
 }
 else ok({})`
 )
 program(
   'gh',
   `if (args[0] === 'api') console.log('me')
-else if (args[1] === 'create') console.log('https://github.com/me/app/pull/1')`
+else if (args[1] === 'create') console.log('https://github.com/me/app/pull/1')
+else if (args[1] === 'view') {
+  eval(fs.readFileSync(${JSON.stringify(meanwhile)}, 'utf8'))
+  console.log(fs.readFileSync(${JSON.stringify(pullRequest)}, 'utf8'))
+}`
 )
 const saved = { path: process.env.PATH, global: process.env.GIT_CONFIG_GLOBAL }
 process.env.PATH = `${bin}:${saved.path ?? ''}`
@@ -111,9 +185,30 @@ let orchestra: Orchestra
 const task = (id: string) => orchestra.plan.tasks.find((one) => one.id === id)!
 const child = (id: string): string => workspacePath(readDecisions(orchestra.id), id)!
 
+const one = (id: string, scope: string): object => ({
+  id,
+  title: id,
+  goal: '고친다',
+  instructions: '고친다',
+  scope: [scope],
+  verify: '본다',
+  after: [],
+  guess: 'easy'
+})
+
+/** What Orca lists as the terminals of any workspace. */
+const listing = (rows: object[], more: object = {}): string =>
+  JSON.stringify({ terminals: rows, truncated: false, hostScope: { hostIds: ['local'] }, ...more })
+
 beforeEach(() => {
   round += 1
   writeFileSync(calls, '')
+  writeFileSync(workers, '')
+  writeFileSync(agents, '[]')
+  writeFileSync(terminals, listing([]))
+  writeFileSync(shown, '{}')
+  writeFileSync(places, '{}')
+  writeFileSync(meanwhile, '')
   const base = join(root, `r${round}`)
   mkdirSync(base)
   process.env.ORCA_CUSTOM_HOME = join(base, 'home')
@@ -130,16 +225,6 @@ beforeEach(() => {
   git(workspace, 'remote', 'add', 'origin', mine)
   git(workspace, 'push', '-q', 'origin', 'trunk')
   git(workspace, 'checkout', '-q', '-b', 'topic')
-  const one = (id: string, scope: string): object => ({
-    id,
-    title: id,
-    goal: '고친다',
-    instructions: '고친다',
-    scope: [scope],
-    verify: '본다',
-    after: [],
-    guess: 'easy'
-  })
   const plan = parsePlan({
     goal: '목적',
     criteria: ['기준'],
@@ -272,4 +357,447 @@ test('a retry takes over the same workspace one tier up', async () => {
   recordResult(orchestra, 'a', 'failed', 'limit')
   await startTask(orchestra, task('a'))
   assert.equal(ofKind(readDecisions(orchestra.id), 'assign').at(-1)?.rule.model, 'opus')
+})
+
+const report = new Fields({ summary: '끝', checked: ['봄'], left: '남음' }, [
+  'summary',
+  'checked',
+  'left'
+])
+const head = (cwd: string): string => git(cwd, 'rev-parse', 'HEAD')
+const only = (names: string[]): Orchestra => ({
+  ...orchestra,
+  plan: { ...orchestra.plan, tasks: orchestra.plan.tasks.filter(({ id }) => names.includes(id)) }
+})
+function planFor(...tasks: object[]): void {
+  orchestra.plan = parsePlan({ goal: '목적', criteria: ['기준'], checks: ['true'], tasks })
+}
+async function approve(id: string, text = id): Promise<void> {
+  commit(child(id), id, text)
+  await reviewTask(orchestra, task(id), verdict('pass'))
+}
+async function startAndApprove(...names: string[]): Promise<void> {
+  for (const id of names) {
+    await startTask(orchestra, task(id))
+    await approve(id)
+  }
+}
+
+/** Git alone puts another checkout, made at another time, at the same path and approved commit. */
+function remake(id: string, minutes: number): void {
+  const at = head(child(id))
+  const elsewhere = `${child(id)}-elsewhere`
+  process.env.GIT_COMMITTER_DATE = new Date(Date.now() + minutes * 60_000).toISOString()
+  git(workspace, 'worktree', 'add', '-q', '-b', `other-${id}`, elsewhere, at)
+  delete process.env.GIT_COMMITTER_DATE
+  git(workspace, 'worktree', 'remove', child(id))
+  git(workspace, 'worktree', 'move', elsewhere, child(id))
+}
+/** Orca makes another workspace at the same path. */
+function replace(id: string, provenance: object): void {
+  const known: Record<string, object> = JSON.parse(readFileSync(places, 'utf8'))
+  known[child(id)] = { ...known[child(id)], orchestrationProvenance: undefined, ...provenance }
+  writeFileSync(places, JSON.stringify(known))
+}
+
+test('the end removes only what it made, exactly as approved and recorded as merged', async () => {
+  const earlier = join(root, `r${round}`, 'earlier')
+  git(workspace, 'worktree', 'add', '-q', '-b', 'earlier', earlier)
+  const merged = ['merged', 'ahead', 'later', 'edited', 'hidden', 'skipped', 'detached']
+  merged.push('replaced', 'retaken', 'remade', 'moved', 'unlogged')
+  merged.push('merging', 'stashed', 'rebasing', 'picking')
+  planFor(...[...merged, 'unrecorded'].map((id) => one(id, id)), {
+    ...one('there', 'there'),
+    workspace: `path:${earlier}`
+  })
+  const names = [...merged, 'unrecorded', 'there']
+  await startAndApprove(...names)
+  await mergeChildren(only(merged))
+  appendDecision({
+    kind: 'merged',
+    orchestra: orchestra.id,
+    tasks: ['there'],
+    commit: head(earlier),
+    checks: [],
+    ok: true
+  })
+  const paths = names.map(child)
+  // Where the conductor's folder stands now proves nothing either way.
+  git(workspace, 'checkout', '-q', '-b', 'aside', 'trunk')
+  git(workspace, 'merge', '-q', head(child('unrecorded')))
+
+  commit(child('ahead'), 'more', '')
+  await approve('later', 'again')
+  writeFileSync(join(child('edited'), 'new'), 'not committed')
+  git(workspace, 'config', 'status.showUntrackedFiles', 'no')
+  git(child('hidden'), 'update-index', '--assume-unchanged', 'hidden')
+  writeFileSync(join(child('hidden'), 'hidden'), 'not committed')
+  git(child('skipped'), 'update-index', '--skip-worktree', 'skipped')
+  writeFileSync(join(child('skipped'), 'skipped'), 'not committed')
+  git(child('detached'), 'checkout', '-q', '--detach')
+  replace('replaced', {})
+  replace('retaken', { orchestrationProvenance: { taskId: 'task_other' } })
+  remake('remade', 1)
+  remake('moved', -1)
+  git(child('unlogged'), 'reflog', 'expire', '--expire=now', 'HEAD')
+  const merge = ['merge', '-q', '--autostash', '--no-commit', '-s', 'ours', head(child('merged'))]
+  git(child('merging'), ...merge)
+  writeFileSync(join(child('stashed'), 'stashed'), 'not committed')
+  git(child('stashed'), ...merge)
+  // What git set aside can outlive the merge.
+  rmSync(join(git(child('stashed'), 'rev-parse', '--absolute-git-dir'), 'MERGE_HEAD'))
+  writeFileSync(join(child('rebasing'), 'rebasing'), 'not committed')
+  const cutOff = ['-c', 'sequence.editor=kill -9 $PPID; :', 'rebase', '-i', '--autostash', 'HEAD~1']
+  assert.throws(() => git(child('rebasing'), ...cutOff))
+  assert.throws(() => git(child('picking'), 'cherry-pick', 'HEAD'))
+  for (const id of ['merging', 'stashed', 'rebasing', 'picking']) {
+    assert.equal(git(child(id), 'status', '--porcelain'), '', id)
+  }
+
+  await finishOrchestra(orchestra, report)
+  assert.deepEqual(
+    names.filter((_, i) => !existsSync(paths[i]!)),
+    ['merged']
+  )
+  assert.ok(existsSync(workspace))
+})
+
+test('separate work stays until its pull request is merged and nobody touches it meanwhile', async () => {
+  planFor(one('a', 'x'), { ...one('solo', 'solo'), product: 'other' })
+  await startAndApprove('solo')
+  const solo = child('solo')
+  const approved = head(solo)
+  const url = 'https://github.com/me/app/pull/1'
+  const { id } = orchestra
+  appendDecision({ kind: 'pr', orchestra: id, unit: 'solo', url, repo: 'me/app', commit: approved })
+  await assert.rejects(tidyOrchestra(orchestra), NotNowError)
+  await finishOrchestra(orchestra, report)
+
+  const tidyWhile = async (state: string, headRefOid: string, event = ''): Promise<boolean> => {
+    writeFileSync(pullRequest, JSON.stringify({ state, headRefOid }))
+    writeFileSync(meanwhile, event)
+    await tidyOrchestra(orchestra)
+    return existsSync(solo)
+  }
+  assert.ok(await tidyWhile('OPEN', approved))
+  assert.ok(await tidyWhile('MERGED', head(workspace)))
+  // Every agent of ours is closed by now, so even one at rest is someone else's.
+  const opened = `fs.writeFileSync(${JSON.stringify(agents)}, '[{"state":"done"}]')`
+  assert.ok(await tidyWhile('MERGED', approved, opened))
+  writeFileSync(agents, '[]')
+  // Only the terminals show an agent without Orca's hooks, and only when all of them are listed.
+  for (const seen of [
+    listing([{ connected: true, verdict: 'live' }]),
+    listing([{ connected: false, verdict: 'unverifiable' }]),
+    // What is left to see of an agent the person put to sleep in the middle of its work.
+    listing([{ connected: false, verdict: 'exited' }]),
+    listing([], { truncated: true }),
+    listing([], { hostScope: { hostIds: [] } })
+  ]) {
+    writeFileSync(terminals, listing([]))
+    const open = `fs.writeFileSync(${JSON.stringify(terminals)}, ${JSON.stringify(seen)})`
+    assert.ok(await tidyWhile('MERGED', approved, open), seen)
+  }
+  writeFileSync(terminals, listing([]))
+  const known = readFileSync(places, 'utf8')
+  const swapped = JSON.stringify(known.replace('"made-', '"other-'))
+  const swap = `fs.writeFileSync(${JSON.stringify(places)}, ${swapped})`
+  assert.ok(await tidyWhile('MERGED', approved, swap))
+  writeFileSync(places, known)
+  // An agent opens while git is still being asked for the last time.
+  program('git-asked', opened)
+  const watch = ['-C', solo, 'config', 'core.fsmonitor', join(bin, 'git-asked')]
+  assert.ok(await tidyWhile('MERGED', approved, `execFileSync('git', ${JSON.stringify(watch)})`))
+  git(solo, 'config', '--unset', 'core.fsmonitor')
+  writeFileSync(agents, '[]')
+  const late = ['-C', solo, 'commit', '-q', '--allow-empty', '-m', 'late']
+  assert.ok(await tidyWhile('MERGED', approved, `execFileSync('git', ${JSON.stringify(late)})`))
+  git(solo, 'reset', '-q', '--hard', approved)
+  const [before, dispatch] = ['ctx_before', 'ctx_again']
+  appendDecision({
+    kind: 'follow_up',
+    orchestra: id,
+    task: 'solo',
+    dispatch,
+    before,
+    why: 'change'
+  })
+  assert.ok(await tidyWhile('MERGED', approved))
+  await reviewTask(orchestra, task('solo'), verdict('pass'))
+  assert.equal(await tidyWhile('MERGED', approved), false)
+})
+
+/** What was asked of Orca to close, as `<command> <task>`. */
+function closings(): string[] {
+  const started = ofKind(readDecisions(orchestra.id), 'started')
+  return ['worker-stop', 'worker-release'].flatMap((command) =>
+    called(`orchestration ${command}`).map((args) => {
+      const dispatch = args[args.indexOf('--dispatch') + 1]
+      return `${command} ${started.find((one) => one.dispatch === dispatch)?.task ?? dispatch}`
+    })
+  )
+}
+
+test('no worker Orca does not call over is stopped, whether its task passed or not', async () => {
+  planFor(...['passed', 'working', 'reported'].map((id) => one(id, id)))
+  await startAndApprove('passed')
+  await mergeChildren(only(['passed']))
+  await startTask(orchestra, task('working'))
+  await startTask(orchestra, task('reported'))
+  const rows = readFileSync(workers, 'utf8')
+  const [passed = '', working = '', reported = ''] = rows.split('\n')
+  const atWork = (row: string): string => row.replace('"succeeded"', '"ready"')
+  writeFileSync(workers, [atWork(passed), atWork(working), reported].join('\n'))
+  await finishOrchestra(orchestra, report)
+  assert.deepEqual(closings(), ['worker-release reported'])
+  assert.deepEqual([existsSync(child('passed')), existsSync(child('working'))], [true, true])
+
+  writeFileSync(calls, '')
+  writeFileSync(workers, [passed, working].join('\n'))
+  await tidyOrchestra(orchestra)
+  assert.deepEqual(closings(), ['worker-release passed', 'worker-release working'])
+  assert.deepEqual([existsSync(child('passed')), existsSync(child('working'))], [false, true])
+})
+
+test('a worker Orca calls over is closed only while its agent rests and nothing else is open', async () => {
+  const handed = ['handed', 'changed']
+  const resting = ['rests', 'started', 'chatted', ...handed, 'unstarted']
+  const busy = ['works', 'asks', 'unread', 'chats', 'hidden', 'asleep', 'lost']
+  busy.push('served', 'helped', 'joined', 'unfound', 'unlisted')
+  const names = [...resting, ...busy]
+  const reviews = ['look', 'ponders']
+  const review = { kind: 'review', scope: [] }
+  planFor(
+    ...names.map((id) => one(id, id)),
+    ...reviews.map((id) => ({ ...one(id, id), ...review }))
+  )
+  for (const id of names) {
+    await startTask(orchestra, task(id))
+    if (handed.includes(id)) {
+      commit(child(id), id, 'first')
+      await reviewTask(orchestra, task(id), verdict('fix', '고칠 것'))
+    }
+    await approve(id)
+  }
+  await mergeChildren(only(names))
+  for (const id of reviews) {
+    await startTask(orchestra, task(id))
+    recordResult(orchestra, id, 'succeeded', null)
+  }
+  const paths = names.map(child)
+
+  const tabs = new Map(
+    ofKind(readDecisions(orchestra.id), 'started').map((r) => [r.task, `tab-${r.dispatch}`])
+  )
+  const agentOf = (id: string, state: string, more: object = {}): object => ({
+    paneKey: `${tabs.get(id)}:leaf`,
+    state,
+    at: names.includes(id) ? child(id) : workspace,
+    ...more
+  })
+  const terminalOf = (id: string, tabId = tabs.get(id)): object => ({
+    tabId,
+    leafId: 'leaf',
+    at: names.includes(id) ? child(id) : workspace
+  })
+  const live = { terminal: {}, observation: { status: 'live', agentWait: null } }
+  const missing = { terminal: null, observation: { status: 'missing' } }
+  const chat = (id: string): object => ({
+    dispatch: { assigneePaneKey: `structured-agent-session-${id}:minted` },
+    terminal: null,
+    observation: { status: 'live' }
+  })
+  const listedChat = (id: string): object => ({ paneKey: `structured-agent-session-${id}:listed` })
+  const setupOf = (id: string): string => `${tabs.get(id)}-setup`
+  const withTab = (role: string, tabId: string): object => {
+    const tab = { kind: 'terminal', role, tabId, leafId: 'leaf' }
+    return { ...live, worker: { effects: [{ kind: 'setup' }, tab] } }
+  }
+  const show = (views: Record<string, object>): void => {
+    const byDispatch = Object.entries(views).map(([id, view]) => [tabs.get(id)!.slice(4), view])
+    writeFileSync(shown, JSON.stringify(Object.fromEntries(byDispatch)))
+  }
+  show({
+    ...Object.fromEntries([...names, ...reviews].map((id) => [id, live])),
+    started: withTab('setup', setupOf('started')),
+    joined: withTab('setup', setupOf('joined')),
+    served: withTab('configured_tab', 'elsewhere'),
+    // Its turn is done, but its screen shows a menu, or Orca could not read the screen.
+    asks: { terminal: {}, observation: { status: 'live', agentWait: { source: 'prompt-text' } } },
+    unread: { terminal: {}, observation: { status: 'live' } },
+    // Put to sleep once done, so it has no screen to ask on.
+    look: { terminal: {}, observation: { status: 'exited' } },
+    chatted: chat('chatted'),
+    chats: chat('chats'),
+    asleep: { terminal: {}, observation: { status: 'exited' } },
+    // Orca says the same of a terminal that ended and of one it could not read.
+    unfound: missing,
+    unlisted: missing,
+    // What it says of a worker whose follow-up had the terminal and is closed.
+    handed: { ...missing, handedOnTo: 'ctx_later' },
+    changed: {
+      terminal: null,
+      observation: { status: 'identity_changed' },
+      handedOnTo: 'ctx_later'
+    },
+    unstarted: { terminal: null, observation: { status: 'unattached' } },
+    lost: { terminal: null, observation: { status: 'unverifiable' } }
+  })
+  writeFileSync(
+    agents,
+    JSON.stringify([
+      ...['rests', 'started', 'asks', 'unread', 'served', 'helped', 'joined', 'look'].map((id) =>
+        agentOf(id, 'done')
+      ),
+      agentOf('unfound', 'done'),
+      agentOf('works', 'working'),
+      agentOf('ponders', 'waiting'),
+      // An agent the worker started, still at it in a terminal Orca would close along.
+      agentOf('helped', 'working', { paneKey: 'elsewhere:leaf' }),
+      agentOf('joined', 'working', { paneKey: `${setupOf('joined')}:leaf` }),
+      agentOf('chatted', 'done', listedChat('chatted')),
+      agentOf('chats', 'working', listedChat('chats'))
+    ])
+  )
+  writeFileSync(
+    terminals,
+    listing([
+      ...['rests', 'started', 'joined', 'works', 'asks', 'unread', 'hidden', 'asleep'].map((id) =>
+        terminalOf(id)
+      ),
+      ...['started', 'joined'].map((id) => terminalOf(id, setupOf(id))),
+      terminalOf('served'),
+      terminalOf('served', 'elsewhere'),
+      // Others always work beside the conductor.
+      terminalOf('look'),
+      terminalOf('look', 'elsewhere')
+    ])
+  )
+  const rowOf = (id: string, change: object): void => {
+    const known = readFileSync(workers, 'utf8').split('\n').filter(Boolean)
+    const rows = known.map((line): Record<string, unknown> => JSON.parse(line))
+    const changed = rows.map((row) =>
+      `tab-${row.dispatchId}` === tabs.get(id) ? { ...row, ...change } : row
+    )
+    writeFileSync(workers, changed.map((row) => JSON.stringify(row)).join('\n'))
+  }
+  for (const id of [...handed, 'unstarted']) {
+    rowOf(id, { terminalState: undefined })
+  }
+  const { tidied } = await finishOrchestra(orchestra, report)
+  assert.deepEqual(
+    closings(),
+    [...resting, 'look'].map((id) => `worker-release ${id}`)
+  )
+  // A release closes nothing for one that handed its terminal on or never had one.
+  assert.deepEqual(tidied.stopped, ['rests', 'started', 'chatted', 'look'])
+  assert.deepEqual(
+    tidied.failed.map((one) => one.task),
+    [...busy, 'ponders']
+  )
+  assert.deepEqual(
+    names.filter((_, i) => existsSync(paths[i]!)),
+    busy
+  )
+
+  // One comes to rest, one is still not found, and the others are closed by now.
+  writeFileSync(calls, '')
+  for (const id of busy.filter((one) => one !== 'asks' && one !== 'unfound')) {
+    rowOf(id, { terminalState: 'released' })
+  }
+  show({ asks: live, unfound: missing })
+  writeFileSync(agents, JSON.stringify([agentOf('asks', 'done')]))
+  writeFileSync(terminals, listing([terminalOf('asks')]))
+  await tidyOrchestra(orchestra)
+  assert.deepEqual(
+    names.filter((_, i) => existsSync(paths[i]!)),
+    ['unfound']
+  )
+})
+
+test('a worker the records do not name is neither closed nor swept away', async () => {
+  planFor(one('a', 'a'), one('b', 'b'))
+  await startAndApprove('a', 'b')
+  await mergeChildren(orchestra)
+  const rerun = (id: string, dispatchId: string, path: string): void => {
+    const taskId = ofKind(readDecisions(orchestra.id), 'assign').find(
+      (r) => r.task === id
+    )?.orcaTask
+    const row = { dispatchId, taskId, state: 'ready', terminalState: 'retained' }
+    appendFileSync(workers, `${JSON.stringify({ ...row, workspace: `repo::${path}` })}\n`)
+  }
+  rerun('a', 'ctx_elsewhere', workspace)
+  rerun('b', 'ctx_inside', child('b'))
+  await finishOrchestra(orchestra, report)
+  assert.deepEqual(closings(), ['worker-release a', 'worker-release b'])
+  assert.deepEqual([existsSync(child('a')), existsSync(child('b'))], [false, true])
+})
+
+test('the end tells what it did even when part of it fails', async () => {
+  const names = ['gone', 'slow', 'stuck', 'far', 'lost']
+  planFor(...names.map((id) => one(id, id)))
+  await startAndApprove(...names)
+  await mergeChildren(orchestra)
+  // Neither folder is here. Only of the second does Orca say that it knows no such workspace.
+  for (const id of ['far', 'lost']) {
+    git(workspace, 'worktree', 'remove', child(id))
+  }
+  git(workspace, 'worktree', 'lock', child('stuck'))
+  const { tidied: first } = await finishOrchestra(orchestra, report)
+  // What runs in the far one cannot be asked, so its agent is not closed either.
+  assert.deepEqual(first.stopped, ['gone', 'slow', 'stuck', 'lost'])
+  assert.deepEqual(
+    first.failed.map((one) => one.task),
+    ['far']
+  )
+  assert.deepEqual(
+    first.removed.map((one) => one.workspace),
+    [child('gone')]
+  )
+  assert.deepEqual(first.removing, [child('slow')])
+  assert.deepEqual(
+    first.kept.map((one) => one.workspace),
+    [child('stuck'), child('far')]
+  )
+  assert.match(first.kept[1]!.why, /runtime_unavailable/)
+  rmSync(workers)
+  const { tidied: second } = await finishOrchestra(orchestra, report)
+  assert.ok(second.error)
+  assert.deepEqual(
+    second.kept.map((one) => one.workspace),
+    names.map(child)
+  )
+})
+
+test('work begun after the report is not swept away before its first commit', async () => {
+  await finishOrchestra(orchestra, report)
+  await startTask(orchestra, task('a'))
+  await tidyOrchestra(orchestra)
+  assert.ok(existsSync(child('a')))
+  assert.equal(called('orchestration worker-release').length, 0)
+})
+
+test('a workspace stays while an unfinished task needs it, started or not, whoever it was made for', async () => {
+  const tasks = [one('a', 'a'), one('b', 'b')]
+  planFor(...tasks)
+  await startAndApprove('a', 'b')
+  await mergeChildren(orchestra)
+  writeFileSync(agents, '[{"state":"done"}]')
+  await finishOrchestra(orchestra, report)
+  writeFileSync(agents, '[]')
+  const path = child('a')
+  const planNext = (where: string): void =>
+    planFor(...tasks, { ...one('next', 'next'), workspace: where, after: ['a'] })
+  planNext(`path:${path}`)
+  await tidyOrchestra(orchestra)
+  assert.deepEqual([existsSync(path), existsSync(child('b'))], [true, false])
+  await startTask(orchestra, task('next'))
+  // A plan's name can stop leading there once the task has begun.
+  planNext('name:renamed-since')
+  await tidyOrchestra(orchestra)
+  assert.ok(existsSync(path))
+  recordResult(orchestra, 'next', 'failed', '막힘')
+  dropTask(orchestra, 'next', '필요 없음')
+  await tidyOrchestra(orchestra)
+  assert.equal(existsSync(path), false)
 })
