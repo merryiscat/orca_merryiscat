@@ -11,6 +11,7 @@ import classicDevMacIcon from '../../../../resources/icon-dev-mac.png?asset'
 import watercolorIcon from '../../../../resources/app-icons/orca-watercolor.png?asset'
 import watercolorMacIcon from '../../../../resources/app-icons/orca-watercolor-mac.png?asset'
 import watercolorMacDockIcon from '../../../../resources/app-icons/orca-watercolor-mac.png?asset&asarUnpack'
+import merryIcon from '../../../../custom/windows-app/icon.png?asset'
 import blueIcon from '../../../../resources/app-icons/orca-blue.png?asset'
 import blueMacDockIcon from '../../../../resources/app-icons/orca-blue.png?asset&asarUnpack'
 import {
@@ -28,7 +29,7 @@ const isMac = process.platform === 'darwin'
 // The -mac variants sit in Apple's 824/1024 icon tile; Windows and Linux keep their larger tiles (#5357).
 const classic = () =>
   isMerryApp()
-    ? blueIcon
+    ? merryIcon
     : app.isPackaged
       ? classicIcon
       : isMac

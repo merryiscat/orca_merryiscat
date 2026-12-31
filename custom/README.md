@@ -31,12 +31,14 @@
 | 서버               | `pnpm build:orcad` (Rust의 `cargo` 필요)                                  | 26초                         |
 
 - 서버 결과물은 `out/orcad/`이고, `out/runtimes/`의 Node로 `orcad.js`를 실행한다.
+- 서버도 원본과 나란히 돈다. `custom/server/bin/install-server`가 위의 것을 빌드해 `~/.local/share/orca-merry`에 놓고, 사용자 서비스 `orca-merry`(포트 6868, Tailscale 주소로만 열림, 데이터는 `~/.config/orca-merry`)로 띄운다. 이미 빌드했으면 `--built`를 붙인다. 다시 부르면 새 판으로 바꾸고 재시작한다.
+- 앱이나 휴대폰을 붙일 때는 `~/.config/orca-merry/cli/bin/orca pair --address <Tailscale 주소>`로 링크를 만든다. 휴대폰은 `--mobile`을 붙인다.
 - 저장소 밖에 설치한 서버에는 이 폴더의 경로를 `ORCA_CUSTOM_ROOT`로 알려 준다. 폴더를 찾지 못하면 오케스트라 아이콘과 오마피 단추가 보이지 않는다.
 - 개발용은 `ORCA_USER_DATA`(서버 데이터), `ORCA_CUSTOM_HOME`(배정기 기록), `HOME`, 포트를 설치된 것과 다르게 두고 띄운다.
 - Windows 앱은 원본 오르카와 나란히 설치되는 별도 앱 `orca-merry`다. 이름과 보이는 버전은 `src/shared/custom/merry-app.json`에서 바꾼다. 데이터 폴더(`%APPDATA%\orca-merry`), 아이콘, 제거 프로그램이 원본과 따로다. `orca://` 링크는 원본이 연다.
 - Windows 설치 파일은 `custom/windows-app/bin/build-windows-app`이 만든다. 포크의 GitHub Actions에서 빌드해 `~/.local/share/orca-custom/windows-app`에 받아 놓고, 원본에서 온 다른 자동 작업은 꺼 둔다. 포크의 Actions가 켜져 있어야 한다. Windows PC에서 직접 만들 때는 `pnpm build:win`을 부른다. 버전에 `-custom.`이 든 앱은 원본 판으로 스스로 업데이트하지 않는다.
 
-쓰던 앱과 서버로 되돌릴 때는 전에 설치한 판을 그대로 다시 설치한다. 데이터 폴더는 함께 쓰므로, 바꾸기 전에 서버의 데이터 폴더와 `~/.local/share/orca-custom`을 복사해 둔다.
+되돌릴 때는 원본 앱과 원본 서버를 그대로 쓰면 된다. 우리 서버만 끄려면 `systemctl --user disable --now orca-merry`를 부른다. 전에 설치한 판은 `~/.local/share/orca-merry/releases`에 남는다.
 
 ## 쓰기
 
@@ -55,6 +57,7 @@
 ## 안 되는 것
 
 - SSH나 WSL로 연 워크스페이스에서는 지휘자와 작업자를 돌리지 않는다. 구조화 채팅이 거기서 되지 않는다.
+- 브라우저로 연 화면에서는 오케스트라를 새로 열지 못한다. 앱에서 연다.
 - 다른 서버의 폴더는 오마피의 프로젝트로 더할 수 없다.
 - 휴대폰에는 오케스트라의 질문 카드, 보고 카드, 알림이 나온다. 오케스트라 채팅을 여는 메뉴와 오마피 화면은 없다. 스토어의 오르카 앱이 서버가 주는 화면을 그리므로 앱을 따로 빌드하지 않는다. 서버를 만들 때 모바일 화면(`pnpm build:mobile-web`)을 함께 빌드해야 한다.
 - `settings.json`을 에이전트가 직접 고치는 것은 막지 못한다. 앱과 서버를 거치는 길만 사람으로 제한한다.
