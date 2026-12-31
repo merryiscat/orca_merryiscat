@@ -33,8 +33,10 @@ type Settled = {
   pane: string
   /** Its own terminal and the setup's. A startup tab is not one: the person may be using it. */
   beside: string[]
-  /** Orca has no terminal or process left of it. */
+  /** It never had a terminal, or its chat ended, or a follow-up has its terminal now. */
   gone: boolean
+  /** Orca did not find its terminal: ended, or only not read this time. */
+  lost: boolean
   /** Its live terminal shows a question, or Orca could not tell. A chat's question is in its state. */
   mayAsk: boolean
 }
@@ -173,7 +175,7 @@ function addressOf(pane: unknown): string {
 }
 
 async function showSettled(id: string, task: string, workspace: string): Promise<Settled> {
-  const { dispatch, worker, terminal, observation } = await orca([
+  const { dispatch, worker, terminal, observation, handedOnTo } = await orca([
     'orchestration',
     'worker-show',
     '--dispatch',
@@ -182,6 +184,8 @@ async function showSettled(id: string, task: string, workspace: string): Promise
   ])
   const effects = isRecord(worker) && Array.isArray(worker.effects) ? worker.effects : []
   const { status, agentWait } = isRecord(observation) ? observation : {}
+  // Its release closes nothing then, and the follow-up's own row decides.
+  const handedOn = typeof handedOnTo === 'string'
   return {
     id,
     task,
@@ -191,7 +195,9 @@ async function showSettled(id: string, task: string, workspace: string): Promise
       .filter((one) => isRecord(one) && CLOSES_ALONG.includes(String(one.role)) && 'leafId' in one)
       .map(paneOf),
     // A terminal that ended but is still there can be an agent put to sleep in the middle of its work.
-    gone: terminal === null && ['missing', 'unattached', 'exited'].includes(String(status)),
+    gone: terminal === null && (handedOn || status === 'unattached' || status === 'exited'),
+    // A release looks again, and closes what it then finds whatever that is doing.
+    lost: status === 'missing' && !handedOn,
     // Null is Orca's word for having looked and found none; an agent can ask after its turn is done.
     mayAsk: terminal !== null && status !== 'exited' && agentWait !== null
   }
@@ -199,10 +205,13 @@ async function showSettled(id: string, task: string, workspace: string): Promise
 
 /** Orca closes a settled worker on request even while someone has its agent at work again. */
 async function reasonNotToClose(
-  { pane, gone, mayAsk, workspace }: Settled,
+  { pane, gone, lost, mayAsk, workspace }: Settled,
   isMade: boolean,
   ours: ReadonlySet<string>
 ): Promise<string | null> {
+  if (lost) {
+    return 'its terminal could not be found'
+  }
   const { agents } = await orca(['agent', 'list'])
   const listed = (Array.isArray(agents) ? agents : []).filter(isRecord)
   const states = listed.filter((one) => addressOf(one.paneKey) === pane).map(({ state }) => state)

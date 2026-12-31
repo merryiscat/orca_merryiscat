@@ -64,6 +64,10 @@ const read = (file) => JSON.parse(fs.readFileSync(file, 'utf8'))
 // A row that names no folder is listed everywhere.
 const isListed = ({ at }) => !at || !args.includes('--worktree') || at === placeOf(flag('--worktree'))
 const paneOf = (id) => read(${JSON.stringify(shown)})[id]?.dispatch?.assigneePaneKey ?? 'tab-' + id + ':leaf'
+const rows = () => fs.readFileSync(${JSON.stringify(workers)}, 'utf8').split('\\n').filter(Boolean).map((line) => JSON.parse(line))
+// Unless a test says otherwise, a worker that reported rests in its own terminal until it is closed.
+const resting = () => rows().filter((row) => row.terminalState === 'reclaimable' && !read(${JSON.stringify(shown)})[row.dispatchId])
+  .map((row) => ({ paneKey: paneOf(row.dispatchId), state: 'done', tabId: 'tab-' + row.dispatchId, leafId: 'leaf', at: row.workspace.replace('repo::', '') }))
 const fail = (code) => { console.log(JSON.stringify({ ok: false, error: { code, message: code } })); process.exit(1) }
 if (command === 'task-create') ok({ taskId: 'task_' + n })
 else if (command === 'worker-start') {
@@ -75,18 +79,19 @@ else if (command === 'worker-start') {
     places[path] = { instanceId: 'made-' + n, orchestrationProvenance: { taskId: flag('--task') }, createdAt: Date.now() }
     fs.writeFileSync(${JSON.stringify(places)}, JSON.stringify(places))
   }
-  const worker = { dispatchId: 'ctx_' + n, taskId: flag('--task'), state: 'succeeded', workspace: 'repo::' + path }
+  const worker = { dispatchId: 'ctx_' + n, taskId: flag('--task'), state: 'succeeded', terminalState: 'reclaimable', workspace: 'repo::' + path }
   fs.appendFileSync(${JSON.stringify(workers)}, JSON.stringify(worker) + '\\n')
   ok({ ...worker, agent: flag('--agent'), model: flag('--model'), effort: flag('--effort') })
 }
 else if (command === 'worker-list') {
   if (!fs.existsSync(${JSON.stringify(workers)})) process.exit(1)
-  const lines = fs.readFileSync(${JSON.stringify(workers)}, 'utf8').split('\\n').filter(Boolean)
-  ok({ workers: lines.map((line) => JSON.parse(line)) })
+  ok({ workers: rows() })
 }
 else if (command === 'worker-show') {
-  ok({ dispatch: { assigneePaneKey: paneOf(flag('--dispatch')) }, terminal: null, observation: { status: 'missing' }, ...read(${JSON.stringify(shown)})[flag('--dispatch')] })
+  const live = { terminal: {}, observation: { status: 'live', agentWait: null } }
+  ok({ dispatch: { assigneePaneKey: paneOf(flag('--dispatch')) }, ...live, ...read(${JSON.stringify(shown)})[flag('--dispatch')] })
 }
+else if (command === 'worker-release' && !rows().find((row) => row.dispatchId === flag('--dispatch')).terminalState) ok({ state: 'retained', reason: 'ownership_transferred' })
 else if (command === 'worker-release') {
   // Closes the agent whatever it is doing, and the tabs beside it, and no longer lists them.
   const [tab] = paneOf(flag('--dispatch')).split(':')
@@ -95,13 +100,15 @@ else if (command === 'worker-release') {
   const { terminals, ...more } = read(${JSON.stringify(terminals)})
   const open = terminals.filter(({ tabId }) => !tabId?.startsWith(tab))
   fs.writeFileSync(${JSON.stringify(terminals)}, JSON.stringify({ terminals: open, ...more }))
+  const closed = rows().map((row) => row.dispatchId === flag('--dispatch') ? { ...row, terminalState: 'released' } : row)
+  fs.writeFileSync(${JSON.stringify(workers)}, closed.map((row) => JSON.stringify(row) + '\\n').join(''))
   ok({ state: 'released' })
 }
 else if (command === 'agent list' && args.includes('--worktree') && !fs.existsSync(placeOf(flag('--worktree')) ?? '')) fail('selector_not_found')
-else if (command === 'agent list') ok({ agents: read(${JSON.stringify(agents)}).filter(isListed) })
+else if (command === 'agent list') ok({ agents: [...read(${JSON.stringify(agents)}), ...resting()].filter(isListed) })
 else if (command === 'terminal list') {
   const { terminals, ...more } = read(${JSON.stringify(terminals)})
-  ok({ terminals: terminals.filter(isListed), ...more })
+  ok({ terminals: [...terminals, ...resting()].filter(isListed), ...more })
 }
 else if (command === 'send') ok({ messageId: 'msg_' + n, dispatchId: 'ctx_' + n })
 else if (command === 'worktree show') {
@@ -550,9 +557,10 @@ test('no worker Orca does not call over is stopped, whether its task passed or n
 })
 
 test('a worker Orca calls over is closed only while its agent rests and nothing else is open', async () => {
-  const resting = ['rests', 'started', 'chatted']
+  const handed = ['handed', 'changed']
+  const resting = ['rests', 'started', 'chatted', ...handed]
   const busy = ['works', 'asks', 'unread', 'chats', 'hidden', 'asleep', 'lost']
-  busy.push('served', 'helped', 'joined')
+  busy.push('served', 'helped', 'joined', 'unfound', 'unlisted')
   const names = [...resting, ...busy]
   const reviews = ['look', 'ponders']
   const review = { kind: 'review', scope: [] }
@@ -560,7 +568,14 @@ test('a worker Orca calls over is closed only while its agent rests and nothing 
     ...names.map((id) => one(id, id)),
     ...reviews.map((id) => ({ ...one(id, id), ...review }))
   )
-  await startAndApprove(...names)
+  for (const id of names) {
+    await startTask(orchestra, task(id))
+    if (handed.includes(id)) {
+      commit(child(id), id, 'first')
+      await reviewTask(orchestra, task(id), verdict('fix', '고칠 것'))
+    }
+    await approve(id)
+  }
   await mergeChildren(only(names))
   for (const id of reviews) {
     await startTask(orchestra, task(id))
@@ -583,6 +598,7 @@ test('a worker Orca calls over is closed only while its agent rests and nothing 
     at: names.includes(id) ? child(id) : workspace
   })
   const live = { terminal: {}, observation: { status: 'live', agentWait: null } }
+  const missing = { terminal: null, observation: { status: 'missing' } }
   const chat = (id: string): object => ({
     dispatch: { assigneePaneKey: `structured-agent-session-${id}:minted` },
     terminal: null,
@@ -611,6 +627,16 @@ test('a worker Orca calls over is closed only while its agent rests and nothing 
     chatted: chat('chatted'),
     chats: chat('chats'),
     asleep: { terminal: {}, observation: { status: 'exited' } },
+    // Orca says the same of a terminal that ended and of one it could not read.
+    unfound: missing,
+    unlisted: missing,
+    // What it says of a worker whose follow-up had the terminal and is closed.
+    handed: { ...missing, handedOnTo: 'ctx_later' },
+    changed: {
+      terminal: null,
+      observation: { status: 'identity_changed' },
+      handedOnTo: 'ctx_later'
+    },
     lost: { terminal: null, observation: { status: 'unverifiable' } }
   })
   writeFileSync(
@@ -619,6 +645,7 @@ test('a worker Orca calls over is closed only while its agent rests and nothing 
       ...['rests', 'started', 'asks', 'unread', 'served', 'helped', 'joined', 'look'].map((id) =>
         agentOf(id, 'done')
       ),
+      agentOf('unfound', 'done'),
       agentOf('works', 'working'),
       agentOf('ponders', 'waiting'),
       // An agent the worker started, still at it in a terminal Orca would close along.
@@ -642,6 +669,17 @@ test('a worker Orca calls over is closed only while its agent rests and nothing 
       terminalOf('look', 'elsewhere')
     ])
   )
+  const rowOf = (id: string, change: object): void => {
+    const known = readFileSync(workers, 'utf8').split('\n').filter(Boolean)
+    const rows = known.map((line): Record<string, unknown> => JSON.parse(line))
+    const changed = rows.map((row) =>
+      `tab-${row.dispatchId}` === tabs.get(id) ? { ...row, ...change } : row
+    )
+    writeFileSync(workers, changed.map((row) => JSON.stringify(row)).join('\n'))
+  }
+  for (const id of handed) {
+    rowOf(id, { terminalState: undefined })
+  }
   const { tidied } = await finishOrchestra(orchestra, report)
   assert.deepEqual(
     closings(),
@@ -656,15 +694,18 @@ test('a worker Orca calls over is closed only while its agent rests and nothing 
     busy
   )
 
-  // The rest ends or is closed by the person, and one comes to rest.
+  // One comes to rest, one is still not found, and the others are closed by now.
   writeFileSync(calls, '')
-  show({ asks: live })
+  for (const id of busy.filter((one) => one !== 'asks' && one !== 'unfound')) {
+    rowOf(id, { terminalState: 'released' })
+  }
+  show({ asks: live, unfound: missing })
   writeFileSync(agents, JSON.stringify([agentOf('asks', 'done')]))
   writeFileSync(terminals, listing([terminalOf('asks')]))
   await tidyOrchestra(orchestra)
   assert.deepEqual(
     names.filter((_, i) => existsSync(paths[i]!)),
-    []
+    ['unfound']
   )
 })
 
