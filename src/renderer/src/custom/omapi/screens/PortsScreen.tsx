@@ -2,7 +2,7 @@ import React, { useState } from 'react'
 import { ExternalLink } from 'lucide-react'
 import { toast } from 'sonner'
 import { OMAPI_CONTENT, type OmapiContent } from '#shared/custom/omapi-screen-content'
-import { isLoopbackEndpoint } from '#shared/network/loopback-address'
+import { isLoopbackAddress } from '#shared/network/loopback-address'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { RailPageBody } from '@/components/rail-page/RailPage'
 import { Button } from '@/components/ui/button'
@@ -27,6 +27,16 @@ type Service = OmapiContent<'ports'>['services'][number]
 const SERVICE_TIMEOUT_MS = 30_000
 // A process started or stopped outside the app shows no other sign.
 const REREAD_MS = 5_000
+
+/** A host older than this app names its own loopback, some of it no URL at all: `http://::1:3000`. */
+function opensElsewhere(address: string): boolean {
+  try {
+    const { protocol, hostname } = new URL(address)
+    return (protocol === 'http:' || protocol === 'https:') && !isLoopbackAddress(hostname)
+  } catch {
+    return false
+  }
+}
 
 function CommandButton({ command }: { command: string }): React.JSX.Element {
   const t = useTranslate()
@@ -137,8 +147,7 @@ export function PortsScreen({ target }: { target: RuntimeClientTarget }): React.
                     <ProjectLink key="project" path={service.path}>
                       {service.name}
                     </ProjectLink>,
-                    // A host older than this app names its own loopback, which opens nowhere else.
-                    service.running && service.url && !isLoopbackEndpoint(service.url) ? (
+                    service.running && opensElsewhere(service.url) ? (
                       <Button key="port" variant="link" size="inlineInherit" asChild>
                         <a href={service.url} target="_blank" rel="noreferrer">
                           {service.port}
