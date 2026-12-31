@@ -589,9 +589,9 @@ test('a worker Orca calls over is closed only while its agent rests and nothing 
   })
   const listedChat = (id: string): object => ({ paneKey: `structured-agent-session-${id}:listed` })
   const setupOf = (id: string): string => `${tabs.get(id)}-setup`
-  const withSetup = (id: string): object => {
-    const setup = { kind: 'terminal', role: 'setup', tabId: setupOf(id), leafId: 'leaf' }
-    return { ...live, worker: { effects: [{ kind: 'setup' }, setup] } }
+  const withTab = (role: string, tabId: string): object => {
+    const tab = { kind: 'terminal', role, tabId, leafId: 'leaf' }
+    return { ...live, worker: { effects: [{ kind: 'setup' }, tab] } }
   }
   const show = (views: Record<string, object>): void => {
     const byDispatch = Object.entries(views).map(([id, view]) => [tabs.get(id)!.slice(4), view])
@@ -599,8 +599,9 @@ test('a worker Orca calls over is closed only while its agent rests and nothing 
   }
   show({
     ...Object.fromEntries([...names, ...reviews].map((id) => [id, live])),
-    started: withSetup('started'),
-    joined: withSetup('joined'),
+    started: withTab('setup', setupOf('started')),
+    joined: withTab('setup', setupOf('joined')),
+    served: withTab('configured_tab', 'elsewhere'),
     chatted: chat('chatted'),
     chats: chat('chats'),
     asleep: { terminal: {}, observation: { status: 'exited' } },

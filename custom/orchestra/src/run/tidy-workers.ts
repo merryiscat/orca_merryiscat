@@ -31,7 +31,7 @@ type Settled = {
   workspace: string
   /** Where its agent is listed. */
   pane: string
-  /** The setup and startup tabs Orca itself opened beside it. */
+  /** Its own terminal and the setup's. A startup tab is not one: the person may be using it. */
   beside: string[]
   /** Orca has no terminal or process left of it. */
   gone: boolean
@@ -52,6 +52,8 @@ export type Tidied = {
 const SETTLED = ['succeeded', 'failed', 'stopped', 'abandoned']
 /** Orca's codes for an agent the person chose to keep or took over. */
 const HELD = /user_kept|user_takeover/
+/** Terminals Orca opened for a worker that may close with it, by the role it gives them. */
+const CLOSES_ALONG = ['agent', 'setup']
 /** What git keeps in a workspace's own directory while it has edits set aside or work half done. */
 const HALF_DONE = [
   'MERGE_AUTOSTASH',
@@ -183,7 +185,9 @@ async function showSettled(id: string, task: string, workspace: string): Promise
     task,
     workspace,
     pane: addressOf(isRecord(dispatch) ? dispatch.assigneePaneKey : undefined),
-    beside: effects.filter((one) => isRecord(one) && 'leafId' in one).map(paneOf),
+    beside: effects
+      .filter((one) => isRecord(one) && CLOSES_ALONG.includes(String(one.role)) && 'leafId' in one)
+      .map(paneOf),
     // A terminal that ended but is still there can be an agent put to sleep in the middle of its work.
     gone: terminal === null && ['missing', 'unattached', 'exited'].includes(status)
   }
