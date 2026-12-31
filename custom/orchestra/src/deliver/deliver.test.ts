@@ -7,6 +7,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  readdirSync,
   rmSync,
   writeFileSync
 } from 'node:fs'
@@ -19,7 +20,7 @@ import { parsePlan } from '../plan/plan.ts'
 import { appendDecision, ofKind, readDecisions, workspacePath } from '../records/decisions.ts'
 import { saveOrchestra, type Orchestra } from '../records/orchestras.ts'
 import { finishOrchestra } from '../run/finish-orchestra.ts'
-import { recordResult, startTask } from '../run/start-task.ts'
+import { dropTask, recordResult, startTask } from '../run/start-task.ts'
 import { tidyOrchestra } from '../run/tidy-workers.ts'
 import { finalReview, MAIN_UNIT } from './final-review.ts'
 import { mergeChildren } from './merge-children.ts'
@@ -31,6 +32,7 @@ const root = mkdtempSync(join(tmpdir(), 'orchestra-deliver-'))
 const calls = join(root, 'calls')
 const workers = join(root, 'workers')
 const agents = join(root, 'agents')
+const places = join(root, 'places')
 const pullRequest = join(root, 'pull-request')
 const meanwhile = join(root, 'meanwhile')
 const bin = join(root, 'bin')
@@ -52,6 +54,12 @@ program(
   `const ok = (result) => console.log(JSON.stringify({ ok: true, result }))
 const n = fs.readFileSync(${JSON.stringify(calls)}, 'utf8').split('\\n').length
 const command = args[0] === 'orchestration' ? args[1] : args.slice(0, 2).join(' ')
+// Like Orca's: each workspace keeps its own identity and the task it was made for.
+const places = JSON.parse(fs.readFileSync(${JSON.stringify(places)}, 'utf8'))
+const placeOf = (selector) => selector.startsWith('identity:')
+  ? Object.keys(places).find((path) => 'identity:key-' + places[path].instanceId === selector)
+  : selector.replace(/^(id:repo::|path:)/, '')
+const fail = (code) => { console.log(JSON.stringify({ ok: false, error: { code, message: code } })); process.exit(1) }
 if (command === 'task-create') ok({ taskId: 'task_' + n })
 else if (command === 'worker-start') {
   let path = flag('--worktree').replace('path:', '')
@@ -59,6 +67,8 @@ else if (command === 'worker-start') {
     const from = flag('--repo').replace('path:', '')
     path = from + '-' + flag('--name')
     execFileSync('git', ['-C', from, 'worktree', 'add', '-q', '-b', flag('--name'), path, flag('--base-branch')])
+    places[path] = { instanceId: 'made-' + n, orchestrationProvenance: { taskId: flag('--task') } }
+    fs.writeFileSync(${JSON.stringify(places)}, JSON.stringify(places))
   }
   const worker = { dispatchId: 'ctx_' + n, taskId: flag('--task'), state: 'succeeded', workspace: 'repo::' + path }
   fs.appendFileSync(${JSON.stringify(workers)}, JSON.stringify(worker) + '\\n')
@@ -72,10 +82,16 @@ else if (command === 'worker-list') {
 else if (command === 'worker-release') ok({ state: 'released' })
 else if (command === 'agent list') ok({ agents: JSON.parse(fs.readFileSync(${JSON.stringify(agents)}, 'utf8')) })
 else if (command === 'send') ok({ messageId: 'msg_' + n, dispatchId: 'ctx_' + n })
-else if (command === 'worktree show') ok({ worktree: { baseRef: 'trunk' } })
-else if (command === 'worktree rm' && args.some((arg) => arg.includes('-slow-'))) ok({ removed: false, removing: true })
+else if (command === 'worktree show') {
+  const path = placeOf(flag('--worktree'))
+  if (path?.includes('-far-') && !fs.existsSync(path)) fail('runtime_unavailable')
+  if (!path || !fs.existsSync(path)) fail('selector_not_found')
+  const place = places[path]
+  ok({ worktree: { baseRef: 'trunk', ...place, ...(place && { identity: { key: 'key-' + place.instanceId } }) } })
+}
+else if (command === 'worktree rm' && placeOf(flag('--worktree'))?.includes('-slow-')) ok({ removed: false, removing: true })
 else if (command === 'worktree rm') {
-  const path = flag('--worktree').replace('path:', '')
+  const path = placeOf(flag('--worktree'))
   // Deletes whatever it is told to, so only the orchestra's own checks protect the work.
   const git = (...more) => execFileSync('git', more, { encoding: 'utf8' }).trim()
   const branch = git('-C', path, 'branch', '--show-current')
@@ -153,6 +169,7 @@ beforeEach(() => {
   writeFileSync(calls, '')
   writeFileSync(workers, '')
   writeFileSync(agents, '[]')
+  writeFileSync(places, '{}')
   writeFileSync(meanwhile, '')
   const base = join(root, `r${round}`)
   mkdirSync(base)
@@ -328,10 +345,34 @@ async function startAndApprove(...names: string[]): Promise<void> {
   }
 }
 
+/** Another workspace on another branch, at the same path and on the same approved commit. */
+function replace(id: string, provenance: object): void {
+  const at = head(child(id))
+  git(workspace, 'worktree', 'remove', child(id))
+  git(workspace, 'worktree', 'add', '-q', '-b', `other-${id}`, child(id), at)
+  const known: Record<string, object> = JSON.parse(readFileSync(places, 'utf8'))
+  known[child(id)] = { instanceId: `other-${id}`, ...provenance }
+  writeFileSync(places, JSON.stringify(known))
+}
+/** As written before identities were recorded. */
+function forgetIdentities(...ids: string[]): void {
+  const folder = join(process.env.ORCA_CUSTOM_HOME!, 'decisions')
+  for (const name of readdirSync(folder)) {
+    const lines = readFileSync(join(folder, name), 'utf8').split('\n')
+    const older = lines.map((line) =>
+      ids.some((id) => line.includes(`"task":"${id}"`))
+        ? line.replace(/"instanceId":"[^"]*",/, '')
+        : line
+    )
+    writeFileSync(join(folder, name), older.join('\n'))
+  }
+}
+
 test('the end removes only what it made, exactly as approved and recorded as merged', async () => {
   const earlier = join(root, `r${round}`, 'earlier')
   git(workspace, 'worktree', 'add', '-q', '-b', 'earlier', earlier)
-  const merged = ['merged', 'ahead', 'later', 'edited', 'hidden', 'skipped', 'detached', 'replaced']
+  const merged = ['merged', 'ahead', 'later', 'edited', 'hidden', 'skipped', 'detached']
+  merged.push('replaced', 'old', 'old-replaced')
   planFor(...[...merged, 'unrecorded'].map((id) => one(id, id)), {
     ...one('there', 'there'),
     workspace: `path:${earlier}`
@@ -361,13 +402,17 @@ test('the end removes only what it made, exactly as approved and recorded as mer
   git(child('skipped'), 'update-index', '--skip-worktree', 'skipped')
   writeFileSync(join(child('skipped'), 'skipped'), 'not committed')
   git(child('detached'), 'checkout', '-q', '--detach')
-  git(workspace, 'worktree', 'remove', child('replaced'))
-  git(workspace, 'worktree', 'add', '-q', '-b', 'someone-else', child('replaced'), 'trunk')
+  const { orcaTask } = ofKind(readDecisions(orchestra.id), 'assign').find(
+    (assign) => assign.task === 'replaced'
+  )!
+  replace('replaced', { orchestrationProvenance: { taskId: orcaTask } })
+  replace('old-replaced', {})
+  forgetIdentities('old', 'old-replaced')
 
   await finishOrchestra(orchestra, report)
   assert.deepEqual(
     names.filter((_, i) => !existsSync(paths[i]!)),
-    ['merged']
+    ['merged', 'old']
   )
   assert.ok(existsSync(workspace))
 })
@@ -391,8 +436,9 @@ test('separate work stays until its pull request is merged and nobody touches it
   }
   assert.ok(await tidyWhile('OPEN', approved))
   assert.ok(await tidyWhile('MERGED', head(workspace)))
-  const working = `fs.writeFileSync(${JSON.stringify(agents)}, '[{"state":"working"}]')`
-  assert.ok(await tidyWhile('MERGED', approved, working))
+  // Every agent of ours is closed by now, so even one at rest is someone else's.
+  const opened = `fs.writeFileSync(${JSON.stringify(agents)}, '[{"state":"done"}]')`
+  assert.ok(await tidyWhile('MERGED', approved, opened))
   writeFileSync(agents, '[]')
   const late = ['-C', solo, 'commit', '-q', '--allow-empty', '-m', 'late']
   assert.ok(await tidyWhile('MERGED', approved, `execFileSync('git', ${JSON.stringify(late)})`))
@@ -435,12 +481,17 @@ test('a worker the records do not name is neither closed nor swept away', async 
 })
 
 test('the end tells what it did even when part of it fails', async () => {
-  planFor(...['gone', 'slow', 'stuck'].map((id) => one(id, id)))
-  await startAndApprove('gone', 'slow', 'stuck')
+  const names = ['gone', 'slow', 'stuck', 'far', 'lost']
+  planFor(...names.map((id) => one(id, id)))
+  await startAndApprove(...names)
   await mergeChildren(orchestra)
+  // Neither folder is here. Only of the second does Orca say that it knows no such workspace.
+  for (const id of ['far', 'lost']) {
+    git(workspace, 'worktree', 'remove', child(id))
+  }
   git(workspace, 'worktree', 'lock', child('stuck'))
   const { tidied: first } = await finishOrchestra(orchestra, report)
-  assert.deepEqual(first.stopped, ['gone', 'slow', 'stuck'])
+  assert.deepEqual(first.stopped, names)
   assert.deepEqual(
     first.removed.map((one) => one.workspace),
     [child('gone')]
@@ -448,8 +499,9 @@ test('the end tells what it did even when part of it fails', async () => {
   assert.deepEqual(first.removing, [child('slow')])
   assert.deepEqual(
     first.kept.map((one) => one.workspace),
-    [child('stuck')]
+    [child('stuck'), child('far')]
   )
+  assert.match(first.kept[1]!.why, /runtime_unavailable/)
   rmSync(workers)
   const { tidied: second } = await finishOrchestra(orchestra, report)
   assert.ok(second.error)
@@ -465,4 +517,23 @@ test('work begun after the report is not swept away before its first commit', as
   await tidyOrchestra(orchestra)
   assert.ok(existsSync(child('a')))
   assert.equal(called('orchestration worker-release').length, 0)
+})
+
+test('a workspace stays while an unfinished task works in it, whoever it was made for', async () => {
+  const tasks = [one('a', 'a'), one('b', 'b')]
+  planFor(...tasks)
+  await startAndApprove('a', 'b')
+  await mergeChildren(orchestra)
+  writeFileSync(agents, '[{"state":"done"}]')
+  await finishOrchestra(orchestra, report)
+  writeFileSync(agents, '[]')
+  const path = child('a')
+  planFor(...tasks, { ...one('next', 'next'), workspace: `path:${path}`, after: ['a'] })
+  await startTask(orchestra, task('next'))
+  await tidyOrchestra(orchestra)
+  assert.deepEqual([existsSync(path), existsSync(child('b'))], [true, false])
+  recordResult(orchestra, 'next', 'failed', '막힘')
+  dropTask(orchestra, 'next', '필요 없음')
+  await tidyOrchestra(orchestra)
+  assert.equal(existsSync(path), false)
 })

@@ -41,15 +41,21 @@ async function isUntouched(run: string, orcaTask: string): Promise<boolean> {
   )
 }
 
-function used(receipt: OrcaResult, shown: OrcaResult | null): UsedAssignment {
+function used(
+  receipt: OrcaResult,
+  shown: OrcaResult | null,
+  placed: OrcaResult | null
+): UsedAssignment {
   const text = (value: unknown): string | null => (typeof value === 'string' ? value : null)
   const projection = isRecord(shown?.projection) ? shown.projection : {}
   const provider = isRecord(projection.provider) ? projection.provider : {}
+  const worktree = isRecord(placed?.worktree) ? placed.worktree : {}
   return {
     agent: textField(receipt, 'agent'),
     model: text(receipt.model),
     effort: text(receipt.effort),
     workspace: text(receipt.workspace),
+    instanceId: text(worktree.instanceId),
     providerModel: text(provider.model)
   }
 }
@@ -142,12 +148,14 @@ export async function launchWorker(launch: Launch): Promise<Stamped & StartedEnt
       dispatch,
       '--full'
     ]).catch(() => null)
+    const workspace = `id:${String(receipt.workspace)}`
+    const placed = await orca(['worktree', 'show', '--worktree', workspace]).catch(() => null)
     return appendDecision({
       kind: 'started',
       ...key,
       of: assign.id,
       dispatch,
-      used: used(receipt, shown)
+      used: used(receipt, shown, placed)
     })
   } finally {
     await rm(folder, { recursive: true, force: true })
