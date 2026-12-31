@@ -5,7 +5,7 @@ import {
   isLegacySharedCodexHome,
   isPerAccountManagedCodexHome
 } from '#shared/ai-vault/resume/ai-vault-resume-preparation'
-import { MERRY_APP } from '#shared/custom/merry-app'
+import { name as merryAppName } from '../../../../shared/custom/merry-app.json'
 
 export const CODEX_GLOBAL_INSTRUCTIONS_ENTRY = 'AGENTS.md'
 
@@ -65,7 +65,7 @@ export function getOrcaUserDataPath(): string {
   }
   if (process.platform === 'win32') {
     const appData = process.env.APPDATA?.trim() || join(homedir(), 'AppData', 'Roaming')
-    return join(appData, MERRY_APP.name)
+    return join(appData, merryAppName)
   }
   const xdgConfigHome = process.env.XDG_CONFIG_HOME
   return join(xdgConfigHome?.trim() ? xdgConfigHome : join(homedir(), '.config'), 'orca')
