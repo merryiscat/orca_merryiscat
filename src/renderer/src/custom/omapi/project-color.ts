@@ -97,9 +97,15 @@ function colorsByPath(projects: readonly { path: string }[]): ProjectColors {
   return colors
 }
 
-/** Give it every managed project, so each screen agrees. */
-export function projectColors(projects: readonly { path: string; color: number }[]): ProjectColors {
+/** Give it every managed project, so each screen agrees. Uncolored ones are left out. */
+export function projectColors(
+  projects: readonly { path: string; color: number; colored: boolean }[]
+): ProjectColors {
   return projects.some((project) => project.color < 0)
     ? colorsByPath(projects)
-    : new Map(projects.map(({ path, color }) => [path, COLORS[color % COLORS.length]]))
+    : new Map(
+        projects
+          .filter((project) => project.colored)
+          .map(({ path, color }) => [path, COLORS[color % COLORS.length]])
+      )
 }

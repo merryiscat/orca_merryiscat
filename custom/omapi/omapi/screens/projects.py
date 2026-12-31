@@ -9,6 +9,7 @@ from omapi.rules import deliverables, drawings, next_task, progress, wbs
 from omapi.screens import calendar, reports, sessions
 
 NEXT_SHOWN, DONE_SHOWN = 6, 6
+COLORS = 13  # project-color.ts의 색 수
 DESIGN_STAGE = next(progress.PHASE_NAMES.index(stage) for stage, key, *_ in deliverables.ITEMS if key == "design")
 
 
@@ -16,20 +17,25 @@ def _wbs_tasks(project: str) -> list[dict]:
     return wbs.parse(progress.read_managed(project, wbs.FILE) or "")
 
 
-def _color_turn(tasks: list[dict]) -> int:
-    if any(t["state"] != "완료" for t in tasks):
-        return 0
-    return 1 if tasks else 2
+def _color_order(tasks: dict[str, list[dict]]) -> list[str]:
+    def turn(path: str) -> tuple:
+        days = [t[k] for t in tasks[path] for k in ("start", "end") if t[k]]
+        idle = len(tasks) > COLORS and all(t["state"] == "완료" for t in tasks[path])
+        return idle, not days, min(days, default=""), path
+    return sorted(tasks, key=turn)
 
 
 def listing(tasks: dict[str, list[dict]] | None = None) -> list[dict]:
-    """색 번호는 달력에 일정이 나오는 프로젝트부터 받아, 색이 모자라도 그 프로젝트끼리는 겹치지 않는다."""
+    """WBS 작업이 있는 프로젝트만 색을 받는다. 그런 프로젝트가 COLORS개 이하면 색이 겹치지 않고, 하나가 끝나도 다른 색은 그대로다."""
     managed = store.projects()
     if tasks is None:
         tasks = {p["path"]: _wbs_tasks(p["path"]) for p in managed}
-    turns = sorted((_color_turn(tasks.get(p["path"], [])), p["path"]) for p in managed)
-    colors = {path: number for number, (_, path) in enumerate(turns)}
-    return [{"path": p["path"], "name": p["name"], "color": colors[p["path"]]} for p in managed]
+    planned = _color_order({p["path"]: tasks[p["path"]] for p in managed if tasks.get(p["path"])})
+    # 옛 앱은 colored를 모르고 음수 번호가 하나라도 있으면 모든 색을 다시 매기므로, 색 없는 줄에도 번호를 준다.
+    rest = sorted(p["path"] for p in managed if p["path"] not in planned)
+    numbers = {path: number for number, path in enumerate(planned + rest)}
+    return [{"path": p["path"], "name": p["name"], "color": numbers[p["path"]], "colored": numbers[p["path"]] < len(planned)}
+            for p in managed]
 
 
 def dashboard(month: str | None) -> dict:

@@ -16,7 +16,7 @@ const PROJECTS = [
   'search-api',
   'photo-archive',
   'enterprise-billing-reconciliation-service'
-].map((name, color) => ({ name, path: `/p/${name}`, color }))
+].map((name, color) => ({ name, path: `/p/${name}`, color, colored: true }))
 
 const IDLE = [
   'archive-tools',
@@ -27,9 +27,9 @@ const IDLE = [
   'font-server',
   'garden-diary',
   'home-lab'
-].map((name, at) => ({ name, path: `/p/${name}`, color: PROJECTS.length + at }))
+].map((name, at) => ({ name, path: `/p/${name}`, color: PROJECTS.length + at, colored: false }))
 
-/** More projects than colors; the scheduled ones hold the first numbers. */
+/** Only projects with tasks are colored. */
 const MANY_PROJECTS = [...PROJECTS, ...IDLE].sort((a, b) => a.name.localeCompare(b.name))
 
 const SUMMARIES = [
@@ -136,6 +136,19 @@ export const sessions = defineFixture({
   )
 })
 
+export const mixedSessions = defineFixture({
+  width: 800,
+  render: () => (
+    <OmapiSessionList
+      sessions={MANY_PROJECTS.map((project, at) => ({
+        ...project,
+        summary: SUMMARIES[at % SUMMARIES.length]
+      }))}
+      onOpen={nothing}
+    />
+  )
+})
+
 export const noSessions = defineFixture({
   width: 800,
   render: () => (
@@ -166,7 +179,7 @@ export const projectList = defineFixture({
   )
 })
 
-export const crowdedProjectList = defineFixture({
+export const mixedProjectList = defineFixture({
   width: 260,
   setup: () => answerProjects(MANY_PROJECTS),
   render: () => (

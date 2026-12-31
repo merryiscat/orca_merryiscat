@@ -5,8 +5,8 @@ import { OmapiSchedule } from './omapi-schedule'
 const project = lazyZodSchema(() => z.object({ path: z.string(), name: z.string() }))
 
 const coloredProject = lazyZodSchema(() =>
-  // Older servers leave the color out.
-  project.extend({ color: z.number().int().default(-1) })
+  // Older servers leave these out.
+  project.extend({ color: z.number().int().default(-1), colored: z.boolean().default(true) })
 )
 
 const calendar = () => ({
