@@ -2,6 +2,8 @@ import { z } from 'zod'
 import { runProcess } from '@orca/process-host'
 import type { OmapiReadResult } from '#shared/custom/custom-rpc-results'
 import type { OmapiReadQuery } from '#shared/custom/omapi-screens'
+import { dottedIPv4FromMappedTail } from '#shared/network/ipv4-mapped-address'
+import { isLoopbackAddress } from '#shared/network/loopback-address'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type {
   WorkspacePort,
@@ -38,14 +40,24 @@ const ServeStatus = lazyZodSchema(() => {
   return config.extend({ Foreground: z.record(z.string(), config.nullable()).nullish() })
 })
 
-function isLoopback(host: string): boolean {
-  return host === 'localhost' || host === '::1' || host === '[::1]' || host.startsWith('127.')
+/** One spelling per address: `0:0:0:0:0:ffff:7f00:1` and `::ffff:127.0.0.1` are both `127.0.0.1`. */
+function plainHost(host: string): string {
+  if (!host.includes(':')) {
+    return host
+  }
+  try {
+    const short = new URL(`http://[${host}]`).hostname.slice(1, -1)
+    const mapped = short.match(/^::ffff:(.+)$/)
+    return mapped ? dottedIPv4FromMappedTail(mapped[1]!) : short
+  } catch {
+    return host
+  }
 }
 
 function proxiedLoopbackPort(proxy: string | null | undefined): number | null {
   try {
     const url = new URL((proxy ?? '').replace(/^https\+insecure:/, 'https:'))
-    if (!isLoopback(url.hostname)) {
+    if (!isLoopbackAddress(url.hostname)) {
       return null
     }
     return Number(url.port) || (url.protocol === 'https:' ? 443 : 80)
@@ -87,8 +99,8 @@ async function tailscaleServedAddresses(): Promise<Map<number, string>> {
 
 /** Empty unless another device can open it: a loopback address only opens on this host. */
 function addressForOtherDevices(port: WorkspacePort, served: Map<number, string>): string {
-  const host = port.bindHost
-  if (isLoopback(host) || WILDCARD_HOSTS.has(host)) {
+  const host = plainHost(port.bindHost)
+  if (isLoopbackAddress(host) || WILDCARD_HOSTS.has(host)) {
     return served.get(port.port) ?? ''
   }
   // A link-local address with a zone names an interface of this host.
