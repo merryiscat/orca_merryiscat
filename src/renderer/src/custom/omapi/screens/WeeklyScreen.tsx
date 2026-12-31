@@ -1,5 +1,5 @@
-import type React from 'react'
-import { MessageSquare } from 'lucide-react'
+import React, { useState } from 'react'
+import { ArrowLeft, Bot as BotIcon, MessageSquare } from 'lucide-react'
 import { OMAPI_CONTENT, type OmapiContent } from '#shared/custom/omapi-screen-content'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { useBotNeedsYouItems } from '@/components/bots/hosts/use-bot-needs-you-items'
@@ -7,6 +7,7 @@ import { RailPageBody } from '@/components/rail-page/RailPage'
 import { RailPageToolbar, RailPageViews } from '@/components/rail-page/RailPageToolbar'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import { appStoreActions } from '@/store/actions'
 import { OmapiBotPane, OmapiSidePane } from '../OmapiBotPane'
 import { OmapiNewBot } from '../OmapiNewBot'
@@ -78,11 +79,13 @@ export function WeeklyChecks({
   questions,
   open,
   closed,
+  onOpenBot,
   onWrite
 }: {
   questions: React.ComponentProps<typeof OmapiQuestions>['items']
   open: readonly string[]
   closed: readonly string[]
+  onOpenBot: () => void
   /** Left out while the project has no bot to write to. */
   onWrite?: (text: string) => void
 }): React.JSX.Element {
@@ -90,7 +93,20 @@ export function WeeklyChecks({
   return (
     <>
       {onWrite ? <OmapiQuestions items={questions} onWrite={onWrite} /> : null}
-      <OmapiSection title={t('custom.omapi.openChecks', 'Still to check')}>
+      <OmapiSection
+        title={t('custom.omapi.openChecks', 'Still to check')}
+        actions={
+          <Button
+            variant="outline"
+            size="sm"
+            className="hidden @max-[56rem]/rail-page:inline-flex"
+            onClick={onOpenBot}
+          >
+            <BotIcon />
+            {t('custom.omapi.projectBot', 'Project bot')}
+          </Button>
+        }
+      >
         {!open.length ? (
           <p className="text-sm text-muted-foreground">{t('custom.omapi.none', 'None')}</p>
         ) : onWrite ? (
@@ -121,6 +137,48 @@ export function WeeklyChecks({
   )
 }
 
+/** Side by side; where the page is too narrow for both, the bot takes the list's place. */
+export function WeeklyPanes({
+  list,
+  bot,
+  botOpen,
+  onBack
+}: {
+  list: React.ReactNode
+  /** One `OmapiSidePane`, which hides itself on a narrow page. */
+  bot: React.ReactNode
+  botOpen: boolean
+  onBack: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <>
+      <div
+        className={cn('flex min-h-0 min-w-0 flex-1', botOpen && '@max-[56rem]/rail-page:hidden')}
+      >
+        <OmapiScroll>{list}</OmapiScroll>
+      </div>
+      <div
+        className={cn(
+          'contents',
+          botOpen &&
+            '@max-[56rem]/rail-page:flex @max-[56rem]/rail-page:min-w-0 @max-[56rem]/rail-page:flex-1 @max-[56rem]/rail-page:flex-col @max-[56rem]/rail-page:[&>aside]:flex @max-[56rem]/rail-page:[&>aside]:min-h-0 @max-[56rem]/rail-page:[&>aside]:w-full @max-[56rem]/rail-page:[&>aside]:flex-1 @max-[56rem]/rail-page:[&>aside]:border-l-0'
+        )}
+      >
+        {botOpen ? (
+          <div className="hidden shrink-0 border-b border-border px-2 py-1.5 @max-[56rem]/rail-page:flex">
+            <Button variant="ghost" size="toolbar" onClick={onBack}>
+              <ArrowLeft />
+              {omapiScreenLabel(t, 'weekly')}
+            </Button>
+          </div>
+        ) : null}
+        {bot}
+      </div>
+    </>
+  )
+}
+
 function OneProject({
   one,
   day,
@@ -134,37 +192,54 @@ function OneProject({
   const bots = useOmapiBots(target)
   const bot = bots.ofProject(one)
   const { read } = useBotNeedsYouItems(bot)
+  // Another day's report shows itself again rather than the bot opened from this one.
+  const [opened, setOpened] = useState<{ day?: string } | null>(null)
+  const openBot = (): void => setOpened({ day })
   const botLabel = t('custom.omapi.projectBot', 'Project bot')
   return (
-    <>
-      <OmapiScroll>
-        <WeeklyChecks
-          questions={read?.items ?? []}
-          open={one.open}
-          closed={one.closed}
-          onWrite={bot ? (text) => void writeInBotBox(bot, text) : undefined}
-        />
-        {one.share ? (
-          <ShareCard share={one.share} />
-        ) : (
-          <p className="text-sm text-muted-foreground">
-            {t('custom.omapi.noWeekly', 'No weekly report')}
-          </p>
-        )}
-      </OmapiScroll>
-      {bot ? (
-        <OmapiBotPane bot={bot} target={target} />
-      ) : (
-        <OmapiSidePane label={botLabel} title={botLabel}>
-          <OmapiNewBot
-            target={target}
-            name={projectBotName(one)}
-            projectId={bots.projectIdOf(one)}
-            back={{ screen: 'weekly', project: one.path, item: day }}
+    <WeeklyPanes
+      botOpen={opened !== null && opened.day === day}
+      onBack={() => setOpened(null)}
+      list={
+        <>
+          <WeeklyChecks
+            questions={read?.items ?? []}
+            open={one.open}
+            closed={one.closed}
+            onOpenBot={openBot}
+            onWrite={
+              bot
+                ? (text) => {
+                    openBot()
+                    void writeInBotBox(bot, text)
+                  }
+                : undefined
+            }
           />
-        </OmapiSidePane>
-      )}
-    </>
+          {one.share ? (
+            <ShareCard share={one.share} />
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              {t('custom.omapi.noWeekly', 'No weekly report')}
+            </p>
+          )}
+        </>
+      }
+      bot={
+        bot ? (
+          <OmapiBotPane bot={bot} target={target} />
+        ) : (
+          <OmapiSidePane label={botLabel} title={botLabel}>
+            <OmapiNewBot
+              target={target}
+              name={projectBotName(one)}
+              projectId={bots.projectIdOf(one)}
+              back={{ screen: 'weekly', project: one.path, item: day }}
+            />
+          </OmapiSidePane>
+        )
+      }
+    />
   )
 }
 
