@@ -1,5 +1,7 @@
 import { defineFixture } from '@/component-fixtures/component-fixture'
-import { WeeklyChecks } from './WeeklyScreen'
+import { RailPage } from '@/components/rail-page/RailPage'
+import { OmapiSidePane } from '../OmapiBotPane'
+import { WeeklyChecks, WeeklyPanes } from './WeeklyScreen'
 
 type Checks = React.ComponentProps<typeof WeeklyChecks>
 
@@ -40,7 +42,14 @@ const checks = (props: Partial<Checks>) =>
     width: 760,
     render: () => (
       <div className="flex flex-col gap-8">
-        <WeeklyChecks questions={[]} open={OPEN} closed={CLOSED} onWrite={() => {}} {...props} />
+        <WeeklyChecks
+          questions={[]}
+          open={OPEN}
+          closed={CLOSED}
+          onOpenBot={() => {}}
+          onWrite={() => {}}
+          {...props}
+        />
       </div>
     )
   })
@@ -49,3 +58,38 @@ export const withQuestions = checks({ questions: QUESTIONS })
 export const checksOnly = checks({})
 export const withoutBot = checks({ onWrite: undefined })
 export const nothingOpen = checks({ open: [], closed: [] })
+
+const page = (width: number, botOpen: boolean) =>
+  defineFixture({
+    width,
+    render: () => (
+      <div className="flex h-96">
+        <RailPage>
+          <div className="flex min-h-0 flex-1">
+            <WeeklyPanes
+              botOpen={botOpen}
+              onBack={() => {}}
+              list={
+                <WeeklyChecks
+                  questions={QUESTIONS}
+                  open={OPEN}
+                  closed={CLOSED}
+                  onOpenBot={() => {}}
+                  onWrite={() => {}}
+                />
+              }
+              bot={
+                <OmapiSidePane label="하늘날씨 담당" title="하늘날씨 담당">
+                  {null}
+                </OmapiSidePane>
+              }
+            />
+          </div>
+        </RailPage>
+      </div>
+    )
+  })
+
+export const widePage = page(1200, true)
+export const narrowPage = page(560, false)
+export const narrowPageBot = page(560, true)
