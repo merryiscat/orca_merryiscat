@@ -17,7 +17,8 @@ function writeInstallerHooks() {
   const sourceDir = join(__dirname, 'nsis')
   mkdirSync(buildDir, { recursive: true })
   for (const file of readdirSync(sourceDir).filter((one) => one.endsWith('.nsh'))) {
-    let text = readFileSync(join(sourceDir, file), 'utf8')
+    // A Windows checkout has CRLF.
+    let text = readFileSync(join(sourceDir, file), 'utf8').replaceAll('\r\n', '\n')
     text = text.replaceAll('$LOCALAPPDATA\\Orca\\', `$LOCALAPPDATA\\${name}\\`)
     text = text.replaceAll('"$LOCALAPPDATA\\Orca"', `"$LOCALAPPDATA\\${name}"`)
     if (file === 'orca-installer-hooks.nsh') {

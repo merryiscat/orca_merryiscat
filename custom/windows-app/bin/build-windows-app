@@ -63,10 +63,17 @@ while (state.status !== 'completed') {
   await sleep(30_000)
   state = JSON.parse(api(`actions/runs/${found.id}`))
 }
+const folder = join(homedir(), '.local/share/orca-custom/windows-app', tag)
+mkdirSync(folder, { recursive: true })
+try {
+  run('gh', ['run', 'download', String(found.id), '--repo', repo, '--dir', folder])
+} catch (error) {
+  if (state.conclusion === 'success') {
+    throw error
+  }
+}
+// A failed check beside the original still leaves an installer.
 if (state.conclusion !== 'success') {
   stop(`빌드 실패(${state.conclusion}): ${found.html_url}`, 1)
 }
-const folder = join(homedir(), '.local/share/orca-custom/windows-app', tag)
-mkdirSync(folder, { recursive: true })
-run('gh', ['run', 'download', String(found.id), '--repo', repo, '--dir', folder])
 console.log(JSON.stringify({ tag, commit, folder, url: found.html_url }, null, 2))
