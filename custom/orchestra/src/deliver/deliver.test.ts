@@ -91,7 +91,10 @@ else if (command === 'worker-show') {
   const live = { terminal: {}, observation: { status: 'live', agentWait: null } }
   ok({ dispatch: { assigneePaneKey: paneOf(flag('--dispatch')) }, ...live, ...read(${JSON.stringify(shown)})[flag('--dispatch')] })
 }
-else if (command === 'worker-release' && !rows().find((row) => row.dispatchId === flag('--dispatch')).terminalState) ok({ state: 'retained', reason: 'ownership_transferred' })
+else if (command === 'worker-release' && !rows().find((row) => row.dispatchId === flag('--dispatch')).terminalState) {
+  const hadNone = read(${JSON.stringify(shown)})[flag('--dispatch')]?.observation.status === 'unattached'
+  ok({ processAction: 'none', ...(hadNone ? { state: 'released' } : { state: 'retained', reason: 'ownership_transferred' }) })
+}
 else if (command === 'worker-release') {
   // Closes the agent whatever it is doing, and the tabs beside it, and no longer lists them.
   const [tab] = paneOf(flag('--dispatch')).split(':')
@@ -102,7 +105,7 @@ else if (command === 'worker-release') {
   fs.writeFileSync(${JSON.stringify(terminals)}, JSON.stringify({ terminals: open, ...more }))
   const closed = rows().map((row) => row.dispatchId === flag('--dispatch') ? { ...row, terminalState: 'released' } : row)
   fs.writeFileSync(${JSON.stringify(workers)}, closed.map((row) => JSON.stringify(row) + '\\n').join(''))
-  ok({ state: 'released' })
+  ok({ state: 'released', processAction: 'closed_agent_terminal' })
 }
 else if (command === 'agent list' && args.includes('--worktree') && !fs.existsSync(placeOf(flag('--worktree')) ?? '')) fail('selector_not_found')
 else if (command === 'agent list') ok({ agents: [...read(${JSON.stringify(agents)}), ...resting()].filter(isListed) })
@@ -558,7 +561,7 @@ test('no worker Orca does not call over is stopped, whether its task passed or n
 
 test('a worker Orca calls over is closed only while its agent rests and nothing else is open', async () => {
   const handed = ['handed', 'changed']
-  const resting = ['rests', 'started', 'chatted', ...handed]
+  const resting = ['rests', 'started', 'chatted', ...handed, 'unstarted']
   const busy = ['works', 'asks', 'unread', 'chats', 'hidden', 'asleep', 'lost']
   busy.push('served', 'helped', 'joined', 'unfound', 'unlisted')
   const names = [...resting, ...busy]
@@ -637,6 +640,7 @@ test('a worker Orca calls over is closed only while its agent rests and nothing 
       observation: { status: 'identity_changed' },
       handedOnTo: 'ctx_later'
     },
+    unstarted: { terminal: null, observation: { status: 'unattached' } },
     lost: { terminal: null, observation: { status: 'unverifiable' } }
   })
   writeFileSync(
@@ -677,7 +681,7 @@ test('a worker Orca calls over is closed only while its agent rests and nothing 
     )
     writeFileSync(workers, changed.map((row) => JSON.stringify(row)).join('\n'))
   }
-  for (const id of handed) {
+  for (const id of [...handed, 'unstarted']) {
     rowOf(id, { terminalState: undefined })
   }
   const { tidied } = await finishOrchestra(orchestra, report)
@@ -685,6 +689,8 @@ test('a worker Orca calls over is closed only while its agent rests and nothing 
     closings(),
     [...resting, 'look'].map((id) => `worker-release ${id}`)
   )
+  // A release closes nothing for one that handed its terminal on or never had one.
+  assert.deepEqual(tidied.stopped, ['rests', 'started', 'chatted', 'look'])
   assert.deepEqual(
     tidied.failed.map((one) => one.task),
     [...busy, 'ponders']

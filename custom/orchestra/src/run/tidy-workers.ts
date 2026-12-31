@@ -230,15 +230,21 @@ async function reasonNotToClose(
   return isMade && (await showWorkspace(selector)) ? somethingOpen(selector, ours) : null
 }
 
-/** Returns why the agent is still there, or null once it is closed. */
-async function closeAgent(id: string): Promise<string | null> {
-  const { state, reason } = await orca(['orchestration', 'worker-release', '--dispatch', id])
-  const closed =
+/** `why` is set when the agent is still there. Neither is, when there was nothing left to close. */
+async function closeAgent(id: string): Promise<{ closed: boolean; why: string | null }> {
+  const { state, reason, processAction } = await orca([
+    'orchestration',
+    'worker-release',
+    '--dispatch',
+    id
+  ])
+  const over =
     state === 'released' ||
     state === 'already_released' ||
     reason === 'no_owned_resource' ||
     reason === 'ownership_transferred'
-  return closed ? null : String(reason ?? state)
+  // Orca also calls a worker released that never had a terminal.
+  return { closed: over && processAction !== 'none', why: over ? null : String(reason ?? state) }
 }
 
 /** Each workspace made for this orchestra, by its folder. */
@@ -453,11 +459,14 @@ async function closeWorkers(
       leave(task, workspace, stays)
       continue
     }
-    const why = await closeAgent(id).catch(reasonOf)
+    const { closed, why } = await closeAgent(id).catch((error: unknown) => ({
+      closed: false,
+      why: reasonOf(error)
+    }))
+    if (closed && !tidied.stopped.includes(task)) {
+      tidied.stopped.push(task)
+    }
     if (why === null) {
-      if (!tidied.stopped.includes(task)) {
-        tidied.stopped.push(task)
-      }
       continue
     }
     tidied.failed.push({ task, why })
