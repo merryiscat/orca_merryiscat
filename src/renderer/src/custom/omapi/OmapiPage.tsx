@@ -6,7 +6,6 @@ import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useOmapiHost } from '../mount/custom-host-features'
 import { OmapiProjectList } from './OmapiProjectList'
-import { AgentsScreen } from './screens/AgentsScreen'
 import { ArchitectureScreen } from './screens/ArchitectureScreen'
 import { AuditScreen } from './screens/AuditScreen'
 import { BoardScreen } from './screens/BoardScreen'
@@ -40,8 +39,6 @@ function OmapiScreenContent({
       return <AuditScreen target={target} item={item} />
     case 'architecture':
       return <ArchitectureScreen target={target} item={item} />
-    case 'agents':
-      return <AgentsScreen target={target} />
     case 'ports':
       return <PortsScreen target={target} />
   }

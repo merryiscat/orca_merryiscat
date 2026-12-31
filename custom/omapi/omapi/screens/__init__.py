@@ -23,7 +23,6 @@ SCREENS: dict[str, Callable[..., dict]] = {
     "audit": lambda a: {"list": None, "report": reports.audit_report(int(a.item))} if a.item else
              {"list": reports.audit(), "report": None},
     "board": lambda a: talk.board(a.page, _number(a.item)),
-    "agents": lambda _: talk.agents(),
     "lab": lambda a: talk.lab(a.project, a.kind, a.item),
     "architecture": lambda a: drawings.screen(a.item),
     "ports": lambda a: ports.ports(a.ports),

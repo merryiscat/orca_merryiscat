@@ -6,7 +6,6 @@ export const OMAPI_SCREENS = [
   'lab',
   'audit',
   'architecture',
-  'agents',
   'ports'
 ] as const
 

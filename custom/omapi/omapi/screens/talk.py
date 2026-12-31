@@ -1,4 +1,4 @@
-"""게시판, 에이전트, 랩실."""
+"""게시판, 랩실."""
 
 import contextlib
 import re
@@ -55,15 +55,6 @@ def _post(db, number: int) -> dict:
                           "FROM comments WHERE post_id = ? ORDER BY id", (number,))
     return {**dict(row), "liked": ("post", number) in mine,
             "comments": [{**dict(c), "liked": ("comment", c["id"]) in mine} for c in comments]}
-
-
-def agents() -> dict:
-    managed = store.projects()
-    with contextlib.closing(store.open_db()) as db:
-        got = {r["project"]: r for r in db.execute("SELECT project, points, note FROM agent_profiles")}
-    rows = [{"path": p["path"], "name": p["name"], "points": got[p["path"]]["points"] or 0,
-             "lessons": [x.strip() for x in re.split(r"\[\d\d-\d\d\]", got[p["path"]]["note"] or "") if x.strip()]} for p in managed if p["path"] in got]
-    return {"rows": sorted(rows, key=lambda r: -r["points"])}
 
 
 def _researchers(root: Path) -> list[dict]:

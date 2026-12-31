@@ -16,10 +16,10 @@ import { useOmapiHost } from '@/custom/mount/custom-host-features'
 import { OMAPI_SCREEN_ICON, omapiScreenLabel } from '@/custom/omapi/omapi-screen-presentation'
 
 const ITEMS: readonly AppRailItemId[] = OMAPI_SCREENS.map((screen) => `omapi-${screen}` as const)
-// Workspaces, "…" and the account button never fold; a tight group keeps all eight in a short window.
+// Workspaces, "…" and the account button never fold; a tight group keeps all seven in a short window.
 const FIXED_RAIL_SLOTS = 3
-const ROOMY_SLOTS = 9
-const TIGHT_SLOTS = 7
+const ROOMY_SLOTS = 8
+const TIGHT_SLOTS = 6
 
 type OmapiRail = {
   shown: boolean

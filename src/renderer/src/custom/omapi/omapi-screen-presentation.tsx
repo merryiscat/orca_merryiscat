@@ -5,7 +5,6 @@ import {
   MessageSquareText,
   Plug,
   ShieldCheck,
-  Users,
   Workflow,
   type LucideIcon
 } from 'lucide-react'
@@ -19,7 +18,6 @@ export const OMAPI_SCREEN_ICON: Record<OmapiScreen, LucideIcon> = {
   lab: FlaskConical,
   audit: ShieldCheck,
   architecture: Workflow,
-  agents: Users,
   ports: Plug
 }
 
@@ -37,8 +35,6 @@ export function omapiScreenLabel(t: Translate, screen: OmapiScreen): string {
       return t('custom.omapi.audit', 'Audit')
     case 'architecture':
       return t('custom.omapi.architecture', 'Architecture maker')
-    case 'agents':
-      return t('custom.omapi.agents', 'Agents')
     case 'ports':
       return t('custom.omapi.ports', 'Ports')
   }
