@@ -12,17 +12,34 @@ NEXT_SHOWN, DONE_SHOWN = 6, 6
 DESIGN_STAGE = next(progress.PHASE_NAMES.index(stage) for stage, key, *_ in deliverables.ITEMS if key == "design")
 
 
-def listing() -> list[dict]:
-    return [{"path": p["path"], "name": p["name"]} for p in store.projects()]
+def _wbs_tasks(project: str) -> list[dict]:
+    return wbs.parse(progress.read_managed(project, wbs.FILE) or "")
+
+
+def _color_turn(tasks: list[dict]) -> int:
+    if any(t["state"] != "완료" for t in tasks):
+        return 0
+    return 1 if tasks else 2
+
+
+def listing(tasks: dict[str, list[dict]] | None = None) -> list[dict]:
+    """색 번호는 달력에 일정이 나오는 프로젝트부터 받아, 색이 모자라도 그 프로젝트끼리는 겹치지 않는다."""
+    managed = store.projects()
+    if tasks is None:
+        tasks = {p["path"]: _wbs_tasks(p["path"]) for p in managed}
+    turns = sorted((_color_turn(tasks.get(p["path"], [])), p["path"]) for p in managed)
+    colors = {path: number for number, (_, path) in enumerate(turns)}
+    return [{"path": p["path"], "name": p["name"], "color": colors[p["path"]]} for p in managed]
 
 
 def dashboard(month: str | None) -> dict:
-    managed, start = listing(), calendar.month_of(month)
+    start, found = calendar.month_of(month), calendar.reports()
+    managed = listing({r["project"]: r["tasks"] for r in found})
     names = {p["path"]: p["name"] for p in managed}
-    events = calendar.events(start, calendar.reports(), names)
+    events = calendar.events(start, found, names)
     events += [{"date": d, "kind": "weekly", "title": "주간보고", "project": "", "name": "", "planned": False}
                for d in reports.weekly_days()]
-    return {**calendar.page(start, events), "sessions": sessions.last(managed)}
+    return {**calendar.page(start, events), "sessions": [{**p, "summary": s["summary"]} for p, s in zip(managed, sessions.last(managed))]}
 
 
 def _changed(path: Path) -> str:
@@ -63,7 +80,7 @@ def _tasks(tasks: list[dict]) -> dict:
 
 def room(given: str, month: str | None) -> dict:
     path = projects.resolve(given)
-    managed, start, now = listing(), calendar.month_of(month), progress.stage(path)
+    managed, start, now = store.projects(), calendar.month_of(month), progress.stage(path)
     name = next((p["name"] for p in managed if p["path"] == path), Path(path).name)
     found = calendar.reports(path)
     return {"project": {"path": path, "name": name}, "stage": now["phase_index"],
