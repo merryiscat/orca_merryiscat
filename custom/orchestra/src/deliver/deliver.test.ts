@@ -66,7 +66,7 @@ else if (command === 'worker-start') {
     const from = flag('--repo').replace('path:', '')
     path = from + '-' + flag('--name')
     execFileSync('git', ['-C', from, 'worktree', 'add', '-q', '-b', flag('--name'), path, flag('--base-branch')])
-    places[path] = { instanceId: 'made-' + n, orchestrationProvenance: { taskId: flag('--task') } }
+    places[path] = { instanceId: 'made-' + n, orchestrationProvenance: { taskId: flag('--task') }, createdAt: Date.now() }
     fs.writeFileSync(${JSON.stringify(places)}, JSON.stringify(places))
   }
   const worker = { dispatchId: 'ctx_' + n, taskId: flag('--task'), state: 'succeeded', workspace: 'repo::' + path }
@@ -87,7 +87,7 @@ else if (command === 'worktree show') {
   if (path?.includes('-far-') && !fs.existsSync(path)) fail('runtime_unavailable')
   if (!path || !fs.existsSync(path)) fail('selector_not_found')
   const place = places[path]
-  ok({ worktree: { baseRef: 'trunk', ...place, ...(place && { identity: { key: 'key-' + place.instanceId } }) } })
+  ok({ worktree: { id: 'repo::' + path, baseRef: 'trunk', ...place, ...(place && { identity: { key: 'key-' + place.instanceId } }) } })
 }
 else if (command === 'worktree rm' && placeOf(flag('--worktree'))?.includes('-slow-')) ok({ removed: false, removing: true })
 else if (command === 'worktree rm') {
@@ -345,13 +345,20 @@ async function startAndApprove(...names: string[]): Promise<void> {
   }
 }
 
-/** Another workspace on another branch, at the same path and on the same approved commit. */
-function replace(id: string, provenance: object): void {
+/** Git alone puts another checkout, made at another time, at the same path and approved commit. */
+function remake(id: string, minutes: number): void {
   const at = head(child(id))
+  const elsewhere = `${child(id)}-elsewhere`
+  process.env.GIT_COMMITTER_DATE = new Date(Date.now() + minutes * 60_000).toISOString()
+  git(workspace, 'worktree', 'add', '-q', '-b', `other-${id}`, elsewhere, at)
+  delete process.env.GIT_COMMITTER_DATE
   git(workspace, 'worktree', 'remove', child(id))
-  git(workspace, 'worktree', 'add', '-q', '-b', `other-${id}`, child(id), at)
+  git(workspace, 'worktree', 'move', elsewhere, child(id))
+}
+/** Orca makes another workspace at the same path. */
+function replace(id: string, provenance: object): void {
   const known: Record<string, object> = JSON.parse(readFileSync(places, 'utf8'))
-  known[child(id)] = { instanceId: `other-${id}`, ...provenance }
+  known[child(id)] = { ...known[child(id)], orchestrationProvenance: undefined, ...provenance }
   writeFileSync(places, JSON.stringify(known))
 }
 
@@ -359,7 +366,7 @@ test('the end removes only what it made, exactly as approved and recorded as mer
   const earlier = join(root, `r${round}`, 'earlier')
   git(workspace, 'worktree', 'add', '-q', '-b', 'earlier', earlier)
   const merged = ['merged', 'ahead', 'later', 'edited', 'hidden', 'skipped', 'detached']
-  merged.push('replaced', 'retaken')
+  merged.push('replaced', 'retaken', 'remade', 'moved', 'unlogged')
   planFor(...[...merged, 'unrecorded'].map((id) => one(id, id)), {
     ...one('there', 'there'),
     workspace: `path:${earlier}`
@@ -391,6 +398,9 @@ test('the end removes only what it made, exactly as approved and recorded as mer
   git(child('detached'), 'checkout', '-q', '--detach')
   replace('replaced', {})
   replace('retaken', { orchestrationProvenance: { taskId: 'task_other' } })
+  remake('remade', 1)
+  remake('moved', -1)
+  git(child('unlogged'), 'reflog', 'expire', '--expire=now', 'HEAD')
 
   await finishOrchestra(orchestra, report)
   assert.deepEqual(
@@ -428,6 +438,12 @@ test('separate work stays until its pull request is merged and nobody touches it
   const swap = `fs.writeFileSync(${JSON.stringify(places)}, ${swapped})`
   assert.ok(await tidyWhile('MERGED', approved, swap))
   writeFileSync(places, known)
+  // An agent opens while git is still being asked for the last time.
+  program('git-asked', opened)
+  const watch = ['-C', solo, 'config', 'core.fsmonitor', join(bin, 'git-asked')]
+  assert.ok(await tidyWhile('MERGED', approved, `execFileSync('git', ${JSON.stringify(watch)})`))
+  git(solo, 'config', '--unset', 'core.fsmonitor')
+  writeFileSync(agents, '[]')
   const late = ['-C', solo, 'commit', '-q', '--allow-empty', '-m', 'late']
   assert.ok(await tidyWhile('MERGED', approved, `execFileSync('git', ${JSON.stringify(late)})`))
   git(solo, 'reset', '-q', '--hard', approved)
@@ -495,7 +511,7 @@ test('the end tells what it did even when part of it fails', async () => {
   assert.ok(second.error)
   assert.deepEqual(
     second.kept.map((one) => one.workspace),
-    [child('slow'), child('stuck')]
+    names.map(child)
   )
 })
 
@@ -507,7 +523,7 @@ test('work begun after the report is not swept away before its first commit', as
   assert.equal(called('orchestration worker-release').length, 0)
 })
 
-test('a workspace stays while an unfinished task works in it, whoever it was made for', async () => {
+test('a workspace stays while an unfinished task needs it, started or not, whoever it was made for', async () => {
   const tasks = [one('a', 'a'), one('b', 'b')]
   planFor(...tasks)
   await startAndApprove('a', 'b')
@@ -516,10 +532,16 @@ test('a workspace stays while an unfinished task works in it, whoever it was mad
   await finishOrchestra(orchestra, report)
   writeFileSync(agents, '[]')
   const path = child('a')
-  planFor(...tasks, { ...one('next', 'next'), workspace: `path:${path}`, after: ['a'] })
-  await startTask(orchestra, task('next'))
+  const planNext = (where: string): void =>
+    planFor(...tasks, { ...one('next', 'next'), workspace: where, after: ['a'] })
+  planNext(`path:${path}`)
   await tidyOrchestra(orchestra)
   assert.deepEqual([existsSync(path), existsSync(child('b'))], [true, false])
+  await startTask(orchestra, task('next'))
+  // A plan's name can stop leading there once the task has begun.
+  planNext('name:renamed-since')
+  await tidyOrchestra(orchestra)
+  assert.ok(existsSync(path))
   recordResult(orchestra, 'next', 'failed', '막힘')
   dropTask(orchestra, 'next', '필요 없음')
   await tidyOrchestra(orchestra)

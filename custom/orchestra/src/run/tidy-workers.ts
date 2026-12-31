@@ -1,6 +1,7 @@
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { readFile } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { NotNowError } from '../errors.ts'
 import {
@@ -14,12 +15,15 @@ import type { Orchestra } from '../records/orchestras.ts'
 import { readReviews, reviewsOf } from '../records/reviews.ts'
 import { git, gitSucceeds, headCommit } from './git.ts'
 import { isRecord, orca, OrcaError, textField, type OrcaResult } from './orca-command.ts'
+import { HERE_NAME } from './start-task.ts'
 
 const run = promisify(execFile)
 
 type Records = readonly DecisionRecord[]
-/** What the records say of a workspace this orchestra made. */
-type Made = { task: string; orcaTask: string; workspace: string }
+/** What the records say of a workspace this orchestra made. `asked` is just before it was made. */
+type Made = { task: string; orcaTask: string; workspace: string; asked: number }
+/** The same workspace as Orca knows it now. */
+type Found = Made & { path: string; selector: string; createdAt: number }
 export type Tidied = {
   /** Tasks whose agents this closed. */
   stopped: string[]
@@ -73,15 +77,43 @@ function openTasks(records: Records): Set<string> {
   return new Set(begun.filter((task) => isUnfinished(records, task)))
 }
 
-/** Workspaces unfinished tasks run in, whichever task they were made for, and why each stays. */
-function workspacesInUse(records: Records): Map<string, string> {
-  return new Map(
-    ofKind(records, 'started').flatMap(({ task, used }): [string, string][] =>
-      used.workspace && isUnfinished(records, task)
-        ? [[folderOf(used.workspace), `${task} uses it and is not finished`]]
-        : []
-    )
-  )
+/** Returns null only when Orca says it knows no such workspace; any other failure is thrown. */
+async function showWorkspace(selector: string): Promise<OrcaResult | null> {
+  try {
+    const { worktree } = await orca(['worktree', 'show', '--worktree', selector])
+    return isRecord(worktree) ? worktree : {}
+  } catch (error) {
+    if (orcaErrorOf(error).code === 'selector_not_found') {
+      return null
+    }
+    throw error
+  }
+}
+
+/** Workspaces unfinished tasks run in or are planned for, whoever they were made for, and why. */
+async function workspacesInUse(
+  orchestra: Orchestra,
+  records: Records
+): Promise<Map<string, string>> {
+  const inUse = new Map<string, string>()
+  const add = (workspace: string, task: string): unknown =>
+    isUnfinished(records, task) &&
+    inUse.set(folderOf(workspace), `${task} uses it and is not finished`)
+  for (const { task, used } of ofKind(records, 'started')) {
+    if (used.workspace) {
+      add(used.workspace, task)
+    }
+  }
+  for (const { id, workspace } of orchestra.plan.tasks) {
+    if (workspace && workspace !== HERE_NAME && isUnfinished(records, id)) {
+      // A plan may name it in any way Orca understands.
+      const worktree = await showWorkspace(workspace)
+      if (worktree) {
+        add(textField(worktree, 'id'), id)
+      }
+    }
+  }
+  return inUse
 }
 
 async function workersOf(orcaRun: string): Promise<OrcaResult[]> {
@@ -125,7 +157,7 @@ async function closeAgent(id: string, standing: unknown): Promise<string | null>
 /** Each workspace made for this orchestra, by its folder. */
 function madeWorkspaces(orchestra: Orchestra, records: Records): Map<string, Made> {
   const made = new Map<string, Made>()
-  for (const { id, task, orcaTask, where } of ofKind(records, 'assign')) {
+  for (const { id, at, task, orcaTask, where } of ofKind(records, 'assign')) {
     const used = ofKind(records, 'started').find(({ of }) => of === id)?.used
     if ((where !== 'new-child' && where !== 'new-top-level') || !used?.workspace) {
       continue
@@ -133,7 +165,7 @@ function madeWorkspaces(orchestra: Orchestra, records: Records): Map<string, Mad
     const path = folderOf(used.workspace)
     // The first start made it; a retry only came back to it.
     if (path !== resolve(orchestra.workspace) && !made.has(path)) {
-      made.set(path, { task, orcaTask, workspace: used.workspace })
+      made.set(path, { task, orcaTask, workspace: used.workspace, asked: Date.parse(at) })
     }
   }
   return made
@@ -143,6 +175,16 @@ function isSameWorkspace(now: Record<string, unknown>, made: Made): boolean {
   // Orca keeps which of its tasks a workspace was made for, and never hands that on with the path.
   const origin = now.orchestrationProvenance
   return isRecord(origin) && origin.taskId === made.orcaTask
+}
+
+/** Orca does not notice when git alone puts another checkout at the path; git's log of HEAD tells. */
+async function isSameCheckout({ path, asked, createdAt }: Found): Promise<boolean> {
+  // Read directly: without this log, git reflog quietly answers with the branch's, which outlives it.
+  const file = join(await git(path, 'rev-parse', '--absolute-git-dir'), 'logs', 'HEAD')
+  const log = await readFile(file, 'utf8').catch(() => '')
+  const seconds = Number(/^[^\n]*> (\d+) [+-]\d{4}/.exec(log)?.[1])
+  // Remade there it is younger than the workspace, and moved there it is older than our request.
+  return seconds >= Math.floor(asked / 1000) && seconds * 1000 <= createdAt
 }
 
 async function pullRequestOf(path: string, url: string): Promise<Record<string, unknown>> {
@@ -155,18 +197,10 @@ async function pullRequestOf(path: string, url: string): Promise<Record<string, 
 }
 
 /** Why this folder is not, or may not stay, exactly the approved commit. */
-async function changedSince(
-  path: string,
-  selector: string,
-  commit: string
-): Promise<string | null> {
-  const { agents } = await orca(['agent', 'list', '--worktree', selector])
-  if (!Array.isArray(agents)) {
-    return 'its agents could not be listed'
-  }
-  // Ours are closed by now, and Orca drops an agent from the list before it says it is closed.
-  if (agents.length > 0) {
-    return 'an agent this did not close is open in it'
+async function changedSince(found: Found, commit: string): Promise<string | null> {
+  const { path, selector } = found
+  if (!(await isSameCheckout(found))) {
+    return 'it cannot be shown to be the checkout Orca made'
   }
   if ((await git(path, 'branch', '--show-current')) === '') {
     return 'it is not on a branch'
@@ -182,7 +216,13 @@ async function changedSince(
   if (/^[a-zS] /m.test(await git(path, 'ls-files', '-v'))) {
     return 'git is told to ignore changes to some of its files'
   }
-  return null
+  // Last, as Orca itself refuses to remove uncommitted changes but closes any agent it finds.
+  const { agents } = await orca(['agent', 'list', '--worktree', selector])
+  if (!Array.isArray(agents)) {
+    return 'its agents could not be listed'
+  }
+  // Ours are closed by now, and Orca drops an agent from the list before it says it is closed.
+  return agents.length > 0 ? 'an agent this did not close is open in it' : null
 }
 
 /** Judged by what was recorded, not by where the conductor's folder stands now. */
@@ -210,25 +250,24 @@ async function notMerged(
 async function reasonToKeep(
   orchestra: Orchestra,
   records: Records,
-  path: string,
-  selector: string,
-  task: string
+  found: Found
 ): Promise<string | null> {
+  const { path, task } = found
   const review = reviewsOf(readReviews(orchestra.id), 'review').findLast((r) => r.task === task)
   const commit = review?.verdict === 'pass' && isPassed(records, task) ? review.commit : null
   if (commit === null) {
     return 'its work has not passed review'
   }
   return (
-    (await changedSince(path, selector, commit)) ??
+    (await changedSince(found, commit)) ??
     (await notMerged(records, path, task, commit)) ??
     // Again, right before the removal: looking up a pull request takes a while.
-    (await changedSince(path, selector, commit))
+    (await changedSince(found, commit))
   )
 }
 
 /** Never forced: Orca refuses again whatever changed since the check. */
-async function removeWorkspace(path: string, selector: string, tidied: Tidied): Promise<void> {
+async function removeWorkspace({ path, selector }: Found, tidied: Tidied): Promise<void> {
   const reply = await orca(['worktree', 'rm', '--worktree', selector, '--delete-branch'])
   if (reply.removing === true) {
     tidied.removing.push(path)
@@ -243,7 +282,7 @@ async function removeWorkspace(path: string, selector: string, tidied: Tidied): 
   }
 }
 
-/** Returns the workspaces that must stay because of who is still in them, and why. */
+/** Returns the workspaces that must stay because of a worker this may not close, and why. */
 async function closeWorkers(
   orchestra: Orchestra,
   records: Records,
@@ -257,7 +296,7 @@ async function closeWorkers(
         : []
     )
   )
-  const held = workspacesInUse(records)
+  const held = new Map<string, string>()
   for (const { dispatchId, state, terminalState, workspace } of await workersOf(orchestra.run)) {
     const id = String(dispatchId)
     const task = tasks.get(id)
@@ -298,13 +337,7 @@ async function settleWorkspace(
   stays: string | undefined,
   tidied: Tidied
 ): Promise<string | null> {
-  const show = ['worktree', 'show', '--worktree', `id:${made.workspace}`]
-  const now = await orca(show).catch((error: unknown) => {
-    if (orcaErrorOf(error).code === 'selector_not_found') {
-      return null
-    }
-    throw error
-  })
+  const now = await showWorkspace(`id:${made.workspace}`)
   if (now === null) {
     return existsSync(path) ? 'Orca does not know its folder as a workspace' : null
   }
@@ -314,16 +347,16 @@ async function settleWorkspace(
   if (!existsSync(path)) {
     return 'its folder cannot be read from here'
   }
-  const { worktree } = now
-  if (!isRecord(worktree) || !isSameWorkspace(worktree, made)) {
+  if (!isSameWorkspace(now, made)) {
     return 'it cannot be shown to be the workspace this orchestra made'
   }
-  const { identity } = worktree
+  const { identity, createdAt } = now
   // Names this very workspace, so nothing that takes its path from here on is touched.
   const selector = `identity:${textField(isRecord(identity) ? identity : {}, 'key')}`
-  const why = await reasonToKeep(orchestra, records, path, selector, made.task)
+  const found = { ...made, path, selector, createdAt: Number(createdAt) }
+  const why = await reasonToKeep(orchestra, records, found)
   if (why === null) {
-    await removeWorkspace(path, selector, tidied)
+    await removeWorkspace(found, tidied)
   }
   return why
 }
@@ -331,14 +364,15 @@ async function settleWorkspace(
 /** Never throws: what was done before a failure is still told. */
 export async function tidyUp(orchestra: Orchestra): Promise<Tidied> {
   const tidied: Tidied = { stopped: [], removed: [], removing: [], kept: [], failed: [] }
-  const unseen = new Set<string>()
+  let unseen = new Set<string>()
   try {
     const records = readDecisions(orchestra.id)
     const made = madeWorkspaces(orchestra, records)
-    for (const path of [...made.keys()].filter((path) => existsSync(path))) {
-      unseen.add(path)
-    }
-    const held = await closeWorkers(orchestra, records, tidied)
+    unseen = new Set(made.keys())
+    const held = new Map([
+      ...(await closeWorkers(orchestra, records, tidied)),
+      ...(await workspacesInUse(orchestra, records))
+    ])
     for (const [workspace, origin] of made) {
       const stays = held.get(workspace)
       const why = await settleWorkspace(orchestra, records, workspace, origin, stays, tidied).catch(
