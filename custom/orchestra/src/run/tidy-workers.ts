@@ -24,6 +24,18 @@ type Records = readonly DecisionRecord[]
 type Made = { task: string; orcaTask: string; workspace: string; asked: number }
 /** The same workspace as Orca knows it now. */
 type Found = Made & { path: string; selector: string; createdAt: number }
+/** A worker Orca calls over, and what `worker-show` says of the panes that would close with it. */
+type Settled = {
+  id: string
+  task: string
+  workspace: string
+  /** Where its agent is listed. */
+  pane: string
+  /** The setup and startup tabs Orca itself opened beside it. */
+  beside: string[]
+  /** Orca has no terminal or process left of it. */
+  gone: boolean
+}
 export type Tidied = {
   /** Tasks whose agents this closed. */
   stopped: string[]
@@ -31,7 +43,7 @@ export type Tidied = {
   /** Orca took these on but had not finished when it answered. */
   removing: string[]
   kept: { workspace: string; why: string }[]
-  /** Agents that could not be closed. */
+  /** Agents that are still open. */
   failed: { task: string; why: string }[]
   /** What cut it short. Everything above still happened. */
   error?: string
@@ -146,6 +158,58 @@ async function workersOf(orcaRun: string): Promise<OrcaResult[]> {
   return found
 }
 
+function paneOf(place: unknown): string {
+  return isRecord(place) ? `${String(place.tabId)}:${String(place.leafId)}` : ''
+}
+
+/** A chat worker's own key shares only the session with the key its chat is listed under. */
+function addressOf(pane: unknown): string {
+  const key = String(pane)
+  return key.startsWith('structured-agent-session-') ? key.slice(0, key.lastIndexOf(':')) : key
+}
+
+async function showSettled(id: string, task: string, workspace: string): Promise<Settled> {
+  const { dispatch, worker, terminal, observation } = await orca([
+    'orchestration',
+    'worker-show',
+    '--dispatch',
+    id,
+    '--full'
+  ])
+  const effects = isRecord(worker) && Array.isArray(worker.effects) ? worker.effects : []
+  const status = isRecord(observation) ? String(observation.status) : ''
+  return {
+    id,
+    task,
+    workspace,
+    pane: addressOf(isRecord(dispatch) ? dispatch.assigneePaneKey : undefined),
+    beside: effects.filter((one) => isRecord(one) && 'leafId' in one).map(paneOf),
+    // A terminal that ended but is still there can be an agent put to sleep in the middle of its work.
+    gone: terminal === null && ['missing', 'unattached', 'exited'].includes(status)
+  }
+}
+
+/** Orca closes a settled worker on request even while someone has its agent at work again. */
+async function reasonNotToClose(
+  { pane, gone, workspace }: Settled,
+  isMade: boolean,
+  ours: ReadonlySet<string>
+): Promise<string | null> {
+  const { agents } = await orca(['agent', 'list'])
+  const listed = (Array.isArray(agents) ? agents : []).filter(isRecord)
+  const states = listed.filter((one) => addressOf(one.paneKey) === pane).map(({ state }) => state)
+  if (states.some((state) => state !== 'done')) {
+    return 'its agent is at work or waits for an answer'
+  }
+  if (states.length === 0 && !gone) {
+    return 'its agent cannot be shown to be at rest'
+  }
+  // Terminals the agent opened close with it, and Orca does not say which they are. Where others
+  // work too, as beside the conductor, they cannot be told apart.
+  const selector = `id:${workspace}`
+  return isMade && (await showWorkspace(selector)) ? somethingOpen(selector, ours) : null
+}
+
 /** Returns why the agent is still there, or null once it is closed. */
 async function closeAgent(id: string): Promise<string | null> {
   const { state, reason } = await orca(['orchestration', 'worker-release', '--dispatch', id])
@@ -228,8 +292,11 @@ async function changedSince(found: Found, commit: string): Promise<string | null
   return somethingOpen(selector)
 }
 
-/** Ours are closed by now, and Orca drops them from both lists before it says they are closed. */
-async function somethingOpen(selector: string): Promise<string | null> {
+/** `ours` are the panes about to be closed. Orca drops those it closed from both lists at once. */
+async function somethingOpen(
+  selector: string,
+  ours: ReadonlySet<string> = new Set()
+): Promise<string | null> {
   const [{ agents }, { terminals, truncated, hostScope }] = await Promise.all([
     orca(['agent', 'list', '--worktree', selector]),
     // An agent without Orca's hooks, or a person's own shell, is only in this one.
@@ -238,7 +305,9 @@ async function somethingOpen(selector: string): Promise<string | null> {
   if (!Array.isArray(agents)) {
     return 'its agents could not be listed'
   }
-  if (agents.length > 0) {
+  const isOurs = (agent: unknown): boolean =>
+    isRecord(agent) && agent.state === 'done' && ours.has(addressOf(agent.paneKey))
+  if (!agents.every(isOurs)) {
     return 'an agent this did not close is open in it'
   }
   // Orca names no host when it could not ask the one the workspace is on what runs there.
@@ -246,12 +315,10 @@ async function somethingOpen(selector: string): Promise<string | null> {
   if (!Array.isArray(terminals) || truncated !== false || asked.length === 0) {
     return 'its terminals could not all be listed'
   }
-  return terminals.every(hasEnded) ? null : 'a terminal this did not close is open in it'
-}
-
-/** One that ended by itself stays listed. A sleeping agent also has no process, but is connected. */
-function hasEnded(terminal: unknown): boolean {
-  return isRecord(terminal) && terminal.verdict === 'exited' && terminal.connected === false
+  // Even one that ended: only that is left to see of an agent put to sleep in the middle of its work.
+  return terminals.every((terminal) => ours.has(paneOf(terminal)))
+    ? null
+    : 'a terminal this did not close is open in it'
 }
 
 /** Judged by what was recorded, not by where the conductor's folder stands now. */
@@ -315,6 +382,7 @@ async function removeWorkspace({ path, selector }: Found, tidied: Tidied): Promi
 async function closeWorkers(
   orchestra: Orchestra,
   records: Records,
+  made: ReadonlyMap<string, Made>,
   tidied: Tidied
 ): Promise<Map<string, string>> {
   const open = openTasks(records)
@@ -326,24 +394,43 @@ async function closeWorkers(
     )
   )
   const held = new Map<string, string>()
-  for (const { dispatchId, state, terminalState, workspace } of await workersOf(orchestra.run)) {
-    const id = String(dispatchId)
+  const leave = (task: string, workspace: string, why: string): void => {
+    held.set(folderOf(workspace), why)
+    // A follow-up works on in the pane of the one before it.
+    if (!tidied.failed.some((one) => one.task === task)) {
+      tidied.failed.push({ task, why })
+    }
+  }
+  const settled: Settled[] = []
+  for (const row of await workersOf(orchestra.run)) {
+    const id = String(row.dispatchId)
+    const workspace = typeof row.workspace === 'string' ? row.workspace : ''
     const task = tasks.get(id)
-    const hold = (why: string): unknown =>
-      typeof workspace === 'string' && held.set(folderOf(workspace), why)
-    if (terminalState === 'released' || (task !== undefined && open.has(task))) {
+    if (row.terminalState === 'released' || (task !== undefined && open.has(task))) {
       continue
     }
     if (task === undefined) {
       // Not this orchestra's to close, and removing the workspace would close it too.
-      if (typeof terminalState === 'string') {
-        hold('a worker this orchestra did not record is open in it')
+      if (typeof row.terminalState === 'string') {
+        held.set(folderOf(workspace), 'a worker this orchestra did not record is open in it')
       }
-      continue
-    }
-    if (!SETTLED.includes(String(state))) {
+    } else if (SETTLED.includes(String(row.state))) {
+      await showSettled(id, task, workspace).then(
+        (worker) => settled.push(worker),
+        (error: unknown) => leave(task, workspace, reasonOf(error))
+      )
+    } else {
       // Even once its task has passed it may be at something; a later tidy closes it.
-      hold('its worker is still at work')
+      leave(task, workspace, 'its worker is still at work')
+    }
+  }
+  const ours = new Set(settled.flatMap(({ pane, beside }) => [pane, ...beside]))
+  for (const worker of settled) {
+    const { id, task, workspace } = worker
+    const isMade = made.has(folderOf(workspace))
+    const stays = await reasonNotToClose(worker, isMade, ours).catch(reasonOf)
+    if (stays !== null) {
+      leave(task, workspace, stays)
       continue
     }
     const why = await closeAgent(id).catch(reasonOf)
@@ -356,7 +443,7 @@ async function closeWorkers(
     tidied.failed.push({ task, why })
     // Any other agent is left to Orca, which removes nothing under one it cannot prove gone.
     if (HELD.test(why)) {
-      hold('the person keeps its agent open')
+      held.set(folderOf(workspace), 'the person keeps its agent open')
     }
   }
   return held
@@ -404,7 +491,7 @@ export async function tidyUp(orchestra: Orchestra): Promise<Tidied> {
     const made = madeWorkspaces(orchestra, records)
     unseen = new Set(made.keys())
     const held = new Map([
-      ...(await closeWorkers(orchestra, records, tidied)),
+      ...(await closeWorkers(orchestra, records, made, tidied)),
       ...(await workspacesInUse(orchestra, records))
     ])
     for (const [workspace, origin] of made) {
