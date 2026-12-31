@@ -551,7 +551,8 @@ test('no worker Orca does not call over is stopped, whether its task passed or n
 
 test('a worker Orca calls over is closed only while its agent rests and nothing else is open', async () => {
   const resting = ['rests', 'started', 'chatted']
-  const busy = ['works', 'asks', 'chats', 'hidden', 'asleep', 'lost', 'served', 'helped', 'joined']
+  const busy = ['works', 'asks', 'unread', 'chats', 'hidden', 'asleep', 'lost']
+  busy.push('served', 'helped', 'joined')
   const names = [...resting, ...busy]
   const reviews = ['look', 'ponders']
   const review = { kind: 'review', scope: [] }
@@ -581,7 +582,7 @@ test('a worker Orca calls over is closed only while its agent rests and nothing 
     leafId: 'leaf',
     at: names.includes(id) ? child(id) : workspace
   })
-  const live = { terminal: {}, observation: { status: 'live' } }
+  const live = { terminal: {}, observation: { status: 'live', agentWait: null } }
   const chat = (id: string): object => ({
     dispatch: { assigneePaneKey: `structured-agent-session-${id}:minted` },
     terminal: null,
@@ -602,6 +603,11 @@ test('a worker Orca calls over is closed only while its agent rests and nothing 
     started: withTab('setup', setupOf('started')),
     joined: withTab('setup', setupOf('joined')),
     served: withTab('configured_tab', 'elsewhere'),
+    // Its turn is done, but its screen shows a menu, or Orca could not read the screen.
+    asks: { terminal: {}, observation: { status: 'live', agentWait: { source: 'prompt-text' } } },
+    unread: { terminal: {}, observation: { status: 'live' } },
+    // Put to sleep once done, so it has no screen to ask on.
+    look: { terminal: {}, observation: { status: 'exited' } },
     chatted: chat('chatted'),
     chats: chat('chats'),
     asleep: { terminal: {}, observation: { status: 'exited' } },
@@ -610,12 +616,11 @@ test('a worker Orca calls over is closed only while its agent rests and nothing 
   writeFileSync(
     agents,
     JSON.stringify([
-      ...['rests', 'started', 'served', 'helped', 'joined', 'look'].map((id) =>
+      ...['rests', 'started', 'asks', 'unread', 'served', 'helped', 'joined', 'look'].map((id) =>
         agentOf(id, 'done')
       ),
       agentOf('works', 'working'),
       agentOf('ponders', 'waiting'),
-      agentOf('asks', 'blocked'),
       // An agent the worker started, still at it in a terminal Orca would close along.
       agentOf('helped', 'working', { paneKey: 'elsewhere:leaf' }),
       agentOf('joined', 'working', { paneKey: `${setupOf('joined')}:leaf` }),
@@ -626,7 +631,7 @@ test('a worker Orca calls over is closed only while its agent rests and nothing 
   writeFileSync(
     terminals,
     listing([
-      ...['rests', 'started', 'joined', 'works', 'asks', 'hidden', 'asleep'].map((id) =>
+      ...['rests', 'started', 'joined', 'works', 'asks', 'unread', 'hidden', 'asleep'].map((id) =>
         terminalOf(id)
       ),
       ...['started', 'joined'].map((id) => terminalOf(id, setupOf(id))),

@@ -35,6 +35,8 @@ type Settled = {
   beside: string[]
   /** Orca has no terminal or process left of it. */
   gone: boolean
+  /** Its live terminal shows a question, or Orca could not tell. A chat's question is in its state. */
+  mayAsk: boolean
 }
 export type Tidied = {
   /** Tasks whose agents this closed. */
@@ -179,7 +181,7 @@ async function showSettled(id: string, task: string, workspace: string): Promise
     '--full'
   ])
   const effects = isRecord(worker) && Array.isArray(worker.effects) ? worker.effects : []
-  const status = isRecord(observation) ? String(observation.status) : ''
+  const { status, agentWait } = isRecord(observation) ? observation : {}
   return {
     id,
     task,
@@ -189,13 +191,15 @@ async function showSettled(id: string, task: string, workspace: string): Promise
       .filter((one) => isRecord(one) && CLOSES_ALONG.includes(String(one.role)) && 'leafId' in one)
       .map(paneOf),
     // A terminal that ended but is still there can be an agent put to sleep in the middle of its work.
-    gone: terminal === null && ['missing', 'unattached', 'exited'].includes(status)
+    gone: terminal === null && ['missing', 'unattached', 'exited'].includes(String(status)),
+    // Null is Orca's word for having looked and found none; an agent can ask after its turn is done.
+    mayAsk: terminal !== null && status !== 'exited' && agentWait !== null
   }
 }
 
 /** Orca closes a settled worker on request even while someone has its agent at work again. */
 async function reasonNotToClose(
-  { pane, gone, workspace }: Settled,
+  { pane, gone, mayAsk, workspace }: Settled,
   isMade: boolean,
   ours: ReadonlySet<string>
 ): Promise<string | null> {
@@ -207,6 +211,9 @@ async function reasonNotToClose(
   }
   if (states.length === 0 && !gone) {
     return 'its agent cannot be shown to be at rest'
+  }
+  if (mayAsk) {
+    return 'its agent may be asking something on its screen'
   }
   // Terminals the agent opened close with it, and Orca does not say which they are. Where others
   // work too, as beside the conductor, they cannot be told apart.
