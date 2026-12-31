@@ -33,7 +33,7 @@ function ManagedSwitch({
   return (
     <SettingsGroup title={omapiSettingsTitle(t)}>
       <SettingsSwitchRow
-        label={t('custom.omapi.managedHere', 'Manage in Omapi')}
+        label={t('custom.omapi.managedHere', 'Manage in omp')}
         checked={managed}
         disabled={busy}
         onChange={() => {

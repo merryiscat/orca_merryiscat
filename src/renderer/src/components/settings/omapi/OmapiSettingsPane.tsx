@@ -95,5 +95,5 @@ export function OmapiSettingsPane(): React.JSX.Element | null {
   if (target) {
     return <HostSettings target={target} />
   }
-  return absent ? <OmapiEmpty>{t('custom.omapi.noHost', 'No server with Omapi')}</OmapiEmpty> : null
+  return absent ? <OmapiEmpty>{t('custom.omapi.noHost', 'No server with omp')}</OmapiEmpty> : null
 }

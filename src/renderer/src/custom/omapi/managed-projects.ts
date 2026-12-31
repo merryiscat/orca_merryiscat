@@ -42,13 +42,13 @@ export function manageNextAddedProject(target: RuntimeClientTarget): void {
       toast.error(
         translate(
           'custom.omapi.otherHostProject',
-          'Omapi manages only the projects on its own server.'
+          'omp manages only the projects on its own server.'
         )
       )
       return
     }
     setProjectManaged(target, { path: added.path, name: added.displayName }, true).catch(() =>
-      toast.error(translate('custom.omapi.manageFailed', "Couldn't add the project to Omapi."))
+      toast.error(translate('custom.omapi.manageFailed', "Couldn't add the project to omp."))
     )
   })
   const timer = setTimeout(() => stopWaiting?.(), WAIT_MS)

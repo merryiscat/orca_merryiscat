@@ -91,7 +91,7 @@ export const SETTINGS_PAGES: readonly SettingsPageDefinition[] = [
     id: 'omapi',
     group: 'agents',
     titleKey: 'custom.omapi.appName',
-    titleDefault: 'Omapi',
+    titleDefault: 'omp',
     members: ['omapi']
   },
   {

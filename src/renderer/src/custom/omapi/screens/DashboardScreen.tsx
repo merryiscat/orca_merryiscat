@@ -45,8 +45,8 @@ export function DashboardScreen({ target }: { target: RuntimeClientTarget }): Re
               <Button
                 variant="ghost"
                 size="icon-toolbar"
-                aria-label={t('custom.omapi.settings', 'Omapi settings')}
-                title={t('custom.omapi.settings', 'Omapi settings')}
+                aria-label={t('custom.omapi.settings', 'omp settings')}
+                title={t('custom.omapi.settings', 'omp settings')}
                 onClick={() => {
                   appStoreActions.openSettingsTarget({ pane: 'omapi', repoId: null })
                   appStoreActions.openSettingsPage()
