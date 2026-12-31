@@ -162,12 +162,14 @@ function Tasks({
   )
 }
 
-function Documents({
-  room,
-  target
+export function RoomDocuments({
+  docs,
+  onOpen,
+  onDraw
 }: {
-  room: Room
-  target: RuntimeClientTarget
+  docs: Room['docs']
+  onOpen: (path: string) => void
+  onDraw: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const states: Record<Room['docs'][number]['state'], string> = {
@@ -177,39 +179,68 @@ function Documents({
     undrawn: t('custom.omapi.docMissing', 'None'),
     off: t('custom.omapi.docOff', 'Not needed')
   }
+  const names = stageNames(t)
+  const stages = [...Map.groupBy(docs, (doc) => doc.stage)].sort(([a], [b]) => a - b)
   return (
-    <OmapiFold title={t('custom.omapi.deliverables', 'Deliverables')}>
-      <OmapiTable
-        columns="grid-cols-[minmax(0,1fr)_7rem_7rem]"
-        heads={[
-          t('custom.omapi.deliverable', 'Deliverable'),
-          t('custom.omapi.state', 'State'),
-          t('custom.omapi.changed', 'Changed')
-        ]}
-        rows={room.docs.map((doc) => ({
-          key: doc.name,
+    <OmapiTable
+      columns="grid-cols-[minmax(0,1fr)_7rem_7rem]"
+      heads={[
+        t('custom.omapi.deliverable', 'Deliverable'),
+        t('custom.omapi.state', 'State'),
+        t('custom.omapi.changed', 'Changed')
+      ]}
+      rows={stages.flatMap(([stage, found]) => [
+        ...(names[stage]
+          ? [
+              {
+                key: `stage:${stage}`,
+                cells: [
+                  <h3 key="stage" className="pt-4 text-sm font-semibold">
+                    {names[stage]}
+                  </h3>
+                ]
+              }
+            ]
+          : []),
+        ...found.map((doc) => ({
+          key: `${stage}:${doc.name}`,
           cells: [
-            doc.path ? (
-              <OmapiLink onClick={() => openProjectDocument(target, room.project.path, doc.path)}>
-                {doc.name}
-              </OmapiLink>
-            ) : (
-              doc.name
-            ),
+            <div key="name" className={cn(names[stage] && 'pl-4')}>
+              {doc.path ? (
+                <OmapiLink onClick={() => onOpen(doc.path)}>{doc.name}</OmapiLink>
+              ) : (
+                doc.name
+              )}
+            </div>,
             states[doc.state],
             doc.state === 'undrawn' ? (
-              <Button
-                variant="outline"
-                size="xs"
-                onClick={() => appStoreActions.openOmapiPage({ screen: 'architecture' })}
-              >
+              <Button variant="outline" size="xs" onClick={onDraw}>
                 {t('custom.omapi.draw', 'Draw')}
               </Button>
             ) : (
               doc.date
             )
           ]
-        }))}
+        }))
+      ])}
+    />
+  )
+}
+
+function Documents({
+  room,
+  target
+}: {
+  room: Room
+  target: RuntimeClientTarget
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <OmapiFold title={t('custom.omapi.deliverables', 'Deliverables')}>
+      <RoomDocuments
+        docs={room.docs}
+        onOpen={(path) => openProjectDocument(target, room.project.path, path)}
+        onDraw={() => appStoreActions.openOmapiPage({ screen: 'architecture' })}
       />
     </OmapiFold>
   )

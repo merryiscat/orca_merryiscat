@@ -32,15 +32,16 @@ def title(task: dict) -> str:
     return " ".join(x for x in (task.get("id"), task["name"]) if x)
 
 
-def _span(task: dict, today: str) -> tuple[str, str, bool] | None:
+def _spans(task: dict, today: str) -> list[tuple[str, str, bool]]:
     if task["state"] in wbs.AI_DONE:
         day = task["end"] or task["start"]
-        return (day, day, False) if day else None
+        return [(day, day, False)] if day else []
+    spans = []
     if task["state"] == "진행 중" and task["start"]:
-        return task["start"], today, False
+        spans.append((task["start"], today, False))
     if task.get("planned_start"):
-        return task["planned_start"], task["planned_end"], True
-    return None
+        spans.append((task["planned_start"], task["planned_end"], True))
+    return spans
 
 
 def events(month: date, found: list[dict], names: dict[str, str]) -> list[dict]:
@@ -49,11 +50,11 @@ def events(month: date, found: list[dict], names: dict[str, str]) -> list[dict]:
     out = []
     for report in found:
         for task in report["tasks"]:
-            if span := _span(task, today):
-                day, last = max(low, date.fromisoformat(span[0])), min(high, date.fromisoformat(span[1]))
+            for first, end, planned in _spans(task, today):
+                day, last = max(low, date.fromisoformat(first)), min(high, date.fromisoformat(end))
                 while day <= last:
                     out.append({"date": day.isoformat(), "kind": "task", "title": title(task), "project": report["project"],
-                                "name": names.get(report["project"], ""), "planned": span[2]})
+                                "name": names.get(report["project"], ""), "planned": planned})
                     day += timedelta(days=1)
     return out
 
