@@ -1,6 +1,6 @@
 import { Network } from 'lucide-react'
 import { toast } from 'sonner'
-import type { TabBarCreateRowItem } from '@/components/tab-bar/create-menu/tab-bar-create-row-item'
+import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { openExistingStructuredSession } from '@/lib/agent-session/open/open-existing-structured-session'
@@ -39,8 +39,16 @@ async function openOrchestra(
   }
 }
 
-/** Empty where the workspace's host cannot open one. */
-export function useOrchestraCreateItems(groupId: string, offered: boolean): TabBarCreateRowItem[] {
+/** Heads the + menu's agent list, or stands alone where that list is not offered. */
+export function OrchestraCreateMenuRow({
+  groupId,
+  offered,
+  leadsAgentRows
+}: {
+  groupId: string
+  offered: boolean
+  leadsAgentRows: boolean
+}): React.JSX.Element {
   const t = useTranslate()
   const worktreeId = useAppStoreKey(
     'groupsByWorktree',
@@ -49,15 +57,21 @@ export function useOrchestraCreateItems(groupId: string, offered: boolean): TabB
   )
   const target = useWorktreeRuntimeTarget(worktreeId)
   const supported = useCustomFeature(target, 'orchestra')
-  if (!offered || !supported || !target || !worktreeId) {
-    return []
-  }
-  return [
-    {
-      id: 'custom-orchestra',
-      label: t('custom.orchestra.new', 'New Orchestra'),
-      icon: <Network className="size-4" />,
-      run: () => void openOrchestra(target, worktreeId, groupId)
-    }
-  ]
+  const shown = offered && supported && target && worktreeId
+  return (
+    <>
+      {shown || leadsAgentRows ? <DropdownMenuSeparator /> : null}
+      {shown ? (
+        <DropdownMenuItem
+          variant="launch"
+          onSelect={() => void openOrchestra(target, worktreeId, groupId)}
+        >
+          <Network className="size-4" />
+          <span className="min-w-0 flex-1 truncate">
+            {t('custom.orchestra.new', 'New Orchestra')}
+          </span>
+        </DropdownMenuItem>
+      ) : null}
+    </>
+  )
 }
