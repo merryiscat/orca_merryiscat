@@ -1,1 +1,6 @@
-{ "name": "orca-merry", "version": "1.0.1", "appId": "com.merryiscat.orca-merry" }
+{
+  "name": "orca-merry",
+  "version": "1.0.2",
+  "appId": "com.merryiscat.orca-merry",
+  "repo": "merryiscat/orca_merryiscat"
+}

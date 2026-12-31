@@ -27,6 +27,12 @@ if (!JSON.parse(api('actions/permissions')).enabled) {
 run('git', ['fetch', '--no-tags', 'origin', 'merryiscat'])
 const commit = run('git', ['rev-parse', 'FETCH_HEAD'])
 
+const { version } = JSON.parse(run('git', ['show', `${commit}:src/shared/custom/merry-app.json`]))
+const released = JSON.parse(api('releases?per_page=100', '--jq', '[.[].tag_name]'))
+if (released.includes(`orca-merry-${version}`)) {
+  stop(`${version}은 이미 냈음. src/shared/custom/merry-app.json의 버전을 올린다`, 4)
+}
+
 // The original's own automation would run on every push to the fork.
 const turnOffOthers = () => {
   const listed = api(

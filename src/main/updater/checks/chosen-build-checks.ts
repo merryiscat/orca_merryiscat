@@ -28,6 +28,7 @@ import { getPlatformManifestName, requestReleaseHead } from '../releases/updater
 import { getGenericUpdateFeedOptions } from '../updater-generic-feed-options'
 import type { UpdateCheckResults } from './update-check-results'
 import type { UpdateCheckRun } from './update-check-run'
+import { isMerryApp } from '#shared/custom/merry-app'
 
 function profileStateRollbackError(targetVersion: string): UpdaterCodedError | null {
   return predatesSqliteProfileStorage(app.getVersion(), targetVersion)
@@ -116,7 +117,8 @@ export class ChosenBuildChecks {
   /** Pin any published channel/tag, including deliberate downgrades that keep the daemon protocol. */
   async checkPinnedBuild(channel: ReleaseChannel, tag: string): Promise<void> {
     const { feed, available, check, status, results, nudges } = this.updater
-    if (!app.isPackaged) {
+    // A chosen build is always one of the original's.
+    if (!app.isPackaged || isMerryApp()) {
       status.send({ state: 'not-available', userInitiated: true })
       return
     }

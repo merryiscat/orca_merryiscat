@@ -1,7 +1,7 @@
 const { mkdirSync, readFileSync, readdirSync, writeFileSync } = require('node:fs')
 const { join } = require('node:path')
 const release = require('./electron-builder.config.cjs')
-const { name, version, appId } = require('../src/shared/custom/merry-app.json')
+const { name, version, appId, repo } = require('../src/shared/custom/merry-app.json')
 
 const buildDir = join(__dirname, '..', 'node_modules', '.cache', name)
 
@@ -61,7 +61,19 @@ module.exports = {
   productName: name,
   protocols: undefined,
   extraMetadata: { ...release.extraMetadata, name, productName: name },
-  win: { ...release.win, executableName: name, icon },
+  // This build is unsigned, so the updater must not expect the original's publisher; it still checks the feed's sha512.
+  win: {
+    ...release.win,
+    executableName: name,
+    icon,
+    verifyUpdateCodeSignature: false,
+    signtoolOptions: { ...release.win.signtoolOptions, publisherName: undefined }
+  },
+  publish: {
+    provider: 'generic',
+    url: `https://github.com/${repo}/releases/latest/download`,
+    channel: 'stable'
+  },
   nsis: {
     ...release.nsis,
     artifactName: `${name}_ver${version}.\${ext}`,

@@ -65,7 +65,7 @@ function lineCopy(line: UpdateStatusLine, t: Translate, intlLocale: string): Lin
     case 'available':
       return {
         full: t('settings.about.status.available', '{{version}} available', {
-          version: line.version
+          version: shownAppVersion(line.version)
         })
       }
     case 'unsupported-system':
@@ -78,12 +78,14 @@ function lineCopy(line: UpdateStatusLine, t: Translate, intlLocale: string): Lin
       }
     case 'ready':
       return {
-        full: t('settings.about.status.ready', '{{version}} ready', { version: line.version })
+        full: t('settings.about.status.ready', '{{version}} ready', {
+          version: shownAppVersion(line.version)
+        })
       }
     case 'installing':
       return {
         full: t('settings.about.status.installing', 'Installing {{version}}…', {
-          version: line.version
+          version: shownAppVersion(line.version)
         })
       }
     case 'install-on-quit':

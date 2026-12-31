@@ -8,7 +8,9 @@
 | `omapi/`         | 프로젝트의 단계·WBS·보고를 읽고 쓰는 명령과 커밋 전 검사                                            | `omapi/README.md`                                     |
 | `sync/`          | 원본을 받아 `merryiscat`에 병합하는 명령                                                            | `sync/README.md`                                      |
 | `skills/`        | 지휘자, 담당 봇, PM 봇, 임시 작업자의 절차                                                          | 폴더마다 `SKILL.md`                                   |
-| `windows-app/`   | 포크에서 Windows 설치 파일을 빌드해 받아 오는 명령                                                  | 아래 '앱과 서버 빌드'                                 |
+| `windows-app/`   | 포크에서 Windows 앱을 빌드하는 명령과 그 시험                                                       | 아래 '앱과 서버 빌드'                                 |
+| `server/`        | 서버를 빌드해 원본 옆에 띄우는 명령                                                                 | 아래 '앱과 서버 빌드'                                 |
+| `release/`       | 앱과 서버의 새 판을 내는 명령                                                                       | 아래 '앱과 서버 빌드'                                 |
 | `upstream-diff/` | 원본 파일마다 바뀐 줄이 20줄을 넘는지, 우리가 쓰는 `orca` 명령과 질문에 답하는 길이 그대로인지 검사 | `check-upstream-lines.mjs`, `check-orca-contract.mjs` |
 
 `secret-patterns.json`은 오케스트라와 오마피가 함께 쓰는, 비밀 값을 찾는 규칙이다. 앱과 서버에 더한 화면·요청은 `src/renderer/src/custom`, `src/main/runtime/custom`, `src/shared/custom`에 있고, 원본 파일에는 부르는 몇 줄만 있다.
@@ -36,7 +38,10 @@
 - 저장소 밖에 설치한 서버에는 이 폴더의 경로를 `ORCA_CUSTOM_ROOT`로 알려 준다. 폴더를 찾지 못하면 오케스트라 아이콘과 오마피 단추가 보이지 않는다.
 - 개발용은 `ORCA_USER_DATA`(서버 데이터), `ORCA_CUSTOM_HOME`(배정기 기록), `HOME`, 포트를 설치된 것과 다르게 두고 띄운다.
 - Windows 앱은 원본 오르카와 나란히 설치되는 별도 앱 `orca-merry`다. 이름과 보이는 버전은 `src/shared/custom/merry-app.json`에서 바꾼다. 데이터 폴더(`%APPDATA%\orca-merry`), 아이콘, 제거 프로그램이 원본과 따로다. `orca://` 링크는 원본이 연다.
-- Windows 설치 파일은 `custom/windows-app/bin/build-windows-app`이 만든다. 포크의 GitHub Actions에서 빌드해 `~/.local/share/orca-custom/windows-app`에 받아 놓고, 원본에서 온 다른 자동 작업은 꺼 둔다. 포크의 Actions가 켜져 있어야 한다. Windows PC에서 직접 만들 때는 `pnpm build:win`을 부른다. 버전에 `-custom.`이 든 앱은 원본 판으로 스스로 업데이트하지 않는다.
+- 새 판은 `custom/release/bin/release-merry` 하나로 낸다. 버전을 올리고, 포크의 GitHub Actions에서 Windows 앱을 만들어 포크의 릴리스에 올리고, 이 서버를 새 판으로 바꾼다. `merryiscat`에 새 커밋이 없으면 아무것도 하지 않는다. 기록은 `~/.local/share/orca-custom/release/releases.jsonl`에 남는다.
+- 설치된 앱은 포크의 최신 릴리스를 보고 스스로 업데이트한다. 빌드가 이전 판을 새 판으로 업데이트해 보고, 안 되면 그 릴리스를 최신에서 내린다. 원본의 릴리스로는 업데이트하지 않는다.
+- 매주 토요일 05:30에 오르카 예약이 원본을 받고, 07:00에 사용자 타이머 `orca-merry-weekly`가 `release-merry`를 부른다.
+- 포크의 Actions가 켜져 있어야 한다. 원본에서 온 다른 자동 작업은 빌드할 때 꺼 둔다. Windows PC에서 직접 만들 때는 `pnpm build:win`을 부른다.
 
 되돌릴 때는 원본 앱과 원본 서버를 그대로 쓰면 된다. 우리 서버만 끄려면 `systemctl --user disable --now orca-merry`를 부른다. 전에 설치한 판은 `~/.local/share/orca-merry/releases`에 남는다.
 

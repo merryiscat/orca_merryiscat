@@ -8,6 +8,7 @@ import { Collapse } from '../../ui/collapse'
 import { Progress } from '../../ui/progress'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { shownAppVersion } from '#shared/custom/merry-app'
 
 function isAnimatedGif(url: string | undefined): boolean {
   return typeof url === 'string' && url.toLowerCase().endsWith('.gif')
@@ -90,7 +91,7 @@ export function UpdateDownloadingContent({
         {release
           ? release.description
           : t('auto.components.UpdateCard.93794ea932', 'Orca v{{value0}} is downloading.', {
-              value0: version
+              value0: shownAppVersion(version)
             })}
       </p>
       {showReleaseNotes && releaseNotesUrl && (
@@ -172,7 +173,7 @@ export function UpdateReadyToInstallContent({
             : t(
                 'auto.components.UpdateCard.6714206e5a',
                 "Orca v{{value0}} is downloaded. Restart when you're ready.",
-                { value0: version }
+                { value0: shownAppVersion(version) }
               )}
       </p>
       {automaticInstallHeld && (

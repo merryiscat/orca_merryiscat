@@ -9,6 +9,7 @@ import {
   type ReleaseAssetPolicySpec
 } from '../../remote-policies/release-asset-policy-live-update'
 import { getMainHttpClient } from '../../network/http-client'
+import { isMerryApp } from '#shared/custom/merry-app'
 
 const emergencyUpdatePolicySchema = lazyZodSchema(() =>
   z.object({
@@ -46,7 +47,7 @@ const EMERGENCY_UPDATE_POLICY: ReleaseAssetPolicySpec<EmergencyUpdatePolicy> = {
 let policy: EmergencyUpdatePolicy | null = null
 
 export function getEmergencyUpdateFloor(): string | null {
-  return policy?.minimumVersion ?? null
+  return isMerryApp() ? null : (policy?.minimumVersion ?? null)
 }
 
 export function watchEmergencyUpdateFloor(onChanged: () => void): (governed: boolean) => void {

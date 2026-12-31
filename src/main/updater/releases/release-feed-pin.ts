@@ -11,6 +11,7 @@ import { holdForDaemonProtocol } from './updater-daemon-protocol-hold'
 import { resolveHostPinnedRemoteTarget } from './updater-pinned-remote-target'
 import { managesUpdates } from './updater-release-policy'
 import { getReleaseDownloadUrl } from './updater-release-readiness'
+import { isMerryApp, MERRY_UPDATE_FEED } from '#shared/custom/merry-app'
 
 /** Picks the release a check looks at and pins the feed to its tag. */
 export class ReleaseFeedPin {
@@ -32,6 +33,9 @@ export class ReleaseFeedPin {
 
   async pinDefault(variant: UpdateCheckVariant = 'default'): Promise<'ready' | 'not-available'> {
     const { settings, feed, check, teamRules } = this.updater
+    if (isMerryApp()) {
+      return this.pinMerry()
+    }
     const attemptId = check.attempts.activeId
     // Pin the concrete tag because latest/download can move between check and download; stable checks exclude prereleases.
     const currentVersion = app.getVersion()
@@ -82,6 +86,13 @@ export class ReleaseFeedPin {
     return 'ready'
   }
 
+  /** Our releases have one channel and no delay. */
+  private pinMerry(): 'ready' {
+    this.updater.check.clearFeedFallbacks()
+    this.updater.feed.pointAt(MERRY_UPDATE_FEED)
+    return 'ready'
+  }
+
   /** Pin an exact release tag requested by a paired client; probes only that tag's manifest once. */
   async pinRemoteTarget(
     attemptId: number,
@@ -89,6 +100,9 @@ export class ReleaseFeedPin {
     variant: UpdateCheckVariant
   ): Promise<'ready' | 'not-available'> {
     const { settings, feed, check, teamRules } = this.updater
+    if (isMerryApp()) {
+      return this.pinMerry()
+    }
     const currentVersion = app.getVersion()
     const team = settings.teamPolicy()
     this.ignoreDelayOnce = false

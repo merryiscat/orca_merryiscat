@@ -43,6 +43,7 @@ import type {
   UpdateInstallTrigger
 } from './updater-state'
 import { resolveWindowsUpdateInstallDirectory } from './windows-update-install-directory'
+import { isMerryApp, isMerryBuild, MERRY_UPDATE_FEED } from '#shared/custom/merry-app'
 
 export type UpdaterSetupOptions = UpdateNudgeStore &
   UpdaterSettingsSource & {
@@ -226,8 +227,8 @@ export class UpdaterSetup {
       })
     }
 
-    // The original's releases would replace a custom build.
-    if (!app.isPackaged || app.getVersion().includes('-custom.')) {
+    // Only the Windows app has a feed of ours; the original's releases would replace a custom build.
+    if (!app.isPackaged || (isMerryBuild(app.getVersion()) && !isMerryApp())) {
       return
     }
 
@@ -260,7 +261,11 @@ export class UpdaterSetup {
 
     // Security: never re-add a verifyUpdateCodeSignature override — a no-op disables electron-updater's built-in Authenticode check and accepts any installer.
     if (feed.source === 'release') {
-      feed.pointAt('https://github.com/stablyai/orca/releases/latest/download')
+      feed.pointAt(
+        isMerryApp()
+          ? MERRY_UPDATE_FEED
+          : 'https://github.com/stablyai/orca/releases/latest/download'
+      )
     }
     if (this.isInitialized) {
       return
