@@ -31,6 +31,7 @@ import { noteGpuInfoUpdate } from '../../diagnostics/gpu-process-activity'
 import { createGpuAccelerationAboutPanelOptions } from '../../menu/gpu-acceleration-about-panel'
 import { isWindowShownAndVisible } from '../../window/visibility/main-window-visibility'
 import { isWindowReadyForRecoveredPrompt } from './gpu-fallback-recovered-launch-gate'
+import { shownAppVersion } from '#shared/custom/merry-app'
 
 export type LazyGpuCrashDiagnosticsRecorder = Pick<GpuCrashDiagnosticsRecorder, 'warm' | 'record'>
 
@@ -87,7 +88,7 @@ export function updateGpuAccelerationAboutPanel(): void {
   app.setAboutPanelOptions(
     createGpuAccelerationAboutPanelOptions({
       appName: app.name,
-      appVersion: app.getVersion(),
+      appVersion: shownAppVersion(app.getVersion()),
       platform: process.platform,
       gpuFallbackActive: state.gpuFallbackActiveThisLaunch,
       gpuFeatureStatus: state.gpuFeatureStatus

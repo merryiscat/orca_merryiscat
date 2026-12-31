@@ -19,6 +19,7 @@ import { UpdateStatusDetails } from './UpdateStatusDetails'
 import { detailsText } from './update-status-details-text'
 import { runUpdateCheck } from './run-update-check'
 import { hasTranslatedUpdaterMessage } from '@/app-shell/updates/updater-message-copy'
+import { MERRY_APP, shownAppVersion } from '#shared/custom/merry-app'
 
 // Intl formatter caches key on option identity, so this must be a module constant.
 const PERCENT_FORMAT: Intl.NumberFormatOptions = { style: 'percent', maximumFractionDigits: 0 }
@@ -136,7 +137,9 @@ export function UpdateStatusRow({
   const copy = lineCopy(model.line, t, intlLocale)
   const details = detailsText(model, status, t)
   const showDetails = detailsOpen && details !== null
-  const version = splitVersion(appVersion)
+  const shownVersion = shownAppVersion(appVersion)
+  const isMerry = shownVersion !== appVersion
+  const version = splitVersion(shownVersion)
   const hasAction =
     model.secondaryCheck || (model.action.kind !== 'none' && model.action.kind !== 'progress')
   // A Notes or Details link makes the status line too long beside the action on the 256px card,
@@ -154,14 +157,18 @@ export function UpdateStatusRow({
           className="col-start-1 row-start-1 row-end-3 size-7 rounded-md"
         />
         <div
-          title={version.suffix ? (appVersion ?? undefined) : undefined}
+          title={version.suffix || isMerry ? (appVersion ?? undefined) : undefined}
           className={cn(
             'col-start-2 row-start-1 flex min-w-0 text-sm font-medium',
             !hasAction && 'col-end-4'
           )}
         >
           <span className="shrink-0">
-            {t('settings.general.about.version', 'Orca {{version}}', { version: version.semver })}
+            {isMerry
+              ? `${MERRY_APP.name} ${version.semver}`
+              : t('settings.general.about.version', 'Orca {{version}}', {
+                  version: version.semver
+                })}
           </span>
           {version.suffix ? <span className="min-w-0 truncate">{version.suffix}</span> : null}
         </div>

@@ -33,6 +33,7 @@
 - 서버 결과물은 `out/orcad/`이고, `out/runtimes/`의 Node로 `orcad.js`를 실행한다.
 - 저장소 밖에 설치한 서버에는 이 폴더의 경로를 `ORCA_CUSTOM_ROOT`로 알려 준다. 폴더를 찾지 못하면 오케스트라 아이콘과 오마피 단추가 보이지 않는다.
 - 개발용은 `ORCA_USER_DATA`(서버 데이터), `ORCA_CUSTOM_HOME`(배정기 기록), `HOME`, 포트를 설치된 것과 다르게 두고 띄운다.
+- Windows 앱은 원본 오르카와 나란히 설치되는 별도 앱 `orca-merry`다. 이름과 보이는 버전은 `src/shared/custom/merry-app.json`에서 바꾼다. 데이터 폴더(`%APPDATA%\orca-merry`), 아이콘, 제거 프로그램이 원본과 따로다. `orca://` 링크는 원본이 연다.
 - Windows 설치 파일은 `custom/windows-app/bin/build-windows-app`이 만든다. 포크의 GitHub Actions에서 빌드해 `~/.local/share/orca-custom/windows-app`에 받아 놓고, 원본에서 온 다른 자동 작업은 꺼 둔다. 포크의 Actions가 켜져 있어야 한다. Windows PC에서 직접 만들 때는 `pnpm build:win`을 부른다. 버전에 `-custom.`이 든 앱은 원본 판으로 스스로 업데이트하지 않는다.
 
 쓰던 앱과 서버로 되돌릴 때는 전에 설치한 판을 그대로 다시 설치한다. 데이터 폴더는 함께 쓰므로, 바꾸기 전에 서버의 데이터 폴더와 `~/.local/share/orca-custom`을 복사해 둔다.

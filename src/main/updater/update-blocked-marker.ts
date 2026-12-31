@@ -4,10 +4,11 @@ import { join, win32 } from 'node:path'
 import { windowsLocalAppDataRoot } from '#shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
 import { recordUpdaterOutcome } from './lifecycle/updater-state'
 import { recordUpdaterLifecycle } from './updater-lifecycle-diagnostics'
+import { MERRY_APP } from '#shared/custom/merry-app'
 
 /** Written by config/nsis/orca-process-check.nsh when a silent install gives up. */
 function updateBlockedMarkerPath(): string {
-  return join(windowsLocalAppDataRoot(homedir()), 'Orca', 'update-blocked.txt')
+  return join(windowsLocalAppDataRoot(homedir()), MERRY_APP.name, 'update-blocked.txt')
 }
 
 /** Reports once that a silent install gave up blocked, then clears its marker. */

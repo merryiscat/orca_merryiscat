@@ -97,14 +97,24 @@ jobs:
         run: |
           set -euo pipefail
           node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron
-          pnpm exec electron-builder --config config/electron-builder.config.cjs --win --publish never
-          test -s dist/orca-windows-setup.exe
+          pnpm exec electron-builder --config config/electron-builder.orca-merry.config.cjs --win --publish never
+          ls dist/orca-merry_ver*.exe
 
       - name: Keep the installer
         uses: actions/upload-artifact@v7
         with:
           name: orca-custom-windows
-          path: dist/orca-windows-setup.exe
+          path: dist/orca-merry_ver*.exe
           if-no-files-found: error
           retention-days: 14
           compression-level: 0
+
+      # After the upload, so a failed check still leaves the installer to look at.
+      - name: Check it beside the original
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --repo stablyai/orca --pattern orca-windows-setup.exe --dir original
+          $merry = (Get-ChildItem dist/orca-merry_ver*.exe).FullName
+          ./custom/windows-app/check-side-by-side.ps1 -Original (Resolve-Path original/orca-windows-setup.exe) -Merry $merry

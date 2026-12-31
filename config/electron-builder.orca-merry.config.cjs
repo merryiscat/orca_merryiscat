@@ -1,0 +1,71 @@
+const { mkdirSync, readFileSync, readdirSync, writeFileSync } = require('node:fs')
+const { join } = require('node:path')
+const release = require('./electron-builder.config.cjs')
+const { name, version, appId } = require('../src/shared/custom/merry-app.json')
+
+const buildDir = join(__dirname, '..', 'node_modules', '.cache', name)
+
+const replaceAll = (text, from, to, file) => {
+  if (!text.includes(from)) {
+    throw new Error(`${file} no longer contains: ${from}`)
+  }
+  return text.replaceAll(from, to)
+}
+
+// The original's installer script names folders, processes and registry keys that a second app must not touch.
+function writeInstallerHooks() {
+  const sourceDir = join(__dirname, 'nsis')
+  mkdirSync(buildDir, { recursive: true })
+  for (const file of readdirSync(sourceDir).filter((one) => one.endsWith('.nsh'))) {
+    let text = readFileSync(join(sourceDir, file), 'utf8')
+    text = text.replaceAll('$LOCALAPPDATA\\Orca\\', `$LOCALAPPDATA\\${name}\\`)
+    text = text.replaceAll('"$LOCALAPPDATA\\Orca"', `"$LOCALAPPDATA\\${name}"`)
+    if (file === 'orca-installer-hooks.nsh') {
+      text = replaceAll(text, '"Orca.Markdown"', `"${name}.Markdown"`, file)
+      text = replaceAll(text, '"Orca.Tabular"', `"${name}.Tabular"`, file)
+      // ~/.orca/agent-hooks is shared, and this uninstaller cannot see the original's registration.
+      text = replaceAll(
+        text,
+        `nsExec::Exec '"$INSTDIR\\\${APP_EXECUTABLE_FILENAME}" --orca-uninstall-remove-agent-hooks'\n      Pop $0`,
+        '',
+        file
+      )
+      // Hosts are stopped by folder below; this name is the original's too.
+      text = replaceAll(
+        text,
+        `nsExec::Exec 'taskkill /F /IM "orca-terminal-daemon.exe" $2'\n    Pop $0`,
+        '',
+        file
+      )
+      text = replaceAll(
+        text,
+        '!macro customInstall\n',
+        `!macro customInstall\n  WriteRegStr SHELL_CONTEXT "\${UNINSTALL_REGISTRY_KEY}" "DisplayVersion" "${version}"\n`,
+        file
+      )
+    }
+    if (/LOCALAPPDATA[%$]?\\Orca[\\"]/.test(text.replace(/^\s*;.*$/gm, ''))) {
+      throw new Error(`${file} still uses the original's folder`)
+    }
+    writeFileSync(join(buildDir, file), text)
+  }
+  return join(buildDir, 'orca-installer-hooks.nsh')
+}
+
+const icon = join(__dirname, '..', 'custom', 'windows-app', 'icon.ico')
+
+module.exports = {
+  ...release,
+  appId,
+  productName: name,
+  protocols: undefined,
+  extraMetadata: { ...release.extraMetadata, name, productName: name },
+  win: { ...release.win, executableName: name, icon },
+  nsis: {
+    ...release.nsis,
+    artifactName: `${name}_ver${version}.\${ext}`,
+    installerIcon: icon,
+    uninstallerIcon: icon,
+    include: writeInstallerHooks()
+  }
+}

@@ -19,6 +19,7 @@ import {
   markMacMenuBarHelperUnavailable,
   reportMenuBarHost
 } from './mac-menu-bar-host'
+import { appDisplayName } from '#shared/custom/merry-app'
 
 export type SystemTray = Tray | MacMenuBarTray
 
@@ -62,7 +63,7 @@ let nativeThemeUpdatedListener: (() => void) | null = null
 // Per-worktree tooltips distinguish concurrent dev instances.
 function baseTooltip(): string {
   if (!devIndicator) {
-    return 'Orca'
+    return appDisplayName()
   }
   return devIndicator.label ? `Orca DEV (${devIndicator.label})` : 'Orca DEV'
 }
