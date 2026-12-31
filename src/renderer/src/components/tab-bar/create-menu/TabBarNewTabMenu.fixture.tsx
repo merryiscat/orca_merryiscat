@@ -81,6 +81,7 @@ export const createMenuOpen = defineFixture({
             onNewTerminalTab={noop}
             onNewBrowserTab={noop}
             onNewFileTab={noop}
+            onOpenEntry={async () => {}}
             onSetCustomTitle={noop}
             onSetTabColor={noop}
             onTogglePaneExpand={noop}
@@ -104,5 +105,21 @@ export const createMenuOpen = defineFixture({
       await new Promise((resolve) => setTimeout(resolve, 25))
     }
     await new Promise((resolve) => setTimeout(resolve, 150))
+  }
+})
+
+const ORCHESTRA_GROUP = { id: 'tab-create-menu-group', worktreeId: FIXTURE_WORKTREE_ID }
+
+export const createMenuWithOrchestra = defineFixture({
+  ...createMenuOpen,
+  store: {
+    ...createMenuOpen.store,
+    groupsByWorktree: {
+      [FIXTURE_WORKTREE_ID]: [{ ...ORCHESTRA_GROUP, activeTabId: 'tab-0', tabOrder: ['tab-0'] }]
+    }
+  },
+  setup: () => {
+    const reply = { ok: true, result: { orchestra: true, omapi: false } }
+    Reflect.set(window.api.runtime, 'call', async () => reply)
   }
 })
