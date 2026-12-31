@@ -36,7 +36,7 @@
   - `fable`(위에서 바뀐 것 포함)인데 Fable 주간 한도를 다 썼으면 `opus`로 바꾸고 `why`에 `fable_limit`을 붙인다.
   - 한도를 읽지 못했거나 초기화 시각이 지났으면 남은 것으로 본다. 바뀐 배정은 `log`의 `assign` 기록에 `rule`로 남는다.
 - 새 워크스페이스는 `where`가 `new-child`든 `new-top-level`이든 사이드바에서 지휘자 워크스페이스 아래에 놓이고, 지휘자의 브랜치에서 갈라진다. `repo`를 적은 작업만 따로 놓인다.
-- 나오는 것: `started` 기록. `v`, `kind`, `id`, `at`, `orchestra`, `task`, `of`(`assign` 기록의 `id`), `dispatch`, `used`(실제로 쓴 `agent`, `model`, `effort`, `workspace`, `instanceId`(오르카가 그 워크스페이스에 붙인 식별자), `providerModel`)가 들어 있다.
+- 나오는 것: `started` 기록. `v`, `kind`, `id`, `at`, `orchestra`, `task`, `of`(`assign` 기록의 `id`), `dispatch`, `used`(실제로 쓴 `agent`, `model`, `effort`, `workspace`, `providerModel`)가 들어 있다.
 - 끝난 번호: 1 오르카나 git 명령이 실패했거나 기록을 읽지 못함(`log`의 마지막 `start_failed`에서 `nothingStarted`가 `true`면 다시 띄울 수 있다). 2 그런 오케스트라나 작업이 없음. 3 이미 시작했거나, 작업자가 떠 있을 수 있거나, `after`의 작업이 아직 `succeeded`가 아니거나, `repo`를 적지 않은 작업을 새 워크스페이스에 띄워야 하는데 `plan`을 실행한 워크스페이스에 커밋하지 않은 것이 있음. 4 기록을 쓰지 못함(작업자는 이미 떠 있을 수 있다).
 
 ## `orchestra result <오케스트라>/<작업> <succeeded|failed|rejected>` - 결과를 적는다

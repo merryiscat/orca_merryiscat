@@ -10,8 +10,6 @@ export type UsedAssignment = {
   model: string | null
   effort: string | null
   workspace: string | null
-  /** Orca's name for that very workspace: another can take its path later. Older records lack it. */
-  instanceId?: string | null
   /** The full model name the provider reported, when Orca has seen it. */
   providerModel: string | null
 }

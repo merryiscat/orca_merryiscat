@@ -7,7 +7,6 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
-  readdirSync,
   rmSync,
   writeFileSync
 } from 'node:fs'
@@ -80,6 +79,7 @@ else if (command === 'worker-list') {
   ok({ workers: lines.map((line) => JSON.parse(line)) })
 }
 else if (command === 'worker-release') ok({ state: 'released' })
+else if (command === 'agent list' && !placeOf(flag('--worktree'))) fail('selector_not_found')
 else if (command === 'agent list') ok({ agents: JSON.parse(fs.readFileSync(${JSON.stringify(agents)}, 'utf8')) })
 else if (command === 'send') ok({ messageId: 'msg_' + n, dispatchId: 'ctx_' + n })
 else if (command === 'worktree show') {
@@ -354,25 +354,12 @@ function replace(id: string, provenance: object): void {
   known[child(id)] = { instanceId: `other-${id}`, ...provenance }
   writeFileSync(places, JSON.stringify(known))
 }
-/** As written before identities were recorded. */
-function forgetIdentities(...ids: string[]): void {
-  const folder = join(process.env.ORCA_CUSTOM_HOME!, 'decisions')
-  for (const name of readdirSync(folder)) {
-    const lines = readFileSync(join(folder, name), 'utf8').split('\n')
-    const older = lines.map((line) =>
-      ids.some((id) => line.includes(`"task":"${id}"`))
-        ? line.replace(/"instanceId":"[^"]*",/, '')
-        : line
-    )
-    writeFileSync(join(folder, name), older.join('\n'))
-  }
-}
 
 test('the end removes only what it made, exactly as approved and recorded as merged', async () => {
   const earlier = join(root, `r${round}`, 'earlier')
   git(workspace, 'worktree', 'add', '-q', '-b', 'earlier', earlier)
   const merged = ['merged', 'ahead', 'later', 'edited', 'hidden', 'skipped', 'detached']
-  merged.push('replaced', 'old', 'old-replaced')
+  merged.push('replaced', 'retaken')
   planFor(...[...merged, 'unrecorded'].map((id) => one(id, id)), {
     ...one('there', 'there'),
     workspace: `path:${earlier}`
@@ -402,17 +389,13 @@ test('the end removes only what it made, exactly as approved and recorded as mer
   git(child('skipped'), 'update-index', '--skip-worktree', 'skipped')
   writeFileSync(join(child('skipped'), 'skipped'), 'not committed')
   git(child('detached'), 'checkout', '-q', '--detach')
-  const { orcaTask } = ofKind(readDecisions(orchestra.id), 'assign').find(
-    (assign) => assign.task === 'replaced'
-  )!
-  replace('replaced', { orchestrationProvenance: { taskId: orcaTask } })
-  replace('old-replaced', {})
-  forgetIdentities('old', 'old-replaced')
+  replace('replaced', {})
+  replace('retaken', { orchestrationProvenance: { taskId: 'task_other' } })
 
   await finishOrchestra(orchestra, report)
   assert.deepEqual(
     names.filter((_, i) => !existsSync(paths[i]!)),
-    ['merged', 'old']
+    ['merged']
   )
   assert.ok(existsSync(workspace))
 })
@@ -440,6 +423,11 @@ test('separate work stays until its pull request is merged and nobody touches it
   const opened = `fs.writeFileSync(${JSON.stringify(agents)}, '[{"state":"done"}]')`
   assert.ok(await tidyWhile('MERGED', approved, opened))
   writeFileSync(agents, '[]')
+  const known = readFileSync(places, 'utf8')
+  const swapped = JSON.stringify(known.replace('"made-', '"other-'))
+  const swap = `fs.writeFileSync(${JSON.stringify(places)}, ${swapped})`
+  assert.ok(await tidyWhile('MERGED', approved, swap))
+  writeFileSync(places, known)
   const late = ['-C', solo, 'commit', '-q', '--allow-empty', '-m', 'late']
   assert.ok(await tidyWhile('MERGED', approved, `execFileSync('git', ${JSON.stringify(late)})`))
   git(solo, 'reset', '-q', '--hard', approved)

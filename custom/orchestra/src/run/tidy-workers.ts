@@ -19,7 +19,7 @@ const run = promisify(execFile)
 
 type Records = readonly DecisionRecord[]
 /** What the records say of a workspace this orchestra made. */
-type Made = { task: string; orcaTask: string; workspace: string; instanceId?: string | null }
+type Made = { task: string; orcaTask: string; workspace: string }
 export type Tidied = {
   /** Tasks whose agents this closed. */
   stopped: string[]
@@ -133,16 +133,13 @@ function madeWorkspaces(orchestra: Orchestra, records: Records): Map<string, Mad
     const path = folderOf(used.workspace)
     // The first start made it; a retry only came back to it.
     if (path !== resolve(orchestra.workspace) && !made.has(path)) {
-      made.set(path, { task, orcaTask, workspace: used.workspace, instanceId: used.instanceId })
+      made.set(path, { task, orcaTask, workspace: used.workspace })
     }
   }
   return made
 }
 
 function isSameWorkspace(now: Record<string, unknown>, made: Made): boolean {
-  if (made.instanceId) {
-    return now.instanceId === made.instanceId
-  }
   // Orca keeps which of its tasks a workspace was made for, and never hands that on with the path.
   const origin = now.orchestrationProvenance
   return isRecord(origin) && origin.taskId === made.orcaTask
