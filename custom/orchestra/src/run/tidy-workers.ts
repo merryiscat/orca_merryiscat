@@ -216,13 +216,34 @@ async function changedSince(found: Found, commit: string): Promise<string | null
   if (/^[a-zS] /m.test(await git(path, 'ls-files', '-v'))) {
     return 'git is told to ignore changes to some of its files'
   }
-  // Last, as Orca itself refuses to remove uncommitted changes but closes any agent it finds.
-  const { agents } = await orca(['agent', 'list', '--worktree', selector])
+  // Last, as Orca itself refuses to remove uncommitted changes but closes all that runs there.
+  return somethingOpen(selector)
+}
+
+/** Ours are closed by now, and Orca drops them from both lists before it says they are closed. */
+async function somethingOpen(selector: string): Promise<string | null> {
+  const [{ agents }, { terminals, truncated, hostScope }] = await Promise.all([
+    orca(['agent', 'list', '--worktree', selector]),
+    // An agent without Orca's hooks, or a person's own shell, is only in this one.
+    orca(['terminal', 'list', '--worktree', selector])
+  ])
   if (!Array.isArray(agents)) {
     return 'its agents could not be listed'
   }
-  // Ours are closed by now, and Orca drops an agent from the list before it says it is closed.
-  return agents.length > 0 ? 'an agent this did not close is open in it' : null
+  if (agents.length > 0) {
+    return 'an agent this did not close is open in it'
+  }
+  // Orca names no host when it could not ask the one the workspace is on what runs there.
+  const asked = isRecord(hostScope) && Array.isArray(hostScope.hostIds) ? hostScope.hostIds : []
+  if (!Array.isArray(terminals) || truncated !== false || asked.length === 0) {
+    return 'its terminals could not all be listed'
+  }
+  return terminals.every(hasEnded) ? null : 'a terminal this did not close is open in it'
+}
+
+/** One that ended by itself stays listed. A sleeping agent also has no process, but is connected. */
+function hasEnded(terminal: unknown): boolean {
+  return isRecord(terminal) && terminal.verdict === 'exited' && terminal.connected === false
 }
 
 /** Judged by what was recorded, not by where the conductor's folder stands now. */

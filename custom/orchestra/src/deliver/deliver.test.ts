@@ -31,6 +31,7 @@ const root = mkdtempSync(join(tmpdir(), 'orchestra-deliver-'))
 const calls = join(root, 'calls')
 const workers = join(root, 'workers')
 const agents = join(root, 'agents')
+const terminals = join(root, 'terminals')
 const places = join(root, 'places')
 const pullRequest = join(root, 'pull-request')
 const meanwhile = join(root, 'meanwhile')
@@ -82,6 +83,7 @@ else if (command === 'worker-stop') ok({ state: 'stopped' })
 else if (command === 'worker-release') ok({ state: 'released' })
 else if (command === 'agent list' && !placeOf(flag('--worktree'))) fail('selector_not_found')
 else if (command === 'agent list') ok({ agents: JSON.parse(fs.readFileSync(${JSON.stringify(agents)}, 'utf8')) })
+else if (command === 'terminal list') ok(JSON.parse(fs.readFileSync(${JSON.stringify(terminals)}, 'utf8')))
 else if (command === 'send') ok({ messageId: 'msg_' + n, dispatchId: 'ctx_' + n })
 else if (command === 'worktree show') {
   const path = placeOf(flag('--worktree'))
@@ -165,11 +167,16 @@ const one = (id: string, scope: string): object => ({
   guess: 'easy'
 })
 
+/** What Orca lists as the terminals of any workspace. */
+const listing = (rows: object[], more: object = {}): string =>
+  JSON.stringify({ terminals: rows, truncated: false, hostScope: { hostIds: ['local'] }, ...more })
+
 beforeEach(() => {
   round += 1
   writeFileSync(calls, '')
   writeFileSync(workers, '')
   writeFileSync(agents, '[]')
+  writeFileSync(terminals, listing([]))
   writeFileSync(places, '{}')
   writeFileSync(meanwhile, '')
   const base = join(root, `r${round}`)
@@ -434,6 +441,20 @@ test('separate work stays until its pull request is merged and nobody touches it
   const opened = `fs.writeFileSync(${JSON.stringify(agents)}, '[{"state":"done"}]')`
   assert.ok(await tidyWhile('MERGED', approved, opened))
   writeFileSync(agents, '[]')
+  // Only the terminals show an agent without Orca's hooks, and only when all of them are listed.
+  for (const seen of [
+    listing([{ connected: true, verdict: 'live' }]),
+    listing([{ connected: false, verdict: 'unverifiable' }]),
+    listing([{ connected: true, verdict: 'exited' }]),
+    listing([], { truncated: true }),
+    listing([], { hostScope: { hostIds: [] } })
+  ]) {
+    writeFileSync(terminals, listing([]))
+    const shown = `fs.writeFileSync(${JSON.stringify(terminals)}, ${JSON.stringify(seen)})`
+    assert.ok(await tidyWhile('MERGED', approved, shown), seen)
+  }
+  // Orca keeps listing a terminal that ended by itself.
+  writeFileSync(terminals, listing([{ connected: false, verdict: 'exited' }]))
   const known = readFileSync(places, 'utf8')
   const swapped = JSON.stringify(known.replace('"made-', '"other-'))
   const swap = `fs.writeFileSync(${JSON.stringify(places)}, ${swapped})`
