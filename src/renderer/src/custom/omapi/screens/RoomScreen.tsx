@@ -1,6 +1,5 @@
 import React, { useState } from 'react'
 import { Bot as BotIcon, Settings } from 'lucide-react'
-import type { Bot } from '#shared/bot-types'
 import { OMAPI_CONTENT, type OmapiContent } from '#shared/custom/omapi-screen-content'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { useBotNeedsYouItems } from '@/components/bots/hosts/use-bot-needs-you-items'
@@ -13,6 +12,7 @@ import { AuditStateText } from '../AuditStateText'
 import { OmapiBotPane, OmapiSidePane } from '../OmapiBotPane'
 import { OmapiCalendar } from '../OmapiCalendar'
 import { OmapiNewBot } from '../OmapiNewBot'
+import { OmapiQuestions } from '../OmapiQuestions'
 import { OmapiReadBody } from '../OmapiReadState'
 import { projectBotName, useOmapiBots, writeInBotBox } from '../omapi-bots'
 import {
@@ -61,66 +61,6 @@ function StageStrip({ stage }: { stage: number }): React.JSX.Element {
         </li>
       ))}
     </ol>
-  )
-}
-
-function Questions({
-  bot,
-  onWrite
-}: {
-  bot: Bot
-  onWrite: (text: string) => void
-}): React.JSX.Element | null {
-  const t = useTranslate()
-  const { read } = useBotNeedsYouItems(bot)
-  if (!read?.items.length) {
-    return null
-  }
-  return (
-    <OmapiSection title={t('custom.omapi.toAnswer', 'To answer')}>
-      <div className="divide-y divide-border rounded-md border border-border">
-        {read.items.flatMap((item) => {
-          const { question, title, uid } = item
-          const asks = question?.decisions?.length
-            ? question.decisions
-            : [{ question: question?.gist ?? question?.text ?? title, replies: [] }]
-          return asks.map((ask) => (
-            <div
-              key={`${uid}:${ask.question}`}
-              className="flex flex-wrap items-center gap-3 px-3 py-2.5"
-            >
-              <div className="min-w-60 flex-1">
-                <div className="text-sm font-medium break-words">{ask.question}</div>
-                {ask.question === title ? null : (
-                  <div className="text-xs text-muted-foreground">{title}</div>
-                )}
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {ask.replies.map((reply) => (
-                  <Button
-                    key={reply.label}
-                    size="sm"
-                    variant={reply.recommended ? 'default' : 'outline'}
-                    onClick={() => onWrite(`> ${ask.question}\n\n${reply.label}`)}
-                  >
-                    {reply.label}
-                  </Button>
-                ))}
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => onWrite(`> ${ask.question}\n\n`)}
-                >
-                  {ask.replies.length
-                    ? t('custom.omapi.otherAnswer', 'Other answer')
-                    : t('custom.omapi.answer', 'Answer')}
-                </Button>
-              </div>
-            </div>
-          ))
-        })}
-      </div>
-    </OmapiSection>
   )
 }
 
@@ -294,6 +234,7 @@ export function RoomScreen({
   const bots = useOmapiBots(target)
   const project = read.content?.project ?? { path, name: path.split('/').at(-1) ?? path }
   const bot = bots.ofProject(project)
+  const { read: asked } = useBotNeedsYouItems(bot)
   const repoId = bots.repoIdOf(project)
   const botLabel = t('custom.omapi.projectBot', 'Project bot')
   const settingsLabel = t('custom.omapi.projectSettings', 'Project settings')
@@ -343,7 +284,7 @@ export function RoomScreen({
           <OmapiReadBody read={read}>
             {(room) => (
               <OmapiScroll>
-                {bot && write ? <Questions bot={bot} onWrite={write} /> : null}
+                {write ? <OmapiQuestions items={asked?.items ?? []} onWrite={write} /> : null}
                 <OmapiCalendar
                   {...room}
                   withProject={false}
