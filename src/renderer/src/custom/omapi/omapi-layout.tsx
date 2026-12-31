@@ -2,6 +2,7 @@ import React, { useState } from 'react'
 import { ChevronDown, ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
+import { TruncatedSidebarLabel } from '@/components/ui/truncated-sidebar-label'
 import { RailPageHeader } from '@/components/rail-page/RailPageHeader'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -199,24 +200,57 @@ export function BulletList({ lines }: { lines: readonly string[] }): React.JSX.E
 
 export function OmapiSideNav({
   label,
+  below,
+  wide = false,
   children
 }: {
   label: string
+  /** For titles longer than a project's name. */
+  wide?: boolean
+  /** Stays in view under the scrolling list. */
+  below?: React.ReactNode
   children: React.ReactNode
 }): React.JSX.Element {
   return (
-    <nav
-      aria-label={label}
-      className="scrollbar-sleek flex w-52 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-border p-2 @max-[40rem]/rail-page:hidden"
+    <div
+      className={cn(
+        'flex shrink-0 flex-col border-r border-border @max-[40rem]/rail-page:hidden',
+        wide ? 'w-64' : 'w-52'
+      )}
     >
+      <nav
+        aria-label={label}
+        className="scrollbar-sleek flex min-h-0 flex-col gap-0.5 overflow-y-auto p-2"
+      >
+        {children}
+      </nav>
+      {below}
+    </div>
+  )
+}
+
+/** A named run of items, ruled off from the one above it. */
+export function OmapiNavGroup({
+  name,
+  children
+}: {
+  name: string
+  children: React.ReactNode
+}): React.JSX.Element {
+  return (
+    <section
+      aria-label={name}
+      className="flex flex-col gap-0.5 not-first:mt-3 not-first:border-t not-first:border-border not-first:pt-3"
+    >
+      <h3 className="px-3 pt-1 pb-1.5 text-xs font-semibold">{name}</h3>
       {children}
-    </nav>
+    </section>
   )
 }
 
 export function OmapiNavLabel({ children }: { children: React.ReactNode }): React.JSX.Element {
   return (
-    <div className="flex items-center justify-between px-2 pt-3 pb-1 text-xs font-medium text-muted-foreground">
+    <div className="flex items-center justify-between pt-3 pr-2 pb-1 pl-3 text-xs font-semibold">
       {children}
     </div>
   )
@@ -233,14 +267,20 @@ export function OmapiNavItem({
 }): React.JSX.Element {
   return (
     <Button
-      variant={current ? 'quiet-fill' : 'ghost'}
+      variant={current ? 'quiet-fill' : 'ghost-muted'}
       size="sm"
       aria-current={current ? 'page' : undefined}
+      data-current={current || undefined}
       className="h-auto min-h-7 w-full justify-start"
       onClick={onClick}
     >
-      <span className="flex w-full min-w-0 items-center gap-2 py-1 text-left font-normal whitespace-normal">
-        {children}
+      <span
+        className={cn(
+          'flex w-full min-w-0 items-center gap-2 py-1 text-left whitespace-normal',
+          current ? 'font-medium' : 'font-normal'
+        )}
+      >
+        {typeof children === 'string' ? <TruncatedSidebarLabel text={children} /> : children}
       </span>
     </Button>
   )
