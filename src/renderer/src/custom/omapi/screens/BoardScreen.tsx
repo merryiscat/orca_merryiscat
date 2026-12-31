@@ -1,5 +1,5 @@
 import React, { useState } from 'react'
-import { ThumbsUp } from 'lucide-react'
+import { ChevronLeft, ChevronRight, ThumbsUp } from 'lucide-react'
 import { OMAPI_CONTENT, type OmapiContent } from '#shared/custom/omapi-screen-content'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
@@ -9,16 +9,27 @@ import { PageBackButton } from '@/components/ui/page-back-button'
 import { Textarea } from '@/components/ui/textarea'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import {
+  LIST_TABLE_HEADER_CLASS,
+  LIST_TABLE_ROW_DIVIDER_CLASS
+} from '@/lib/list-interaction/list-table-layout'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { appStoreActions } from '@/store/actions'
 import { OmapiEmpty, OmapiReadBody } from '../OmapiReadState'
-import { OmapiHeader, OmapiLink, OmapiScroll, OmapiTable } from '../omapi-layout'
+import { OmapiHeader, OmapiLink, OmapiScroll } from '../omapi-layout'
 import { omapiScreenLabel } from '../omapi-screen-presentation'
 import { useOmapiContent } from '../use-omapi-content'
 
 type Board = OmapiContent<'board'>
 type Post = NonNullable<Board['post']>
 type Comment = Post['comments'][number]
+type ListedPost = Board['posts'][number]
+
+// The list and a post share one reading column, so opening a post keeps its left edge.
+const BOARD_COLUMN_CLASS = 'mx-auto w-full max-w-3xl'
+const POST_GRID_CLASS =
+  'grid grid-cols-[minmax(0,1fr)_8rem_4.5rem] gap-x-3 gap-y-1 @max-[40rem]/rail-page:grid-cols-[auto_minmax(0,1fr)]'
+const PAGER_LENGTH = 5
 
 type BoardWrite = { comment?: number; write: 'like' | { text: string } }
 
@@ -93,6 +104,17 @@ function LikeButton({
   )
 }
 
+function Byline({ author, date }: { author: string; date: string }): React.JSX.Element {
+  return (
+    <div className="flex items-baseline gap-2 text-xs text-muted-foreground">
+      <span className="font-medium text-foreground">{author}</span>
+      <time dateTime={date} className="tabular-nums">
+        {date}
+      </time>
+    </div>
+  )
+}
+
 function CommentThread({
   comment,
   all,
@@ -106,12 +128,14 @@ function CommentThread({
   const [replying, setReplying] = useState(false)
   const reply = t('custom.omapi.reply', 'Reply')
   return (
-    <li className="flex flex-col gap-1.5 pt-4">
-      <div className="flex items-baseline gap-2 text-xs text-muted-foreground">
-        <span className="font-medium text-foreground">{comment.author}</span>
-        {comment.date}
-      </div>
-      <CommentMarkdown content={comment.body} className="text-sm" />
+    <li
+      className={cn(
+        'flex flex-col gap-1.5',
+        comment.parent === null ? 'border-b border-border/50 py-4' : 'pt-4'
+      )}
+    >
+      <Byline author={comment.author} date={comment.date} />
+      <CommentMarkdown content={comment.body} className="text-sm leading-relaxed" />
       <div className="-ml-1.5 flex gap-1">
         <LikeButton
           likes={comment.likes}
@@ -161,7 +185,7 @@ function CommentList({
   ) : null
 }
 
-function PostView({
+export function PostView({
   post,
   onWrite
 }: {
@@ -170,89 +194,175 @@ function PostView({
 }): React.JSX.Element {
   const t = useTranslate()
   return (
-    <OmapiScroll className="mx-auto w-full max-w-3xl gap-4">
-      <article className="flex flex-col gap-3">
-        <h2 className="text-lg font-semibold break-words">{post.title}</h2>
-        <div className="flex items-baseline gap-2 text-xs text-muted-foreground">
-          <span className="font-medium text-foreground">{post.author}</span>
-          {post.date}
-        </div>
-        <CommentMarkdown variant="document" content={post.body} className="text-sm" />
-        <div className="-ml-1.5 flex items-center gap-3 border-b border-border pb-3">
+    <OmapiScroll className={BOARD_COLUMN_CLASS}>
+      <article className="flex flex-col gap-4">
+        <header className="flex flex-col gap-2 border-b border-border pb-3">
+          <h2 className="text-xl font-semibold break-keep wrap-anywhere">{post.title}</h2>
+          <Byline author={post.author} date={post.date} />
+        </header>
+        <CommentMarkdown
+          variant="document"
+          content={post.body}
+          className="text-sm leading-relaxed"
+        />
+        <div className="-ml-1.5">
           <LikeButton
             likes={post.likes}
             liked={post.liked}
             onLike={() => void onWrite({ write: 'like' })}
           />
-          <span className="text-xs text-muted-foreground">
-            {t('custom.omapi.comments', 'Comments')} {post.comments.length || ''}
-          </span>
         </div>
       </article>
-      <CommentList parent={null} all={post.comments} onWrite={onWrite} />
-      <CommentBox
-        label={t('custom.omapi.comment', 'Comment')}
-        button={t('custom.omapi.addComment', 'Add comment')}
-        onWrite={(text) => onWrite({ write: { text } })}
-      />
+      <section className="flex flex-col">
+        <h3 className="border-b border-border pb-2 text-sm font-semibold">
+          {t('custom.omapi.comments', 'Comments')} {post.comments.length || ''}
+        </h3>
+        <CommentList parent={null} all={post.comments} onWrite={onWrite} />
+        <div className="pt-4">
+          <CommentBox
+            label={t('custom.omapi.comment', 'Comment')}
+            button={t('custom.omapi.addComment', 'Add comment')}
+            onWrite={(text) => onWrite({ write: { text } })}
+          />
+        </div>
+      </section>
     </OmapiScroll>
   )
 }
 
-function PostList({ board, page }: { board: Board; page: number }): React.JSX.Element {
+function PostRow({
+  post,
+  thisYear,
+  onOpen
+}: {
+  post: ListedPost
+  thisYear: string
+  onOpen: () => void
+}): React.JSX.Element {
   const t = useTranslate()
-  const openPage = (next: number): void =>
-    appStoreActions.openOmapiPage({ screen: 'board', page: next })
-  if (!board.posts.length) {
+  return (
+    <div
+      role="row"
+      className={cn(
+        LIST_TABLE_ROW_DIVIDER_CLASS,
+        POST_GRID_CLASS,
+        'relative items-baseline px-(--rail-page-gutter) py-2.5 text-xs text-muted-foreground transition-colors hover:bg-accent dark:hover:bg-accent/50'
+      )}
+    >
+      <div role="cell" className="min-w-0 text-sm @max-[40rem]/rail-page:col-span-2">
+        <OmapiLink
+          className="break-keep wrap-anywhere after:absolute after:inset-0"
+          onClick={onOpen}
+        >
+          <span>
+            {post.title}
+            {post.comments ? (
+              <span className="ml-1.5 inline-block text-xs font-normal text-muted-foreground tabular-nums">
+                <span className="sr-only">{t('custom.omapi.comments', 'Comments')} </span>
+                {`[${post.comments}]`}
+              </span>
+            ) : null}
+          </span>
+        </OmapiLink>
+      </div>
+      <div role="cell" className="min-w-0 break-keep wrap-anywhere">
+        {post.author}
+      </div>
+      <div role="cell" className="text-right tabular-nums @max-[40rem]/rail-page:text-left">
+        <time dateTime={post.date}>
+          {post.date.startsWith(`${thisYear}-`) ? post.date.slice(5) : post.date}
+        </time>
+      </div>
+    </div>
+  )
+}
+
+function BoardPager({
+  page,
+  more,
+  onPage
+}: {
+  page: number
+  more: boolean
+  onPage: (page: number) => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  // The host says only whether another page follows, so the numbers end there.
+  const last = more ? page + 1 : page
+  const first = Math.max(1, last - PAGER_LENGTH + 1)
+  const pages = Array.from({ length: last - first + 1 }, (_, index) => first + index)
+  return (
+    <nav
+      aria-label={omapiScreenLabel(t, 'board')}
+      className="flex flex-wrap items-center justify-center gap-1"
+    >
+      <Button variant="ghost" size="sm" disabled={page === 1} onClick={() => onPage(page - 1)}>
+        <ChevronLeft />
+        {t('custom.omapi.newer', 'Newer')}
+      </Button>
+      {(first > 1 ? [1, ...pages.slice(1)] : pages).map((shown, index) => (
+        <React.Fragment key={shown}>
+          {index === 1 && first > 1 ? (
+            <span aria-hidden className="text-sm text-muted-foreground">
+              …
+            </span>
+          ) : null}
+          <Button
+            variant={shown === page ? 'quiet-fill' : 'ghost-muted'}
+            size="icon-sm"
+            aria-current={shown === page ? 'page' : undefined}
+            onClick={() => onPage(shown)}
+          >
+            {shown}
+          </Button>
+        </React.Fragment>
+      ))}
+      <Button variant="ghost" size="sm" disabled={!more} onClick={() => onPage(page + 1)}>
+        {t('custom.omapi.older', 'Older')}
+        <ChevronRight />
+      </Button>
+    </nav>
+  )
+}
+
+export function PostList({
+  posts,
+  page,
+  more,
+  thisYear,
+  onOpen,
+  onPage
+}: {
+  posts: readonly ListedPost[]
+  page: number
+  more: boolean
+  /** Four digits; this year's days leave it out. */
+  thisYear: string
+  onOpen: (id: number) => void
+  onPage: (page: number) => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  if (!posts.length) {
     return <OmapiEmpty>{t('custom.omapi.noPosts', 'No posts')}</OmapiEmpty>
   }
   return (
-    <OmapiScroll className="gap-4">
-      <OmapiTable
-        columns="grid-cols-[minmax(0,1fr)_9rem_4rem_6rem]"
-        heads={[
-          t('custom.omapi.post', 'Post'),
-          t('custom.omapi.author', 'Author'),
-          t('custom.omapi.comments', 'Comments'),
-          t('custom.omapi.date', 'Date')
-        ]}
-        rows={board.posts.map((post) => ({
-          key: post.id,
-          cells: [
-            <OmapiLink
-              key="post"
-              onClick={() =>
-                appStoreActions.openOmapiPage({ screen: 'board', page, item: String(post.id) })
-              }
-            >
-              {post.title}
-            </OmapiLink>,
-            post.author,
-            post.comments || '',
-            post.date
-          ]
-        }))}
-      />
-      {page > 1 || board.more ? (
-        <div className="flex justify-center gap-2">
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={page === 1}
-            onClick={() => openPage(page - 1)}
-          >
-            {t('custom.omapi.newer', 'Newer')}
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={!board.more}
-            onClick={() => openPage(page + 1)}
-          >
-            {t('custom.omapi.older', 'Older')}
-          </Button>
+    <OmapiScroll className={cn(BOARD_COLUMN_CLASS, 'gap-4 px-0')}>
+      <div role="table" aria-label={omapiScreenLabel(t, 'board')}>
+        <div
+          role="row"
+          className={cn(LIST_TABLE_HEADER_CLASS, POST_GRID_CLASS, '@max-[40rem]/rail-page:hidden')}
+        >
+          <span role="columnheader">{t('custom.omapi.post', 'Post')}</span>
+          <span role="columnheader">{t('custom.omapi.author', 'Author')}</span>
+          <span role="columnheader" className="text-right">
+            {t('custom.omapi.date', 'Date')}
+          </span>
         </div>
-      ) : null}
+        {posts.map((post) => (
+          <PostRow key={post.id} post={post} thisYear={thisYear} onOpen={() => onOpen(post.id)} />
+        ))}
+      </div>
+      {page > 1 || more ? <BoardPager page={page} more={more} onPage={onPage} /> : null}
     </OmapiScroll>
   )
 }
@@ -310,7 +420,17 @@ export function BoardScreen({
                 }}
               />
             ) : item ? null : (
-              <PostList board={board} page={page} />
+              <PostList
+                key={page}
+                posts={board.posts}
+                page={page}
+                more={board.more}
+                thisYear={String(new Date().getFullYear())}
+                onOpen={(id) =>
+                  appStoreActions.openOmapiPage({ screen: 'board', page, item: String(id) })
+                }
+                onPage={(next) => appStoreActions.openOmapiPage({ screen: 'board', page: next })}
+              />
             )
           }
         </OmapiReadBody>
