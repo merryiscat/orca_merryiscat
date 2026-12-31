@@ -51,6 +51,21 @@ const COLORS: readonly ProjectColor[] = [
     dot: 'bg-(--git-graph-lane-5)',
     edge: 'border-l-(--git-graph-lane-5)',
     fill: 'bg-(--git-graph-lane-5)/15'
+  },
+  {
+    dot: 'bg-(--chat-mention-foreground)',
+    edge: 'border-l-(--chat-mention-foreground)',
+    fill: 'bg-(--chat-mention-foreground)/15'
+  },
+  {
+    dot: 'bg-(--git-decoration-ignored)',
+    edge: 'border-l-(--git-decoration-ignored)',
+    fill: 'bg-(--git-decoration-ignored)/15'
+  },
+  {
+    dot: 'bg-(--markdown-search-match)',
+    edge: 'border-l-(--markdown-search-match)',
+    fill: 'bg-(--markdown-search-match)/15'
   }
 ]
 
@@ -64,11 +79,8 @@ function startAt(path: string): number {
   return ((hash ^ (hash >>> 16)) >>> 0) % COLORS.length
 }
 
-/**
- * Give it every managed project, so each screen agrees. No color repeats until all are used;
- * starting from the path's hash keeps most colors when a project is added or removed.
- */
-export function projectColors(projects: readonly { path: string }[]): ProjectColors {
+/** For servers that number no colors: no color repeats until all are used. */
+function colorsByPath(projects: readonly { path: string }[]): ProjectColors {
   const colors = new Map<string, ProjectColor>()
   const used = new Set<number>()
   for (const path of projects.map((project) => project.path).sort()) {
@@ -83,4 +95,11 @@ export function projectColors(projects: readonly { path: string }[]): ProjectCol
     colors.set(path, COLORS[at])
   }
   return colors
+}
+
+/** Give it every managed project, so each screen agrees. */
+export function projectColors(projects: readonly { path: string; color: number }[]): ProjectColors {
+  return projects.some((project) => project.color < 0)
+    ? colorsByPath(projects)
+    : new Map(projects.map(({ path, color }) => [path, COLORS[color % COLORS.length]]))
 }

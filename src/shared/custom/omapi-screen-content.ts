@@ -4,6 +4,11 @@ import { OmapiSchedule } from './omapi-schedule'
 
 const project = lazyZodSchema(() => z.object({ path: z.string(), name: z.string() }))
 
+const coloredProject = lazyZodSchema(() =>
+  // Older servers leave the color out.
+  project.extend({ color: z.number().int().default(-1) })
+)
+
 const calendar = () => ({
   month: z.string(),
   today: z.string(),
@@ -59,7 +64,7 @@ const labDocument = lazyZodSchema(() =>
 )
 
 export const OMAPI_CONTENT = {
-  projects: lazyZodSchema(() => z.object({ projects: z.array(project) })),
+  projects: lazyZodSchema(() => z.object({ projects: z.array(coloredProject) })),
   settings: lazyZodSchema(() =>
     z.object({
       projects: z.array(project.extend({ managed: z.boolean() })),
@@ -71,7 +76,7 @@ export const OMAPI_CONTENT = {
   dashboard: lazyZodSchema(() =>
     z.object({
       ...calendar(),
-      sessions: z.array(project.extend({ summary: z.string() }))
+      sessions: z.array(coloredProject.extend({ summary: z.string() }))
     })
   ),
   room: lazyZodSchema(() =>

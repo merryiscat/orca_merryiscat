@@ -16,7 +16,21 @@ const PROJECTS = [
   'search-api',
   'photo-archive',
   'enterprise-billing-reconciliation-service'
-].map((name) => ({ name, path: `/p/${name}` }))
+].map((name, color) => ({ name, path: `/p/${name}`, color }))
+
+const IDLE = [
+  'archive-tools',
+  'badge-maker',
+  'color-notes',
+  'desk-booking',
+  'event-log',
+  'font-server',
+  'garden-diary',
+  'home-lab'
+].map((name, at) => ({ name, path: `/p/${name}`, color: PROJECTS.length + at }))
+
+/** More projects than colors; the scheduled ones hold the first numbers. */
+const MANY_PROJECTS = [...PROJECTS, ...IDLE].sort((a, b) => a.name.localeCompare(b.name))
 
 const SUMMARIES = [
   '결제 취소 화면의 오류를 고쳐 main에 올렸음',
@@ -75,14 +89,18 @@ const EVENTS: Dashboard['events'] = [
 
 const nothing = (): void => {}
 
-function calendar(withProject: boolean, events: Dashboard['events']): React.JSX.Element {
+function calendar(
+  withProject: boolean,
+  events: Dashboard['events'],
+  projects = PROJECTS
+): React.JSX.Element {
   return (
     <OmapiCalendar
       month="2030-05"
       today={`2030-05-${TODAY}`}
       events={events}
       withProject={withProject}
-      colors={withProject ? projectColors(PROJECTS) : undefined}
+      colors={withProject ? projectColors(projects) : undefined}
       onMonth={nothing}
       onOpen={nothing}
     />
@@ -92,6 +110,11 @@ function calendar(withProject: boolean, events: Dashboard['events']): React.JSX.
 export const dashboardCalendar = defineFixture({
   width: 1100,
   render: () => calendar(true, EVENTS)
+})
+
+export const crowdedCalendar = defineFixture({
+  width: 1100,
+  render: () => calendar(true, EVENTS, MANY_PROJECTS)
 })
 
 export const roomCalendar = defineFixture({
@@ -123,16 +146,40 @@ export const noSessions = defineFixture({
   )
 })
 
+function answerProjects(projects: readonly { name: string; path: string }[]): void {
+  Reflect.set(window.api.runtime, 'call', async ({ method }: { method: string }) => ({
+    id: 'fixture',
+    ok: true,
+    result: method === 'custom.omapi.read' ? { content: { projects } } : { bots: [] },
+    _meta: { runtimeId: 'fixture' }
+  }))
+}
+
 export const projectList = defineFixture({
   width: 260,
-  setup: () => {
-    Reflect.set(window.api.runtime, 'call', async ({ method }: { method: string }) => ({
-      id: 'fixture',
-      ok: true,
-      result: method === 'custom.omapi.read' ? { content: { projects: PROJECTS } } : { bots: [] },
-      _meta: { runtimeId: 'fixture' }
-    }))
-  },
+  setup: () => answerProjects(PROJECTS),
+  render: () => (
+    <OmapiProjectList
+      location={{ screen: 'room', project: PROJECTS[1].path }}
+      target={{ kind: 'local' }}
+    />
+  )
+})
+
+export const crowdedProjectList = defineFixture({
+  width: 260,
+  setup: () => answerProjects(MANY_PROJECTS),
+  render: () => (
+    <OmapiProjectList
+      location={{ screen: 'room', project: PROJECTS[1].path }}
+      target={{ kind: 'local' }}
+    />
+  )
+})
+
+export const uncoloredProjectList = defineFixture({
+  width: 260,
+  setup: () => answerProjects(MANY_PROJECTS.map(({ name, path }) => ({ name, path }))),
   render: () => (
     <OmapiProjectList
       location={{ screen: 'room', project: PROJECTS[1].path }}
