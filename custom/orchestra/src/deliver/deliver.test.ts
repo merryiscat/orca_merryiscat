@@ -79,7 +79,6 @@ else if (command === 'worker-list') {
   const lines = fs.readFileSync(${JSON.stringify(workers)}, 'utf8').split('\\n').filter(Boolean)
   ok({ workers: lines.map((line) => JSON.parse(line)) })
 }
-else if (command === 'worker-stop') ok({ state: 'stopped' })
 else if (command === 'worker-release') ok({ state: 'released' })
 else if (command === 'agent list' && !placeOf(flag('--worktree'))) fail('selector_not_found')
 else if (command === 'agent list') ok({ agents: JSON.parse(fs.readFileSync(${JSON.stringify(agents)}, 'utf8')) })
@@ -375,6 +374,7 @@ test('the end removes only what it made, exactly as approved and recorded as mer
   git(workspace, 'worktree', 'add', '-q', '-b', 'earlier', earlier)
   const merged = ['merged', 'ahead', 'later', 'edited', 'hidden', 'skipped', 'detached']
   merged.push('replaced', 'retaken', 'remade', 'moved', 'unlogged')
+  merged.push('merging', 'stashed', 'rebasing', 'picking')
   planFor(...[...merged, 'unrecorded'].map((id) => one(id, id)), {
     ...one('there', 'there'),
     workspace: `path:${earlier}`
@@ -409,6 +409,19 @@ test('the end removes only what it made, exactly as approved and recorded as mer
   remake('remade', 1)
   remake('moved', -1)
   git(child('unlogged'), 'reflog', 'expire', '--expire=now', 'HEAD')
+  const merge = ['merge', '-q', '--autostash', '--no-commit', '-s', 'ours', head(child('merged'))]
+  git(child('merging'), ...merge)
+  writeFileSync(join(child('stashed'), 'stashed'), 'not committed')
+  git(child('stashed'), ...merge)
+  // What git set aside can outlive the merge.
+  rmSync(join(git(child('stashed'), 'rev-parse', '--absolute-git-dir'), 'MERGE_HEAD'))
+  writeFileSync(join(child('rebasing'), 'rebasing'), 'not committed')
+  const cutOff = ['-c', 'sequence.editor=kill -9 $PPID; :', 'rebase', '-i', '--autostash', 'HEAD~1']
+  assert.throws(() => git(child('rebasing'), ...cutOff))
+  assert.throws(() => git(child('picking'), 'cherry-pick', 'HEAD'))
+  for (const id of ['merging', 'stashed', 'rebasing', 'picking']) {
+    assert.equal(git(child(id), 'status', '--porcelain'), '', id)
+  }
 
   await finishOrchestra(orchestra, report)
   assert.deepEqual(
@@ -494,9 +507,10 @@ function closings(): string[] {
   )
 }
 
-test('an end with something left stops no worker still at its unfinished task', async () => {
+test('no worker Orca does not call over is stopped, whether its task passed or not', async () => {
   planFor(...['passed', 'working', 'reported'].map((id) => one(id, id)))
   await startAndApprove('passed')
+  await mergeChildren(only(['passed']))
   await startTask(orchestra, task('working'))
   await startTask(orchestra, task('reported'))
   const rows = readFileSync(workers, 'utf8')
@@ -504,13 +518,14 @@ test('an end with something left stops no worker still at its unfinished task', 
   const atWork = (row: string): string => row.replace('"succeeded"', '"ready"')
   writeFileSync(workers, [atWork(passed), atWork(working), reported].join('\n'))
   await finishOrchestra(orchestra, report)
-  assert.deepEqual(closings(), ['worker-stop passed', 'worker-release reported'])
-  assert.ok(existsSync(child('working')))
+  assert.deepEqual(closings(), ['worker-release reported'])
+  assert.deepEqual([existsSync(child('passed')), existsSync(child('working'))], [true, true])
 
   writeFileSync(calls, '')
-  writeFileSync(workers, working)
+  writeFileSync(workers, [passed, working].join('\n'))
   await tidyOrchestra(orchestra)
-  assert.deepEqual(closings(), ['worker-release working'])
+  assert.deepEqual(closings(), ['worker-release passed', 'worker-release working'])
+  assert.deepEqual([existsSync(child('passed')), existsSync(child('working'))], [false, true])
 })
 
 test('a worker the records do not name is neither closed nor swept away', async () => {

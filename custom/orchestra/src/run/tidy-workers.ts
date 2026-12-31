@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
+import { readdir, readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { promisify } from 'node:util'
 import { NotNowError } from '../errors.ts'
@@ -39,7 +39,18 @@ export type Tidied = {
 
 const SETTLED = ['succeeded', 'failed', 'stopped', 'abandoned']
 /** Orca's codes for an agent the person chose to keep or took over. */
-const HELD = /user_kept|user_takeover|terminal_kept_open/
+const HELD = /user_kept|user_takeover/
+/** What git keeps in a workspace's own directory while it has edits set aside or work half done. */
+const HALF_DONE = [
+  'MERGE_AUTOSTASH',
+  'MERGE_HEAD',
+  'CHERRY_PICK_HEAD',
+  'REVERT_HEAD',
+  'BISECT_LOG',
+  'rebase-merge',
+  'rebase-apply',
+  'sequencer'
+]
 
 function folderOf(workspace: string): string {
   // Orca names a workspace "<repo id>::<path>".
@@ -136,16 +147,8 @@ async function workersOf(orcaRun: string): Promise<OrcaResult[]> {
 }
 
 /** Returns why the agent is still there, or null once it is closed. */
-async function closeAgent(id: string, settled: boolean): Promise<string | null> {
-  const dispatch = ['--dispatch', id]
-  if (!settled) {
-    const { state, alreadySettled } = await orca(['orchestration', 'worker-stop', ...dispatch])
-    if (alreadySettled !== true) {
-      return state === 'stopped' ? null : String(state)
-    }
-  }
-  // worker-stop leaves the agent of a worker that already reported open; only this closes it.
-  const { state, reason } = await orca(['orchestration', 'worker-release', ...dispatch])
+async function closeAgent(id: string): Promise<string | null> {
+  const { state, reason } = await orca(['orchestration', 'worker-release', '--dispatch', id])
   const closed =
     state === 'released' ||
     state === 'already_released' ||
@@ -178,10 +181,9 @@ function isSameWorkspace(now: Record<string, unknown>, made: Made): boolean {
 }
 
 /** Orca does not notice when git alone puts another checkout at the path; git's log of HEAD tells. */
-async function isSameCheckout({ path, asked, createdAt }: Found): Promise<boolean> {
+async function isSameCheckout({ asked, createdAt }: Found, gitDir: string): Promise<boolean> {
   // Read directly: without this log, git reflog quietly answers with the branch's, which outlives it.
-  const file = join(await git(path, 'rev-parse', '--absolute-git-dir'), 'logs', 'HEAD')
-  const log = await readFile(file, 'utf8').catch(() => '')
+  const log = await readFile(join(gitDir, 'logs', 'HEAD'), 'utf8').catch(() => '')
   const seconds = Number(/^[^\n]*> (\d+) [+-]\d{4}/.exec(log)?.[1])
   // Remade there it is younger than the workspace, and moved there it is older than our request.
   return seconds >= Math.floor(asked / 1000) && seconds * 1000 <= createdAt
@@ -199,7 +201,8 @@ async function pullRequestOf(path: string, url: string): Promise<Record<string, 
 /** Why this folder is not, or may not stay, exactly the approved commit. */
 async function changedSince(found: Found, commit: string): Promise<string | null> {
   const { path, selector } = found
-  if (!(await isSameCheckout(found))) {
+  const gitDir = await git(path, 'rev-parse', '--absolute-git-dir')
+  if (!(await isSameCheckout(found, gitDir))) {
     return 'it cannot be shown to be the checkout Orca made'
   }
   if ((await git(path, 'branch', '--show-current')) === '') {
@@ -215,6 +218,11 @@ async function changedSince(found: Found, commit: string): Promise<string | null
   // assume-unchanged (lowercase) and skip-worktree (S) keep edits out of any status.
   if (/^[a-zS] /m.test(await git(path, 'ls-files', '-v'))) {
     return 'git is told to ignore changes to some of its files'
+  }
+  // An autostash leaves a clean status, and is lost with this directory.
+  const inside = await readdir(gitDir)
+  if (HALF_DONE.some((name) => inside.includes(name))) {
+    return 'a merge, a rebase or the like is not finished in it'
   }
   // Last, as Orca itself refuses to remove uncommitted changes but closes all that runs there.
   return somethingOpen(selector)
@@ -326,11 +334,6 @@ async function closeWorkers(
     if (terminalState === 'released' || (task !== undefined && open.has(task))) {
       continue
     }
-    const settled = SETTLED.includes(String(state))
-    if (task !== undefined && !settled && isUnfinished(records, task)) {
-      // An end with something left can come while its worker is still at it; a later tidy closes it.
-      continue
-    }
     if (task === undefined) {
       // Not this orchestra's to close, and removing the workspace would close it too.
       if (typeof terminalState === 'string') {
@@ -338,7 +341,12 @@ async function closeWorkers(
       }
       continue
     }
-    const why = await closeAgent(id, settled).catch(reasonOf)
+    if (!SETTLED.includes(String(state))) {
+      // Even once its task has passed it may be at something; a later tidy closes it.
+      hold('its worker is still at work')
+      continue
+    }
+    const why = await closeAgent(id).catch(reasonOf)
     if (why === null) {
       if (!tidied.stopped.includes(task)) {
         tidied.stopped.push(task)
