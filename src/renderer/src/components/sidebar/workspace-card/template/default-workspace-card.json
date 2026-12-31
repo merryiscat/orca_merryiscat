@@ -87,11 +87,12 @@
                   "el": "TabTitle",
                   "when": "place.tab == true"
                 },
-                { "el": "ProjectTitle", "when": "vars.projectTitle" },
                 {
                   "el": "Title",
-                  "when": "place.tab != true && !vars.projectTitle",
+                  "when": "place.tab != true",
                   "props": {
+                    "project": "=vars.projectTitle",
+                    "hasHoverDetails": "=vars.hoverDetails && !ws.isRenaming",
                     "dimWhenRead": "=vars.v1",
                     "tooltip": "=vars.hoverDetails ? 'top' : 'right'"
                   }

@@ -65,8 +65,10 @@ const branch = <TruncatedSidebarLabel text={BRANCH} variant="meta" tooltipEnable
 /** The parts a sample card shows; the real ones read live workspaces and look up reviews. */
 const SAMPLE_PARTS: Readonly<Record<string, CardInlineElement<SampleCard>['render']>> = {
   DetailsHover: (_props, children) => children,
-  Title: (_props, _children, { title }) => (
-    <span className="block min-w-0 truncate text-[13px] leading-5 text-foreground">{title}</span>
+  Title: ({ project }, _children, { title }) => (
+    <span className="block min-w-0 truncate text-[13px] leading-5 text-foreground">
+      {project === true ? PROJECT : title}
+    </span>
   ),
   TitleStatus: (_props, _children, { slots }) => slots?.status ?? time,
   StatusLane: (_props, _children, { newStyle }) =>
@@ -87,9 +89,6 @@ const SAMPLE_PARTS: Readonly<Record<string, CardInlineElement<SampleCard>['rende
         appearance={{ icon: { type: 'letters', text: 'ST' }, color: 'var(--muted-foreground)' }}
       />
     ),
-  ProjectTitle: () => (
-    <span className="block min-w-0 truncate text-[13px] leading-5 text-foreground">{PROJECT}</span>
-  ),
   WorkspaceName: (_props, _children, { title }) => (
     <span className="block min-w-0 truncate text-2xs leading-4 text-foreground/75">{title}</span>
   ),

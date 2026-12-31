@@ -40,7 +40,17 @@ const CARDS: CardSeed[] = [
   }
 ]
 
-function cards({ width, v2, branch }: { width: number; v2: boolean; branch: boolean }) {
+function cards({
+  width,
+  v2,
+  branch,
+  projectMark = true
+}: {
+  width: number
+  v2: boolean
+  branch: boolean
+  projectMark?: boolean
+}) {
   const rows = CARDS.map((card, index) => {
     const repo: Repo = {
       id: `repo-${index}`,
@@ -101,7 +111,7 @@ function cards({ width, v2, branch }: { width: number; v2: boolean; branch: bool
               ...state.settings,
               experimentalNewWorktreeCardStyle: true,
               experimentalWorktreeCardV2: v2,
-              worktreeCardProjectBadge: true,
+              worktreeCardProjectBadge: projectMark,
               worktreeCardProjectName: true
             }
           : null
@@ -128,4 +138,6 @@ function cards({ width, v2, branch }: { width: number; v2: boolean; branch: bool
 /** Top to bottom: awake, asleep, asleep and selected, asleep and unread, awake and unread, long names. */
 export const states = cards({ width: 280, v2: true, branch: false })
 export const withBranch = cards({ width: 280, v2: true, branch: true })
+/** With the project mark off, the name itself opens the project's popover. */
+export const markOff = cards({ width: 280, v2: true, branch: false, projectMark: false })
 export const prFocused = cards({ width: 280, v2: false, branch: false })
