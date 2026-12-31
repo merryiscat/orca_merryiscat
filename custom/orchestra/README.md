@@ -26,7 +26,7 @@
 - 넣는 것: JSON `{ "goal", "criteria": [글], "tasks": [작업] }`. 셋 다 비울 수 없다. 오르카 워크스페이스 안에서 실행한다. 작업의 칸은 다음과 같고, 다른 칸이 있으면 거절한다.
   - 필수: `id`(소문자·숫자·`-`, `-`로 시작할 수 없고 31자까지), `title`, `goal`, `instructions`, `verify`, `scope`(저장소 안 경로 목록, `review`·`judge`만 비워도 됨), `after`(먼저 끝나야 할 작업의 `id` 목록), `guess`(`easy`·`normal`·`hard`)
   - 선택: `kind`(`work`가 기본, `integrate`·`review`·`judge`), `notes`, `seniorModel`(`fable`·`gpt-6.3-astra`, `work`에는 못 씀), `repo`, `workspace`
-- 나오는 것: `orchestra`(오케스트라 번호), `run`(오르카 Run 번호), `tasks`. 작업마다 `start`(`start`에 넣을 값), `where`(`current`, `new-child` 또는 적은 `workspace`), `after`, `alongside`(동시에 돌 수 있는 작업)가 있다.
+- 나오는 것: `orchestra`(오케스트라 번호), `run`(오르카 Run 번호), `tasks`. 작업마다 `start`(`start`에 넣을 값), `where`(`current`는 지휘자 워크스페이스, `new-child`는 새로 만들어 지휘자 워크스페이스에 합치는 것, `new-top-level`은 새로 만들어 합치지 않고 따로 PR을 여는 것, 또는 적은 `workspace`), `after`, `alongside`(동시에 돌 수 있는 작업)가 있다.
 - 끝난 번호: 1 워크스페이스를 찾지 못했거나 Run을 만들지 못함. 2 읽지 못했거나, JSON이 아니거나, 계획에 문제가 있음(한 줄에 하나씩 나온다. 동시에 돌 수 있고 `repo`가 같은(둘 다 안 적은 것 포함) 작업끼리 `scope`가 겹치거나, 비밀 값이 든 것도 문제다). 4 계획을 저장하지 못함.
 
 ## `orchestra start <오케스트라>/<작업>` - 작업자 하나를 띄운다
@@ -35,6 +35,7 @@
   - `gpt-6.3-astra`인데 Codex의 세션이나 주간 한도를 다 썼으면 `claude`의 `fable`로 바꾸고 `why`에 `astra_limit`을 붙인다.
   - `fable`(위에서 바뀐 것 포함)인데 Fable 주간 한도를 다 썼으면 `opus`로 바꾸고 `why`에 `fable_limit`을 붙인다.
   - 한도를 읽지 못했거나 초기화 시각이 지났으면 남은 것으로 본다. 바뀐 배정은 `log`의 `assign` 기록에 `rule`로 남는다.
+- 새 워크스페이스는 `where`가 `new-child`든 `new-top-level`이든 사이드바에서 지휘자 워크스페이스 아래에 놓이고, 지휘자의 브랜치에서 갈라진다. `repo`를 적은 작업만 따로 놓인다.
 - 나오는 것: `started` 기록. `v`, `kind`, `id`, `at`, `orchestra`, `task`, `of`(`assign` 기록의 `id`), `dispatch`, `used`(실제로 쓴 `agent`, `model`, `effort`, `workspace`, `providerModel`)가 들어 있다.
 - 끝난 번호: 1 오르카나 git 명령이 실패했거나 기록을 읽지 못함(`log`의 마지막 `start_failed`에서 `nothingStarted`가 `true`면 다시 띄울 수 있다). 2 그런 오케스트라나 작업이 없음. 3 이미 시작했거나, 작업자가 떠 있을 수 있거나, `after`의 작업이 아직 `succeeded`가 아니거나, `repo`를 적지 않은 작업을 새 워크스페이스에 띄워야 하는데 `plan`을 실행한 워크스페이스에 커밋하지 않은 것이 있음. 4 기록을 쓰지 못함(작업자는 이미 떠 있을 수 있다).
 

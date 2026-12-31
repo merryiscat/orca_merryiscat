@@ -146,6 +146,31 @@ test('a child workspace branches from the conductor and refuses to leave edits b
   assert.equal(started().length, 1)
 })
 
+test('independent work sits under the conductor in Orca but is not recorded as its child', async () => {
+  const plan = parsePlan({
+    goal: '목적',
+    criteria: ['기준'],
+    checks: ['true'],
+    tasks: [
+      { ...task('a', 'x'), product: 'one' },
+      { ...task('b', 'y'), product: 'two' },
+      { ...task('c', 'z'), repo: 'name:other' }
+    ]
+  })
+  orchestra = { ...orchestra, plan }
+  await start(1)
+  await start(2)
+  const flag = (args: string[], name: string) => args[args.indexOf(name) + 1]
+  const [own, other] = started()
+  assert.equal(flag(own!, '--worktree'), 'new-child')
+  assert.equal(flag(own!, '--base-branch'), 'topic')
+  assert.equal(flag(other!, '--worktree'), 'new-top-level')
+  assert.deepEqual(
+    readDecisions(orchestra.id).flatMap((one) => (one.kind === 'assign' ? [one.where] : [])),
+    ['new-top-level', 'new-top-level']
+  )
+})
+
 test('a line cut short by a crash does not hide the others', () => {
   const entry = { orchestra: orchestra.id, task: 'a', of: 'd-1' }
   appendDecision({ kind: 'result', ...entry, result: 'failed', reason: null, seconds: 1 })
