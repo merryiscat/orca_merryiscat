@@ -17,6 +17,8 @@ export type ReviewRecord = Stamped & { orchestra: string } & (
         checks: CheckResult[]
         commit: string | null
         repeats: SameJudgement | null
+        /** The final review these findings came from. */
+        of?: string
       }
     | {
         kind: 'final'

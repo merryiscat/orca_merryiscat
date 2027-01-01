@@ -16,6 +16,7 @@ import { readReviews, reviewsOf } from '../records/reviews.ts'
 import { git, gitSucceeds, headCommit } from './git.ts'
 import { isRecord, orca, OrcaError, textField, type OrcaResult } from './orca-command.ts'
 import { HERE_NAME } from './start-task.ts'
+import { workersOf } from './worker-mail.ts'
 
 const run = promisify(execFile)
 
@@ -165,25 +166,6 @@ async function workspacesInUse(
     }
   }
   return inUse
-}
-
-async function workersOf(orcaRun: string): Promise<OrcaResult[]> {
-  const found: OrcaResult[] = []
-  let page: string[] = []
-  do {
-    const reply = await orca([
-      'orchestration',
-      'worker-list',
-      '--run',
-      orcaRun,
-      '--limit',
-      '100',
-      ...page
-    ])
-    found.push(...(Array.isArray(reply.workers) ? reply.workers : []).filter(isRecord))
-    page = typeof reply.nextCursor === 'string' ? ['--cursor', reply.nextCursor] : []
-  } while (page.length > 0)
-  return found
 }
 
 function paneOf(place: unknown): string {

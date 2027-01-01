@@ -5,6 +5,7 @@ import { readJudgement, TASK_QUESTIONS } from './judge/task-questions.ts'
 import {
   assignFromGuess,
   assignFromJudgement,
+  assignReview,
   assignSenior,
   type Assignment,
   type SeniorModel,
@@ -22,6 +23,8 @@ export type AssignRequest = {
   /** The conductor's own estimate; it takes over whenever Jev cannot answer. */
   guess: Tier
   seniorModel?: SeniorModel
+  /** The guess is the tier the reviewed work was given, so it decides. */
+  followsGuess?: boolean
 }
 
 export type JudgeRecord =
@@ -55,7 +58,10 @@ export async function assignTask(
 ): Promise<AssignDecision> {
   const { guess } = request
   if (request.kind !== 'work') {
-    return { judge: null, guess, rule: assignSenior(request.seniorModel) }
+    const rule = request.followsGuess
+      ? assignReview(guess, models)
+      : assignSenior(request.seniorModel)
+    return { judge: null, guess, rule }
   }
   const failed = (judge: Extract<JudgeRecord, { ok: false }>): AssignDecision => ({
     judge,

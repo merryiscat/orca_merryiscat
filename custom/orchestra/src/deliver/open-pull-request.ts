@@ -2,12 +2,13 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { NotNowError, RefusedError, WorkFailedError } from '../errors.ts'
 import type { Fields } from '../input/read-input.ts'
-import { appendDecision, isStopped, ofKind, readDecisions } from '../records/decisions.ts'
+import { appendDecision, isStopped, readDecisions } from '../records/decisions.ts'
 import type { Orchestra } from '../records/orchestras.ts'
 import { readReviews, reviewsOf } from '../records/reviews.ts'
 import { git, headCommit, isClean } from '../run/git.ts'
 import { isRecord, orca } from '../run/orca-command.ts'
-import { CONDUCTOR, MAIN_UNIT, requireFinished, unitWorkspace } from './final-review.ts'
+import { CONDUCTOR, isChecked, requireFinished, unitWorkspace } from './final-review.ts'
+import { reviewersOf } from './reviewer.ts'
 
 const run = promisify(execFile)
 
@@ -60,25 +61,20 @@ function requireApproved(orchestra: Orchestra, unit: string, commit: string): vo
   if (isStopped(records)) {
     throw new NotNowError(`${orchestra.id} is stopped`)
   }
-  const reviews = readReviews(orchestra.id)
-  const checked =
-    unit === MAIN_UNIT
-      ? ofKind(records, 'merged').some((merged) => merged.ok && merged.commit === commit)
-      : reviewsOf(reviews, 'review').some(
-          (review) => review.task === unit && review.verdict === 'pass' && review.commit === commit
-        )
-  if (!checked) {
+  if (!isChecked(orchestra, unit, commit)) {
     throw new RefusedError('this commit has no passing checks on record')
   }
-  const finals = reviewsOf(reviews, 'final').filter(
+  const finals = reviewsOf(readReviews(orchestra.id), 'final').filter(
     (final) => final.unit === unit && final.commit === commit
   )
   const verdictBy = new Map(finals.map(({ by, verdict }) => [by, verdict]))
-  const others = [...verdictBy].filter(([by]) => by !== CONDUCTOR)
-  if (verdictBy.get(CONDUCTOR) !== 'pass' || others.length === 0) {
-    throw new RefusedError('the final review needs two passes on this commit: yours and another')
+  const isAsked = reviewersOf(orchestra.plan, { unit }).some(({ id }) => verdictBy.has(id))
+  // Orchestras under the earlier procedure have the conductor's verdict and another.
+  const isPaired = verdictBy.has(CONDUCTOR) && verdictBy.size > 1
+  if (!isAsked && !isPaired) {
+    throw new RefusedError('this commit has no final review; start-final asks for it')
   }
-  if (others.some(([, verdict]) => verdict !== 'pass')) {
+  if ([...verdictBy.values()].some((verdict) => verdict !== 'pass')) {
     throw new RefusedError('a final review of this commit did not pass')
   }
 }

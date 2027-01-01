@@ -1,8 +1,10 @@
 import { assignTask } from './assign-task.ts'
+import { startFinal, startReview } from './deliver/ask-review.ts'
 import { finalReview, MAIN_UNIT } from './deliver/final-review.ts'
 import { mergeChildren } from './deliver/merge-children.ts'
 import { openPullRequest } from './deliver/open-pull-request.ts'
 import { reviewTask } from './deliver/review-task.ts'
+import { sendFindings } from './deliver/send-findings.ts'
 import { BadInputError, NotNowError, RefusedError } from './errors.ts'
 import { parseAssignRequest } from './input/assign-request.ts'
 import { Fields, readInput, readJson } from './input/read-input.ts'
@@ -21,6 +23,7 @@ import { appendDecision, isPassed, readDecisions, type TaskResult } from './reco
 import { findOrchestra, findTask } from './records/orchestras.ts'
 import { RecordError } from './records/record-files.ts'
 import { searchLog } from './records/search-log.ts'
+import { callerTask } from './run/caller.ts'
 import { finishOrchestra } from './run/finish-orchestra.ts'
 import { endDebate, nextDebateRound, startDebate } from './run/debate.ts'
 import { openConductor } from './run/open-conductor.ts'
@@ -46,6 +49,9 @@ function finishTask(reference: string | undefined, value: string | undefined, re
   }
   if (result === 'succeeded' && isWriter(task)) {
     throw new BadInputError(`${task.id} changes files, so review decides whether it succeeded`)
+  }
+  if (result === 'succeeded' && task.reviews) {
+    throw new BadInputError(`${task.id} is over once it has recorded its verdict`)
   }
   return recordResult(orchestra, task.id, result, reason ?? null)
 }
@@ -83,6 +89,9 @@ const COMMANDS: Record<string, Command> = {
     takes: '<orchestra>/<task>',
     run: (reference) => {
       const { orchestra, task } = findTask(reference)
+      if (task.reviews) {
+        throw new BadInputError(`${task.id} is started with start-review or start-final`)
+      }
       return startTask(orchestra, task)
     }
   },
@@ -150,24 +159,44 @@ const COMMANDS: Record<string, Command> = {
     takes: '<answer> [file: answer, how, reason]',
     run: (answer, file) => changeAnswer(answer ?? '', fields(file, 'answer', 'how', 'reason'))
   },
+  'start-review': {
+    takes: '<orchestra>/<task> [what was decided since its last verdict]',
+    run: (reference, note) => {
+      const { orchestra, task } = findTask(reference)
+      return startReview(orchestra, task, note?.trim() || null)
+    }
+  },
+  'send-findings': {
+    takes: '<orchestra>[/<task>]',
+    run: (reference) => {
+      const [id, unit = MAIN_UNIT] = (reference ?? '').split('/')
+      return sendFindings(findOrchestra(id), unit)
+    }
+  },
   review: {
     takes: '<orchestra>/<task> [file: verdict, findings, evidence, by]',
-    run: (reference, file) => {
+    run: async (reference, file) => {
       const { orchestra, task } = findTask(reference)
-      return reviewTask(orchestra, task, fields(file, 'verdict', 'findings', 'evidence', 'by'))
+      const input = fields(file, 'verdict', 'findings', 'evidence', 'by')
+      return reviewTask(orchestra, task, input, await callerTask(orchestra))
     }
   },
   pick: { takes: '<orchestra>/<attempt> <reason>', run: pickAttempt },
   merge: { takes: '<orchestra>', run: (id) => mergeChildren(findOrchestra(id)) },
+  'start-final': {
+    takes: '<orchestra>[/<independent task>] [what was decided since its last verdict]',
+    run: (reference, note) => {
+      const [id, unit = MAIN_UNIT] = (reference ?? '').split('/')
+      return startFinal(findOrchestra(id), unit, note?.trim() || null)
+    }
+  },
   final: {
     takes: '<orchestra>[/<independent task>] [file: by, verdict, findings, evidence]',
-    run: (reference, file) => {
+    run: async (reference, file) => {
       const [id, unit = MAIN_UNIT] = (reference ?? '').split('/')
-      return finalReview(
-        findOrchestra(id),
-        unit,
-        fields(file, 'by', 'verdict', 'findings', 'evidence')
-      )
+      const orchestra = findOrchestra(id)
+      const input = fields(file, 'by', 'verdict', 'findings', 'evidence')
+      return finalReview(orchestra, unit, input, await callerTask(orchestra))
     }
   },
   pr: {

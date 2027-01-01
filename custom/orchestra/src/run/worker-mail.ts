@@ -2,7 +2,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { BadInputError } from '../errors.ts'
-import { isRecord, orca, textField } from './orca-command.ts'
+import { isRecord, orca, textField, type OrcaResult } from './orca-command.ts'
 
 export type Mail = { id: string; type: string; dispatch: string | null; body: string; at: string }
 
@@ -121,6 +121,25 @@ export async function replyTo(run: string, message: string, body: string): Promi
     orca(['orchestration', 'reply', '--run', run, '--id', message, '--body-file', file])
   )
   return textField(receipt, 'messageId')
+}
+
+export async function workersOf(orcaRun: string): Promise<OrcaResult[]> {
+  const found: OrcaResult[] = []
+  let page: string[] = []
+  do {
+    const reply = await orca([
+      'orchestration',
+      'worker-list',
+      '--run',
+      orcaRun,
+      '--limit',
+      '100',
+      ...page
+    ])
+    found.push(...(Array.isArray(reply.workers) ? reply.workers : []).filter(isRecord))
+    page = typeof reply.nextCursor === 'string' ? ['--cursor', reply.nextCursor] : []
+  } while (page.length > 0)
+  return found
 }
 
 export async function workerOutcome(dispatch: string): Promise<{ outcome: string; live: boolean }> {
