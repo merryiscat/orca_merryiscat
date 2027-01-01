@@ -19,6 +19,7 @@ export type StructuredAgentSessionPendingSend = {
   /** Staged uploads join the dispatch queue only after their files are ready. */
   dispatchQueuedAt?: number
   delivery?: 'queue-if-active'
+  writtenBehindTurn?: true
   selection?: Readonly<Record<string, string>>
   options?: Readonly<Record<string, string>>
   optionsAgent?: string
@@ -63,7 +64,7 @@ type SessionSends = {
   listeners: Set<() => void>
 }
 
-export const EMPTY_STRUCTURED_AGENT_SESSION_SENDS: readonly StructuredAgentSessionPendingSend[] = []
+const EMPTY_STRUCTURED_AGENT_SESSION_SENDS: readonly StructuredAgentSessionPendingSend[] = []
 const sessions = new Map<string, SessionSends>()
 
 function sessionSends(sessionId: string): SessionSends {
