@@ -3,8 +3,10 @@ import { defineFixture } from '../../component-fixtures/component-fixture'
 import { ConductorChatFrame } from './ConductorChatFrame'
 import { followOrchestraChats } from './orchestra-chats-feed'
 
-/** Oldest first, as the host sends them; the numbers show which was handed over later. */
+/** As the host sends them: not handed over yet, then the oldest handover first. */
 const MIXED: OrchestraTaskState[] = [
+  'waiting',
+  'waiting',
   ...Array<OrchestraTaskState>(8).fill('done'),
   'failed',
   ...Array<OrchestraTaskState>(5).fill('done'),
@@ -12,9 +14,7 @@ const MIXED: OrchestraTaskState[] = [
   'stopped',
   ...Array<OrchestraTaskState>(5).fill('done'),
   'asks',
-  'working',
-  'waiting',
-  'waiting'
+  'working'
 ]
 const NAMES = [
   '영수증 화면 고치기',

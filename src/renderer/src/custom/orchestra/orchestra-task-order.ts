@@ -8,7 +8,7 @@ const UNFINISHED_ORDER: readonly Exclude<OrchestraTaskState, 'done'>[] = [
   'waiting'
 ]
 
-/** Tasks arrive oldest first and carry no time, so a later place in the list means newer. */
+/** Tasks carry no time; the host sends the last handed over last, and those not handed over first. */
 export function orderOrchestraTasks(tasks: readonly OrchestraTask[]): {
   unfinished: OrchestraTask[]
   done: OrchestraTask[]
