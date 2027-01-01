@@ -100,11 +100,11 @@ function verdictsBy(orchestra: string, reviewer: string): Verdict[] {
   )
 }
 
-/** One reviewer stays with its work: it is started once, and written to every time after. */
+/** One reviewer stays with its work, and is written to every time after, until the work's tier rises. */
 async function askReviewer(orchestra: Orchestra, ask: Ask): Promise<unknown> {
   const records = readDecisions(orchestra.id)
   const isHardEnough = ({ guess }: PlanTask): boolean =>
-    'task' in ask.target || TIERS.indexOf(guess) >= TIERS.indexOf(ask.tier)
+    TIERS.indexOf(guess) >= TIERS.indexOf(ask.tier)
   const known = reviewersOf(orchestra.plan, ask.target).findLast(isHardEnough)
   const reviewer: PlanTask = {
     id: freeName(orchestra, records, ask.name),
