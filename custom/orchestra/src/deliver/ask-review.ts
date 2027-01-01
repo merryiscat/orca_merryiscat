@@ -142,7 +142,7 @@ async function askReviewer(orchestra: Orchestra, ask: Ask): Promise<unknown> {
     const tasks = known ? plan.tasks : [...plan.tasks, reviewer]
     await startTask(
       { ...orchestra, plan: { ...plan, tasks } },
-      { ...reviewer, instructions: ask.first }
+      { ...reviewer, guess: ask.tier, instructions: ask.first }
     )
   } else {
     const body = before ? ask.again(before) : ask.first
