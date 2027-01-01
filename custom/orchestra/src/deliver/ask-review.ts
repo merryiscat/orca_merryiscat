@@ -15,11 +15,18 @@ import {
 } from '../records/decisions.ts'
 import type { Orchestra } from '../records/orchestras.ts'
 import { readReviews, reviewsOf, type ReviewOf } from '../records/reviews.ts'
-import { highestTier, TIERS, type Tier } from '../rules/assignment.ts'
+import { TIERS, type Tier } from '../rules/assignment.ts'
 import { git, headCommit, isClean } from '../run/git.ts'
 import { startTask } from '../run/start-task.ts'
 import { sendToWorker, workerOutcome } from '../run/worker-mail.ts'
-import { isChecked, MAIN_UNIT, requireFinished, unitTasks, unitWorkspace } from './final-review.ts'
+import {
+  isChecked,
+  MAIN_UNIT,
+  passWithOnlyTask,
+  requireFinished,
+  unitTasks,
+  unitWorkspace
+} from './final-review.ts'
 import {
   finalReviewAgain,
   finalReviewOf,
@@ -27,8 +34,9 @@ import {
   taskReviewAgain,
   type Place
 } from './review-brief.ts'
+import { reviewByChecks } from './review-task.ts'
 import { reviewersOf } from './reviewer.ts'
-import { unsentFindings } from './send-findings.ts'
+import { heldError, isHeld, unsentFindings } from './send-findings.ts'
 
 type Records = readonly DecisionRecord[]
 
@@ -189,6 +197,9 @@ export async function startReview(
     )
   }
   if (unsentFindings(records, reviews, task.id)) {
+    if (isHeld(records, reviews, task.id)) {
+      throw heldError(orchestra.id, task.id)
+    }
     throw new NotNowError(`send-findings first: ${task.id} was not told what to change`)
   }
   if (await isAtWork(currentDispatch(records, task.id))) {
@@ -197,6 +208,12 @@ export async function startReview(
   const away = path !== orchestra.workspace
   if (away && !(await isClean(path))) {
     throw new NotNowError(`${task.id} left uncommitted changes in ${path}`)
+  }
+  const tier = tierOf(records, task.id)
+  const isCheckable = tier === 'easy' && task.checks?.length && !task.approved
+  // A reviewer that has begun on it also sees its findings through.
+  if (isCheckable && reviewersOf(orchestra.plan, { task: task.id }).length === 0) {
+    return reviewByChecks(orchestra, task, note)
   }
   const place = away
     ? await placeOf(orchestra, records, task, path)
@@ -207,7 +224,7 @@ export async function startReview(
     title: `검토: ${task.title}`,
     goal: `${task.title}의 결과를 완료 기준에 대조해 판정한다`,
     verify: task.verify,
-    tier: tierOf(records, task.id),
+    tier,
     commit: place.commit,
     first: taskReview(orchestra, task, place, note),
     again: (before) => {
@@ -236,6 +253,10 @@ export async function startFinal(
         : `${unit} changed after its review`
     )
   }
+  const passed = await passWithOnlyTask(orchestra, unit, commit, note)
+  if (passed) {
+    return { verdict: passed.verdict, of: passed.of, next: 'pr' }
+  }
   const tasks = unitTasks(orchestra, unit)
   const [only] = tasks
   const place =
@@ -249,7 +270,8 @@ export async function startFinal(
     title: '마지막 검토',
     goal: '합친 전체를 완료 기준에 대조해 판정한다',
     verify: '완료 기준마다 충족했는지를 직접 읽고 돌려서 본다',
-    tier: highestTier(tasks.map(({ id }) => tierOf(records, id))),
+    // Each task was judged at its own tier; this looks only at how they fit together.
+    tier: 'normal',
     commit,
     first: finalReviewOf(orchestra, reference, tasks, place, note),
     again: (before) => finalReviewAgain(orchestra, reference, tasks, place, before, note),

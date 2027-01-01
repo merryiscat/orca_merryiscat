@@ -4,7 +4,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { after, beforeEach, test } from 'node:test'
-import { NotNowError, RefusedError } from '../errors.ts'
+import { BadInputError, NotNowError, RefusedError } from '../errors.ts'
 import { Fields } from '../input/read-input.ts'
 import { parsePlan, type PlanTask } from '../plan/plan.ts'
 import { isPassed, lastOf, readDecisions, workspacePath } from '../records/decisions.ts'
@@ -82,8 +82,13 @@ const work = (id: string, guess: string): object => ({
   after: [],
   guess
 })
-const verdict = (value: string, ...findings: string[]): Fields =>
-  new Fields({ verdict: value, findings, evidence: '돌려 봄' }, ['verdict', 'findings', 'evidence'])
+const INPUT = ['verdict', 'findings', 'evidence', 'by']
+const verdict = (value: string, ...findings: (string | object)[]): Fields =>
+  new Fields({ verdict: value, findings, evidence: '돌려 봄', by: 'conductor' }, INPUT)
+const must = (text: string): object => ({ severity: 'must', text })
+const later = (text: string): object => ({ severity: 'later', text })
+const words = new Fields({ title: '제목', body: '내용' }, ['title', 'body'])
+const report = new Fields({ summary: '끝', checked: ['봄'] }, ['summary', 'checked', 'left'])
 
 let round = 0
 let id = ''
@@ -111,6 +116,14 @@ async function as<T>(name: string, act: (caller: string | null) => Promise<T>): 
 }
 const judge = (name: string, by: string, input: Fields) =>
   as(by, (caller) => reviewTask(now(), task(name), input, caller))
+const conclude = (by: string, input: Fields) =>
+  as(by, (caller) => finalReview(now(), MAIN_UNIT, input, caller))
+function planFor(...tasks: object[]): void {
+  const { workspace } = now()
+  const plan = parsePlan({ goal: '목적', criteria: ['사용자의 말'], checks: ['true'], tasks })
+  id = `o-reviewer${round}b`
+  saveOrchestra({ v: 1, id, at: '', run: 'run_1', workspace, plan })
+}
 
 beforeEach(() => {
   round += 1
@@ -168,18 +181,15 @@ test('findings reach the worker once as recorded, and the same reviewer looks ag
   assert.ok(isPassed(records(), 'a') && isPassed(records(), 'a-review'))
 })
 
-test('one final review at the highest tier decides, and its findings go to the tasks it names', async () => {
+test('one final review at the normal tier decides, and its findings go to the tasks it names', async () => {
   for (const name of ['a', 'b']) {
     await startTask(now(), task(name))
     commit(name, 'one')
     await reviewTask(now(), task(name), verdict('pass'))
   }
-  const conclude = (by: string, input: Fields) =>
-    as(by, (caller) => finalReview(now(), MAIN_UNIT, input, caller))
-  const words = new Fields({ title: '제목', body: '내용' }, ['title', 'body'])
   await mergeChildren(now())
   await startFinal(now(), MAIN_UNIT, null)
-  assert.equal(ruleOf('final-review'), 'fable high')
+  assert.equal(ruleOf('final-review'), 'opus medium')
   await assert.rejects(conclude('b', verdict('pass')), RefusedError)
   await assert.rejects(conclude('final-review', verdict('fix', '이름 없는 지적')), /begins with/)
   await conclude('final-review', verdict('fix', 'b: 어긋난다'))
@@ -225,7 +235,6 @@ test('a verdict the conductor got ahead of changes nothing, and the end does not
   // Its worker has not committed anything yet, so the commit alone would still match.
   await assert.rejects(judge('a', 'a-review', verdict('pass')), /judged or taken up again/)
   assert.equal(isPassed(records(), 'a'), false)
-  const report = new Fields({ summary: '끝', checked: ['봄'] }, ['summary', 'checked', 'left'])
   await reviewTask(now(), task('b'), verdict('pass'))
   await assert.rejects(finishOrchestra(now(), report), /not finished: a;/)
   commit('a', 'two')
@@ -253,4 +262,138 @@ test('a worker with a stale handle is not taken for the conductor, who is known 
   const pane = `pane_${lastOf(records(), 'a', 'started')?.dispatch}`
   assert.equal((await callerIn(pane))[0], 'a')
   assert.deepEqual(await callerIn('conductor'), [null, 0])
+})
+
+test('only a must finding sends work back, and what is for later is told to the conductor at the end', async () => {
+  for (const name of ['a', 'b']) {
+    await startTask(now(), task(name))
+    commit(name, 'one')
+  }
+  await startReview(now(), task('a'), null)
+  await assert.rejects(judge('a', 'a-review', verdict('fix', later('이름'))), BadInputError)
+  await assert.rejects(judge('a', 'a-review', verdict('pass', must('멈춘다'))), BadInputError)
+  await judge('a', 'a-review', verdict('fix', must('멈춘다'), later('문체')))
+  // The server lets mail through by these, so they stay plain text.
+  const [first] = reviewsOf(readReviews(id), 'review')
+  assert.deepEqual([first?.findings, first?.later], [['멈춘다'], ['문체']])
+  await sendFindings(now(), 'a')
+  assert.match(readFileSync(mail, 'utf8'), /must.*\n- 멈춘다\n.*later.*않아도 되는 것\n- 문체$/)
+  commit('a', 'two')
+  await startReview(now(), task('a'), null)
+  await judge('a', 'a-review', verdict('pass', later('이름')))
+  await reviewTask(now(), task('b'), verdict('pass', '옛 모양'))
+  await mergeChildren(now())
+  await startFinal(now(), MAIN_UNIT, null)
+  await conclude('final-review', verdict('fix', must('b: 어긋난다'), later('a: 구조')))
+  await sendFindings(now(), MAIN_UNIT)
+  assert.deepEqual([isPassed(records(), 'a'), isPassed(records(), 'b')], [true, false])
+  commit('b', 'two')
+  await reviewTask(now(), task('b'), verdict('pass'))
+  await mergeChildren(now())
+  await startFinal(now(), MAIN_UNIT, null)
+  await conclude('final-review', verdict('pass'))
+  const end = await finishOrchestra(now(), report)
+  assert.deepEqual(
+    end.later.map(({ of, finding }) => `${of} ${finding}`),
+    ['a 이름', 'b 옛 모양', 'main a: 구조']
+  )
+  assert.doesNotMatch(end.report, /이름|구조/)
+})
+
+test('a third fix in a row goes to no worker until the conductor decides', async () => {
+  for (const name of ['a', 'b']) {
+    await startTask(now(), task(name))
+  }
+  for (const text of ['1', '2', '3']) {
+    commit('a', text)
+    await startReview(now(), task('a'), null)
+    await judge('a', 'a-review', verdict('fix', `지적 ${text}`))
+    if (text !== '3') {
+      await sendFindings(now(), 'a')
+    }
+  }
+  await assert.rejects(sendFindings(now(), 'a'), /you decide/)
+  await assert.rejects(startReview(now(), task('a'), null), /you decide/)
+  assert.doesNotMatch(readFileSync(mail, 'utf8'), /지적 3/)
+  await reviewTask(now(), task('a'), verdict('fix', '정한 것'))
+  assert.match(readFileSync(mail, 'utf8'), /- 정한 것/)
+  commit('a', '4')
+  await startReview(now(), task('a'), null)
+  await judge('a', 'a-review', verdict('fix', '지적 4'))
+  await assert.rejects(sendFindings(now(), 'a'), /you decide/)
+  recordResult(now(), 'a', 'failed', '막힘')
+  await startTask(now(), task('a'))
+  commit('a', '5')
+  await startReview(now(), task('a'), null)
+  await judge('a', 'a-review-2', verdict('fix', '지적 5'))
+  await sendFindings(now(), 'a')
+  await reviewTask(now(), task('a'), verdict('pass', later('지적 5')))
+
+  const wholeWith = async (text: string): Promise<void> => {
+    commit('b', text)
+    await reviewTask(now(), task('b'), verdict('pass'))
+    await mergeChildren(now())
+    await startFinal(now(), MAIN_UNIT, null)
+    await conclude('final-review', verdict('fix', `b: 지적 ${text}`))
+  }
+  await wholeWith('0')
+  await finalReview(now(), MAIN_UNIT, verdict('pass'))
+  await assert.rejects(openPullRequest(now(), MAIN_UNIT, words), /did not pass/)
+  await reviewTask(now(), task('b'), verdict('fix', '지적 0'))
+  for (const text of ['1', '2', '3']) {
+    await wholeWith(text)
+    if (text !== '3') {
+      await sendFindings(now(), MAIN_UNIT)
+    }
+  }
+  await assert.rejects(sendFindings(now(), MAIN_UNIT), /you decide/)
+  assert.ok(isPassed(records(), 'b'))
+  await assert.rejects(openPullRequest(now(), MAIN_UNIT, words), /did not pass/)
+  await finalReview(now(), MAIN_UNIT, verdict('pass', later('b: 지적 3')))
+  // Past the verdict: there is nowhere to push to.
+  await assert.rejects(openPullRequest(now(), MAIN_UNIT, words), /git remote/)
+  await finishOrchestra(now(), report)
+})
+
+test('checks judge easy work, and the verdict on a lone task stands for the whole', async () => {
+  const checks = ['echo 까닭; test -e a']
+  planFor({ ...work('a', 'easy'), checks })
+  await startTask(now(), task('a'))
+  git(workspacePath(records(), 'a')!, 'commit', '-q', '--allow-empty', '-m', 'nothing')
+  await startReview(now(), task('a'), null)
+  const [failed] = reviewsOf(readReviews(id), 'review')
+  assert.deepEqual([failed?.by, failed?.verdict], ['checks', 'fix'])
+  assert.match(failed?.findings[0] ?? '', /까닭/)
+  await sendFindings(now(), 'a')
+  commit('a', 'one')
+  await startReview(now(), task('a'), null)
+  assert.ok(isPassed(records(), 'a'))
+  await mergeChildren(now())
+  await startFinal(now(), MAIN_UNIT, null)
+  assert.equal(now().plan.tasks.length, 1)
+  await assert.rejects(openPullRequest(now(), MAIN_UNIT, words), /git remote/)
+  // What goes in beside the work was in no verdict.
+  git(now().workspace, 'commit', '-q', '--allow-empty', '-m', 'aside')
+  await assert.rejects(openPullRequest(now(), MAIN_UNIT, words), RefusedError)
+  await mergeChildren(now())
+  await startFinal(now(), MAIN_UNIT, null)
+  assert.equal(ruleOf('final-review'), 'opus medium')
+})
+
+test('a resolved conflict has the lone task looked at again', async () => {
+  planFor(work('a', 'normal'))
+  const { workspace } = now()
+  await startTask(now(), task('a'))
+  commit('a', 'one')
+  await reviewTask(now(), task('a'), verdict('pass'))
+  writeFileSync(join(workspace, 'a'), 'other')
+  git(workspace, 'add', '-A')
+  git(workspace, 'commit', '-q', '-m', 'other')
+  await assert.rejects(mergeChildren(now()), /conflicts in: a/)
+  writeFileSync(join(workspace, 'a'), 'both')
+  git(workspace, 'commit', '-q', '-a', '-m', 'both')
+  await mergeChildren(now())
+  await startFinal(now(), MAIN_UNIT, null)
+  assert.match(readFileSync(mail, 'utf8'), /## 충돌을 푼 곳\n- `a`: a/)
+  assert.ok(now().plan.tasks.some((one) => one.id === 'final-review'))
 })

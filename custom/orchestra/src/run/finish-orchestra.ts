@@ -40,11 +40,32 @@ function isMoot(
   return isJudged || reviewersOf(plan, reviews).at(-1)?.id !== id
 }
 
+type Later = { of: string; finding: string }
+
+/** What reviewers left for later and no worker was told. */
+function leftForLater({ id, plan }: Orchestra): Later[] {
+  const records = readReviews(id)
+  const reviews = reviewsOf(records, 'review').filter(({ task }) =>
+    plan.tasks.some((known) => known.id === task)
+  )
+  const passed = reviews.flatMap(({ task, verdict, later = [] }) =>
+    verdict === 'pass' ? later.map((finding) => ({ of: task, finding })) : []
+  )
+  const whole = reviewsOf(records, 'final').flatMap((final) => {
+    // A task with nothing it must change is not sent back just to hear the rest.
+    const told = reviews.flatMap(({ of, later = [] }) => (of === final.id ? later : []))
+    return (final.later ?? [])
+      .filter((finding) => !told.some((text) => finding.endsWith(text)))
+      .map((finding) => ({ of: final.unit, finding }))
+  })
+  return [...new Map([...passed, ...whole].map((one) => [JSON.stringify(one), one])).values()]
+}
+
 /** Marks the end the person is told about, then tidies up. */
 export async function finishOrchestra(
   orchestra: Orchestra,
   input: Fields
-): Promise<{ report: string; tidied: Tidied; next: string }> {
+): Promise<{ report: string; later: Later[]; tidied: Tidied; next: string }> {
   const summary = input.text('summary')
   const checked = input.list('checked')
   const left = input.optional('left')
@@ -66,5 +87,10 @@ export async function finishOrchestra(
     left
   })
   const tidied = await tidyUp(orchestra)
-  return { report: reportBlock(orchestra.id, id), tidied, next: 'put report in this chat as it is' }
+  return {
+    report: reportBlock(orchestra.id, id),
+    later: leftForLater(orchestra),
+    tidied,
+    next: 'put report in this chat as it is; later is for you, not for the chat'
+  }
 }

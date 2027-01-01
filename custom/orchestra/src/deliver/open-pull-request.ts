@@ -7,7 +7,7 @@ import type { Orchestra } from '../records/orchestras.ts'
 import { readReviews, reviewsOf } from '../records/reviews.ts'
 import { git, headCommit, isClean } from '../run/git.ts'
 import { isRecord, orca } from '../run/orca-command.ts'
-import { CONDUCTOR, isChecked, requireFinished, unitWorkspace } from './final-review.ts'
+import { CONDUCTOR, isChecked, isSettled, requireFinished, unitWorkspace } from './final-review.ts'
 import { reviewersOf } from './reviewer.ts'
 
 const run = promisify(execFile)
@@ -71,10 +71,12 @@ function requireApproved(orchestra: Orchestra, unit: string, commit: string): vo
   const isAsked = reviewersOf(orchestra.plan, { unit }).some(({ id }) => verdictBy.has(id))
   // Orchestras under the earlier procedure have the conductor's verdict and another.
   const isPaired = verdictBy.has(CONDUCTOR) && verdictBy.size > 1
-  if (!isAsked && !isPaired) {
+  const isOnlyTask = finals.some(({ of }) => of !== undefined)
+  if (!isAsked && !isPaired && !isOnlyTask) {
     throw new RefusedError('this commit has no final review; start-final asks for it')
   }
-  if ([...verdictBy.values()].some((verdict) => verdict !== 'pass')) {
+  const isRefused = [...verdictBy.values()].some((verdict) => verdict !== 'pass')
+  if (isRefused && !isSettled(orchestra, unit, commit)) {
     throw new RefusedError('a final review of this commit did not pass')
   }
 }
