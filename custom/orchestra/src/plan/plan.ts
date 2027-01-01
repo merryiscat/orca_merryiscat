@@ -1,6 +1,6 @@
 import { mentionedKinds } from '../mediate/ask-kinds.ts'
 import { findSecret } from '../judge/secret-scan.ts'
-import type { Model, SeniorModel, TaskKind, Tier } from '../rules/assignment.ts'
+import type { Model, TaskKind, Tier } from '../rules/assignment.ts'
 import { isRecord, readTasks } from './read-tasks.ts'
 import { sharedScopes } from './scope-overlap.ts'
 
@@ -19,7 +19,7 @@ export type PlanTask = {
   guess: Tier
   notes?: string
   /** Who reviews or judges; ordinary work is assigned instead. */
-  seniorModel?: SeniorModel
+  seniorModel?: Model
   repo?: string
   /** An existing workspace to use instead of the one the plan would pick. */
   workspace?: string

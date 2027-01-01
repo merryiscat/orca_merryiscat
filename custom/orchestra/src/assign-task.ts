@@ -8,7 +8,7 @@ import {
   assignReview,
   assignSenior,
   type Assignment,
-  type SeniorModel,
+  type Model,
   type TaskKind,
   type TierModels,
   type Tier,
@@ -22,7 +22,7 @@ export type AssignRequest = {
   summary: TaskSummary
   /** The conductor's own estimate; it takes over whenever Jev cannot answer. */
   guess: Tier
-  seniorModel?: SeniorModel
+  seniorModel?: Model
   /** The guess is the tier the reviewed work was given, so it decides. */
   followsGuess?: boolean
 }

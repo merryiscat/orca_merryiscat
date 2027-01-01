@@ -9,7 +9,7 @@ import {
   type DebateSide,
   type ReviewOf
 } from '../records/reviews.ts'
-import { assignSenior, onModel, type Assignment } from '../rules/assignment.ts'
+import { assignSenior, onModel, otherClaude, type Assignment } from '../rules/assignment.ts'
 import { launchWorker } from './launch-worker.ts'
 import { isRecord } from './orca-command.ts'
 import { readMail, sendToWorker } from './worker-mail.ts'
@@ -35,10 +35,10 @@ function rebuttal(round: number, other: string): string {
   ].join('\n\n')
 }
 
-/** Two sides on one model would only agree with themselves. */
-function otherThan(first: Assignment['model']) {
+/** A spent limit can put both sides on one model. */
+function otherThan(first: string) {
   return (rule: Assignment): Assignment =>
-    rule.model === first ? onModel(rule, first === 'opus' ? 'sonnet' : 'opus') : rule
+    rule.model === first ? onModel(rule, otherClaude(first)) : rule
 }
 
 export async function startDebate(orchestra: Orchestra, input: Fields): Promise<unknown> {
@@ -55,7 +55,7 @@ export async function startDebate(orchestra: Orchestra, input: Fields): Promise<
     sides: []
   })
   const sides: DebateSide[] = []
-  for (const model of ['fable', 'gpt-6.3-astra'] as const) {
+  for (const model of ['fable', 'opus'] as const) {
     const [first] = sides
     const task = `${debate.id}-${sides.length + 1}`
     const started = await launchWorker({
@@ -67,7 +67,7 @@ export async function startDebate(orchestra: Orchestra, input: Fields): Promise<
       decision: { judge: null, guess: 'hard', rule: assignSenior(model) },
       where: 'current',
       placeArgs: ['--worktree', `path:${orchestra.workspace}`],
-      standIn: first ? otherThan(knownModel(first.model)) : undefined
+      standIn: first ? otherThan(first.model) : undefined
     })
     sides.push({ task, model: started.used.model ?? model, dispatch: started.dispatch })
   }
@@ -80,10 +80,6 @@ export async function startDebate(orchestra: Orchestra, input: Fields): Promise<
     sides
   })
   return { debate: debate.id, sides, next: 'end your turn; when both report, run debate-next' }
-}
-
-function knownModel(name: string): Assignment['model'] {
-  return (['sonnet', 'opus', 'gpt-6.3-astra'] as const).find((model) => model === name) ?? 'fable'
 }
 
 function findDebate(id: string): {
