@@ -1,10 +1,10 @@
 import React from 'react'
 import { TruncatedSidebarLabel } from '@/components/ui/truncated-sidebar-label'
-import type { WorktreeCardController } from '@/components/sidebar/workspace-card/controller/use-worktree-card-controller'
-import { WorktreeCardProjectNameBadge } from '@/components/sidebar/workspace-card/identity/worktree-card-header-items'
-import { useWorktreeCardRolledUpUnread } from '@/components/sidebar/workspace-card/surface/worktree-card-title-status'
-import { CARD_IDENTITY_PARTS } from '@/components/sidebar/workspace-card/template/card-identity-parts'
-import { cardElement } from '@/components/sidebar/workspace-card/template/card-template-compiler'
+import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
+import { WorktreeCardProjectNameBadge } from '../identity/worktree-card-header-items'
+import { useWorktreeCardRolledUpUnread } from '../surface/worktree-card-title-status'
+import { CARD_IDENTITY_PARTS } from './card-identity-parts'
+import { cardElement } from './card-template-compiler'
 import { cn } from '@/lib/class-names'
 import type { Repo } from '#shared/repository/repo-types'
 import './sleeping-card.css'
@@ -43,12 +43,13 @@ function ProjectTitle({
     )
   }
   return (
-    <TruncatedSidebarLabel
-      text={repo.displayName}
-      tooltipSide={tooltipSide}
-      tooltipSideOffset={tooltipSide === 'top' ? 4 : 8}
-      className={type}
-    />
+    <span className={cn('min-w-0', type)}>
+      <TruncatedSidebarLabel
+        text={repo.displayName}
+        tooltipSide={tooltipSide}
+        tooltipSideOffset={tooltipSide === 'top' ? 4 : 8}
+      />
+    </span>
   )
 }
 

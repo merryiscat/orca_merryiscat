@@ -1,4 +1,4 @@
-import { BadInputError, NotNowError } from '../errors.ts'
+import { NotNowError } from '../errors.ts'
 import {
   appendDecision,
   currentDispatch,
@@ -17,8 +17,8 @@ import {
 } from '../records/reviews.ts'
 import { headCommit } from '../run/git.ts'
 import { sendToWorker } from '../run/worker-mail.ts'
-import { MAIN_UNIT, unitTasks } from './final-review.ts'
 import { reviewersOf } from './reviewer.ts'
+import { findingsByTask, MAIN_UNIT } from './unit-tasks.ts'
 
 function findingsText(findings: readonly string[]): string {
   return [
@@ -69,30 +69,6 @@ export function unsentFindings(
         (record.kind === 'follow_up' && record.why === 'review'))
   )
   return review?.verdict === 'fix' && !acted ? review : null
-}
-
-/** Findings of a final review by the task that has to act on them, named in front of each. */
-export function findingsByTask(
-  orchestra: Orchestra,
-  unit: string,
-  findings: readonly string[]
-): Map<string, string[]> {
-  const ids = unitTasks(orchestra, unit).map(({ id }) => id)
-  const [only] = ids
-  if (only && ids.length === 1) {
-    return new Map([[only, [...findings]]])
-  }
-  const byTask = new Map<string, string[]>()
-  for (const finding of findings) {
-    const [, id = '', text = ''] = /^([a-z0-9-]+):\s*(\S.*)$/s.exec(finding) ?? []
-    if (!ids.includes(id)) {
-      throw new BadInputError(
-        `each finding begins with the task that has to act on it, as "<id>: ...", one of ${ids.join(', ')}: ${finding.slice(0, 80)}`
-      )
-    }
-    byTask.set(id, [...(byTask.get(id) ?? []), text])
-  }
-  return byTask
 }
 
 /** Turns a final review's findings into a review of each task they name, once. */

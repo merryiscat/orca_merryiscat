@@ -19,7 +19,7 @@ import { highestTier, TIERS, type Tier } from '../rules/assignment.ts'
 import { git, headCommit, isClean } from '../run/git.ts'
 import { startTask } from '../run/start-task.ts'
 import { sendToWorker, workerOutcome } from '../run/worker-mail.ts'
-import { isChecked, MAIN_UNIT, requireFinished, unitTasks, unitWorkspace } from './final-review.ts'
+import { isChecked, requireFinished, unitWorkspace } from './final-review.ts'
 import {
   finalReviewAgain,
   finalReviewOf,
@@ -29,6 +29,7 @@ import {
 } from './review-brief.ts'
 import { reviewersOf } from './reviewer.ts'
 import { unsentFindings } from './send-findings.ts'
+import { MAIN_UNIT, unitTasks } from './unit-tasks.ts'
 
 type Records = readonly DecisionRecord[]
 

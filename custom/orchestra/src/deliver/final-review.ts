@@ -1,22 +1,14 @@
 import { BadInputError, NotNowError } from '../errors.ts'
 import type { Fields } from '../input/read-input.ts'
-import { isIndependent, isWriter, type PlanTask } from '../plan/plan.ts'
-import {
-  isPassed,
-  lastOf,
-  ofKind,
-  pickedOf,
-  readDecisions,
-  workspacePath
-} from '../records/decisions.ts'
+import { isIndependent, isWriter } from '../plan/plan.ts'
+import { isPassed, lastOf, ofKind, readDecisions, workspacePath } from '../records/decisions.ts'
 import type { Orchestra } from '../records/orchestras.ts'
 import { appendReview, readReviews, reviewsOf, VERDICTS } from '../records/reviews.ts'
 import { headCommit } from '../run/git.ts'
 import { isIn, recordResult } from '../run/start-task.ts'
 import { requireAsked } from './reviewer.ts'
-import { findingsByTask } from './send-findings.ts'
+import { findingsByTask, MAIN_UNIT } from './unit-tasks.ts'
 
-export const MAIN_UNIT = 'main'
 export const CONDUCTOR = 'conductor'
 
 /** Where one pull request's result lives: the conductor's workspace, or an independent task's. */
@@ -46,23 +38,6 @@ export function requireFinished(orchestra: Orchestra, unit: string): void {
   if (open.length > 0) {
     throw new NotNowError(`not finished: ${open.map(({ id }) => id).join(', ')}`)
   }
-}
-
-/** The work one pull request holds, without attempts another was picked over. */
-export function unitTasks({ id: orchestra, plan }: Orchestra, unit: string): PlanTask[] {
-  if (unit !== MAIN_UNIT) {
-    return plan.tasks.filter(({ id }) => id === unit)
-  }
-  const records = readDecisions(orchestra)
-  return plan.tasks.filter((task) => {
-    const attempts = plan.tasks.filter(({ rival }) => rival && rival === task.rival)
-    const isPicked =
-      pickedOf(
-        records,
-        attempts.map(({ id }) => id)
-      ) === task.id
-    return isWriter(task) && !isIndependent(plan, task) && (!task.rival || isPicked)
-  })
 }
 
 /** Whether the checks are on record as passed for exactly this commit. */

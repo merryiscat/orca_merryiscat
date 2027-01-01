@@ -127,7 +127,7 @@ function CardTabTitle({ card }: { card: Card }): React.JSX.Element | null {
             onMouseDown={(event) => event.preventDefault()}
             className={cn(
               'flex min-w-0 flex-1 cursor-pointer items-center gap-1 rounded-sm text-left text-[13px] leading-5 outline-none focus-visible:ring-1 focus-visible:ring-worktree-sidebar-ring',
-              unread ? 'worktree-card-unread-title font-semibold' : 'font-normal',
+              unread ? 'worktree-card-unread-title' : 'font-normal',
               unread || card.isActiveSurface ? 'text-foreground' : 'text-foreground/80'
             )}
           >

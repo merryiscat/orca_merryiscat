@@ -51,12 +51,11 @@ function DoneTasks({ tasks }: { tasks: readonly OrchestraTask[] }): React.JSX.El
   const t = useTranslate()
   return (
     <Collapsible>
-      <CollapsibleTrigger
-        variant="full-bleed-row"
-        className="justify-start gap-1 px-3 py-1.5 text-xs text-muted-foreground"
-      >
-        <ChevronRight className="size-3.5 shrink-0 transition-transform group-data-[state=open]:rotate-90 motion-reduce:transition-none" />
-        {stateLabel(t, 'done')}
+      <CollapsibleTrigger variant="full-bleed-row">
+        <span className="flex items-center gap-1 px-3 text-xs font-medium text-muted-foreground">
+          <ChevronRight className="size-3.5 shrink-0 transition-transform group-data-[state=open]:rotate-90 motion-reduce:transition-none" />
+          {stateLabel(t, 'done')}
+        </span>
       </CollapsibleTrigger>
       <CollapsibleContent animation="collapse">
         <ul>

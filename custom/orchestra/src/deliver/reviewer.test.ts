@@ -14,11 +14,12 @@ import { callerTask } from '../run/caller.ts'
 import { finishOrchestra } from '../run/finish-orchestra.ts'
 import { recordResult, startTask } from '../run/start-task.ts'
 import { startFinal, startReview } from './ask-review.ts'
-import { finalReview, MAIN_UNIT } from './final-review.ts'
+import { finalReview } from './final-review.ts'
 import { mergeChildren } from './merge-children.ts'
 import { openPullRequest } from './open-pull-request.ts'
 import { reviewTask } from './review-task.ts'
 import { sendFindings } from './send-findings.ts'
+import { MAIN_UNIT } from './unit-tasks.ts'
 
 // Real git and a stand-in Orca that gives each worker its own terminal and keeps what it is sent.
 const root = mkdtempSync(join(tmpdir(), 'orchestra-reviewer-'))

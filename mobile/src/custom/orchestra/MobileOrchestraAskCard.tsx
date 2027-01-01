@@ -1,6 +1,6 @@
 import { useContext, useState } from 'react'
 import { Pressable, ScrollView, Text, View } from 'react-native'
-import type { OrchestraAsk } from '../../../../src/shared/custom/orchestra-chats'
+import type { OrchestraAsk } from '#shared/custom/orchestra-chats'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { MobileNativeChatPromptCardSlot } from '../../session/native-chat/input/prompts/MobileNativeChatPromptCardSlot'
 import { pressedStyle, radii, spacing, type } from '../../theme/mobile-theme'

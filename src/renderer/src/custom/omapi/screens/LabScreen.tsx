@@ -62,10 +62,12 @@ function LabOutline({
             <Button
               variant="ghost-muted-inset"
               size="xs"
-              className="w-full justify-start font-normal"
+              className="w-full justify-start"
               onClick={() => onShow(index)}
             >
-              <TruncatedSidebarLabel text={heading} />
+              <span className="min-w-0 font-normal">
+                <TruncatedSidebarLabel text={heading} />
+              </span>
             </Button>
           ))}
         </div>
