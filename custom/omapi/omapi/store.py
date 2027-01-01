@@ -65,7 +65,7 @@ CREATE TABLE IF NOT EXISTS moved_cards (kind TEXT NOT NULL, id INTEGER NOT NULL,
   at TEXT NOT NULL, PRIMARY KEY (kind, id));
 CREATE TABLE IF NOT EXISTS search_misses (id INTEGER PRIMARY KEY AUTOINCREMENT, query TEXT NOT NULL, kind TEXT, at TEXT NOT NULL);
 """
-# SCHEMA에 넣지 않는다. 이 표가 없는 것이 프로젝트의 차례를 아직 적은 적이 없다는 뜻이다.
+# 목록을 처음 읽거나 차례를 적을 때 만든다. 관리에서 뺀 프로젝트의 줄도 지우지 않는다.
 ORDER_TABLE = "CREATE TABLE IF NOT EXISTS project_order (path TEXT PRIMARY KEY, position INTEGER NOT NULL)"
 
 
@@ -154,47 +154,44 @@ def projects() -> list[dict]:
     return [r for r in all_projects() if r["managed"]]
 
 
-def _places(db: sqlite3.Connection) -> dict[str, int] | None:
+def _places(db: sqlite3.Connection) -> list[str]:
+    """자리를 받은 경로를 차례대로. 지금 관리하지 않는 프로젝트의 자리도 들어 있다."""
     if not db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'project_order'").fetchone():
-        return None
-    return {r["path"]: r["position"] for r in db.execute("SELECT path, position FROM project_order")}
-
-
-def _order(managed: list[dict], first: list[str]) -> list[dict]:
-    if not managed:
         return []
-    with contextlib.closing(open_db()) as db, db:
-        if first or _places(db) is None:
-            db.execute("BEGIN IMMEDIATE")  # 자리를 읽고 적는 사이에 다른 쓰기가 끼지 않게
-        written = _places(db)
-        places = written or {}
-        # 자리가 없는 것은 뒤에 이름 차례로 남는다
-        now = sorted(managed, key=lambda p: (p["path"] not in places, places.get(p["path"], 0)))
-        if written is not None and not first:
-            return now
-        by = {p["path"]: p for p in managed}
-        new = [by[path] for path in first] + [p for p in now if p["path"] not in first]
-        db.execute(ORDER_TABLE)
-        db.execute("DELETE FROM project_order")
-        db.executemany("INSERT INTO project_order (path, position) VALUES (?, ?)", [(p["path"], i) for i, p in enumerate(new)])
-        return new
-
-
-def projects_in_order() -> list[dict]:
-    """관리하는 프로젝트를 목록에 보일 차례로. 차례를 적은 적이 없으면 지금의 이름 차례를 적어 두므로, 그 뒤에 관리하게 된
-    프로젝트는 맨 뒤에 온다."""
-    return _order(projects(), [])
+    return [r["path"] for r in db.execute("SELECT path FROM project_order ORDER BY position, path")]
 
 
 def put_order(first: list[str]) -> list[dict]:
-    """적은 경로를 그 차례로 앞에 두고, 적지 않은 프로젝트는 그 뒤에 지금 차례대로 둔다."""
+    """적은 경로를 그 차례로 앞에 두고, 적지 않은 프로젝트는 그 뒤에 지금 차례대로 둔다. 자리가 없던 프로젝트는 맨 뒤 자리를
+    받고, 관리하지 않는 프로젝트의 자리는 비워 둔다."""
+    with contextlib.closing(open_db()) as db, db:
+        db.execute("BEGIN IMMEDIATE")  # 프로젝트와 자리를 읽고 적는 사이에 다른 쓰기가 끼지 않게
+        by = {p["path"]: p for p in projects()}
+        if strange := [path for path in first if path not in by]:
+            raise ValueError("관리하는 프로젝트가 아님: " + ", ".join(strange))
+        if len(set(first)) < len(first):
+            raise ValueError("같은 프로젝트를 두 번 적음")
+        places = _places(db)
+        places += [path for path in by if path not in places]
+        new = first + [path for path in places if path in by and path not in first]
+        turn = iter(new)
+        db.execute(ORDER_TABLE)
+        db.executemany("INSERT OR REPLACE INTO project_order (path, position) VALUES (?, ?)",
+                       [(next(turn) if path in by else path, i) for i, path in enumerate(places)])
+        return [by[path] for path in new]
+
+
+def projects_in_order() -> list[dict]:
+    """관리하는 프로젝트를 목록에 보일 차례로. 처음 보이는 프로젝트는 여기서 맨 뒤 자리를 받고, 그 뒤로는 put_order만 차례를
+    바꾼다. 모두 자리가 있으면 쓰기 잠금을 잡지 않는다."""
     managed = projects()
-    paths = {p["path"] for p in managed}
-    if strange := [path for path in first if path not in paths]:
-        raise ValueError("관리하는 프로젝트가 아님: " + ", ".join(strange))
-    if len(set(first)) < len(first):
-        raise ValueError("같은 프로젝트를 두 번 적음")
-    return _order(managed, first)
+    if not managed:
+        return []
+    with contextlib.closing(open_db()) as db:
+        place = {path: i for i, path in enumerate(_places(db))}
+    if any(p["path"] not in place for p in managed):
+        return put_order([])
+    return sorted(managed, key=lambda p: place[p["path"]])
 
 
 def wbs_settings() -> dict:
