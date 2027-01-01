@@ -165,18 +165,12 @@ export function isIndependent(plan: Plan, task: PlanTask): boolean {
   return isWriter(task) && (task.repo !== undefined || task.product !== mainProduct(plan))
 }
 
-/** Work that never overlaps in time shares the conductor's checkout; the rest gets its own. */
+/** Never edits in the conductor's checkout: the server may be running the code that lies there. */
 export function placementOf(plan: Plan, task: PlanTask): Placement {
   if (!isWriter(task)) {
     return 'current'
   }
-  if (isIndependent(plan, task)) {
-    return 'new-top-level'
-  }
-  const sharesTime = concurrentPairs(plan.tasks).some(
-    (pair) => pair.every(isWriter) && pair.some(({ id }) => id === task.id)
-  )
-  return sharesTime ? 'new-child' : 'current'
+  return isIndependent(plan, task) ? 'new-top-level' : 'new-child'
 }
 
 /** Tasks found necessary later. They wait for `settled`, whose work is already in. */

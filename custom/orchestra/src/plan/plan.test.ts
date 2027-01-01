@@ -87,21 +87,30 @@ test('a plan holding a secret is refused without repeating it', () => {
   assert.doesNotMatch(found, /hunter2024x/)
 })
 
-test('only writers that overlap in time get their own workspace', () => {
+test('whatever edits gets its own workspace, even when it runs alone', () => {
   const where = (...tasks: object[]): string[] => {
     const parsed = parsePlan(plan(...tasks))
     return parsed.tasks.map((item) => placementOf(parsed, item))
   }
-  assert.deepEqual(where(task('a', ['x'])), ['current'])
+  assert.deepEqual(where(task('a', ['x'])), ['new-child'])
   assert.deepEqual(where(task('a', ['x']), task('b', ['y'], { after: ['a'] })), [
-    'current',
-    'current'
+    'new-child',
+    'new-child'
   ])
   assert.deepEqual(where(task('a', ['x']), task('b', ['y'])), ['new-child', 'new-child'])
-  assert.deepEqual(where(task('a', ['x']), task('r', [], { kind: 'review' })), [
+  const others = ['integrate', 'review', 'judge'].map((kind) =>
+    task(kind, kind === 'integrate' ? ['y'] : [], { kind, after: ['a'] })
+  )
+  assert.deepEqual(where(task('a', ['x']), ...others), [
+    'new-child',
+    'new-child',
     'current',
     'current'
   ])
+  assert.deepEqual(
+    where(task('a', ['x'], { product: 'one' }), task('b', ['y'], { product: 'two', after: ['a'] })),
+    ['new-child', 'new-top-level']
+  )
 })
 
 test('only the words of the person can approve a deletion', () => {

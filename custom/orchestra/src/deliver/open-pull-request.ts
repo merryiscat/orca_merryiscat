@@ -2,13 +2,7 @@ import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
 import { NotNowError, RefusedError, WorkFailedError } from '../errors.ts'
 import type { Fields } from '../input/read-input.ts'
-import {
-  appendDecision,
-  isStopped,
-  ofKind,
-  readDecisions,
-  workspacePath
-} from '../records/decisions.ts'
+import { appendDecision, isStopped, ofKind, readDecisions } from '../records/decisions.ts'
 import type { Orchestra } from '../records/orchestras.ts'
 import { readReviews, reviewsOf } from '../records/reviews.ts'
 import { git, headCommit, isClean } from '../run/git.ts'
@@ -89,26 +83,6 @@ function requireApproved(orchestra: Orchestra, unit: string, commit: string): vo
   }
 }
 
-/** Never forced: a workspace with something left in it stays and is reported. */
-async function removeChildren(
-  orchestra: Orchestra
-): Promise<{ removed: string[]; kept: string[] }> {
-  const records = readDecisions(orchestra.id)
-  const removed: string[] = []
-  const kept: string[] = []
-  for (const { task, where } of ofKind(records, 'assign')) {
-    const path = workspacePath(records, task)
-    if (where !== 'new-child' || !path || removed.includes(path) || kept.includes(path)) {
-      continue
-    }
-    await orca(['worktree', 'rm', '--worktree', `path:${path}`]).then(
-      () => removed.push(path),
-      () => kept.push(path)
-    )
-  }
-  return { removed, kept }
-}
-
 export async function openPullRequest(
   orchestra: Orchestra,
   unit: string,
@@ -163,6 +137,5 @@ export async function openPullRequest(
     ))
   const url = created.split('\n').at(-1) ?? created
   const record = appendDecision({ kind: 'pr', orchestra: orchestra.id, unit, url, repo, commit })
-  const children = unit === MAIN_UNIT ? await removeChildren(orchestra) : null
-  return { ...record, reused: open !== '', children }
+  return { ...record, reused: open !== '' }
 }

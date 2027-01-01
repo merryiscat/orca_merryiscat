@@ -18,7 +18,7 @@ import type { Orchestra } from '../records/orchestras.ts'
 import { readReviews, reviewsOf } from '../records/reviews.ts'
 import { onModel, raiseAssignment } from '../rules/assignment.ts'
 import { loadSettings } from '../settings/orchestra-settings.ts'
-import { git, isClean } from './git.ts'
+import { git, gitSucceeds, headCommit, isClean } from './git.ts'
 import { HERE, launchWorker } from './launch-worker.ts'
 import { isRecord, orca, OrcaError, textField } from './orca-command.ts'
 import { workerBrief } from './worker-brief.ts'
@@ -112,6 +112,16 @@ async function placeArgs(
   return ['--worktree', shown, '--name', name, ...from, '--setup', 'run']
 }
 
+/** A folder outside git has nothing to branch from, so its work stays in it. */
+async function placeFor({ plan, workspace }: Orchestra, task: PlanTask): Promise<Placement> {
+  // Attempts at the same work would overwrite each other there.
+  const canBranch =
+    task.repo !== undefined ||
+    task.rival !== undefined ||
+    (await gitSucceeds(workspace, 'rev-parse', '--is-inside-work-tree'))
+  return canBranch ? placementOf(plan, task) : 'current'
+}
+
 /** Two workers in one workspace would overwrite each other. */
 async function retirePrevious(records: Records, task: string): Promise<void> {
   const dispatch = currentDispatch(records, task)
@@ -125,12 +135,21 @@ async function retirePrevious(records: Records, task: string): Promise<void> {
   }
 }
 
-function earlierAttempt(orchestra: Orchestra, records: Records, task: string): string {
+async function earlierAttempt(
+  orchestra: Orchestra,
+  records: Records,
+  { id: task, after }: PlanTask,
+  where: string
+): Promise<string> {
+  // Its workspace is as old as the first attempt; what it waits for may be mended since.
+  const base =
+    where === 'new-child' && after.length > 0 ? await headCommit(orchestra.workspace) : null
   const reason = lastOf(records, task, 'result')?.reason
   const review = reviewsOf(readReviews(orchestra.id), 'review').findLast((r) => r.task === task)
   const findings = review?.verdict === 'fix' ? review.findings.map((item) => `- ${item}`) : []
   return [
     '이 워크스페이스에는 앞 시도가 남긴 변경이 있다. 먼저 읽고, 쓸 것은 이어서 쓴다.',
+    base ? `앞 작업이 그 뒤에 고쳐졌을 수 있다. 먼저 \`git merge ${base}\`로 받는다.` : '',
     reason ? `앞 시도가 끝난 까닭: ${reason}` : '',
     ...findings
   ]
@@ -146,7 +165,7 @@ export async function startTask(orchestra: Orchestra, task: PlanTask): Promise<D
   const { goal, scope, verify, notes } = task
 
   let decision: AssignDecision
-  let where: string = task.workspace ?? placementOf(orchestra.plan, task)
+  let where: string = task.workspace ?? (await placeFor(orchestra, task))
   let place: string[]
   if (retry && previous) {
     await retirePrevious(records, task.id)
@@ -190,7 +209,7 @@ export async function startTask(orchestra: Orchestra, task: PlanTask): Promise<D
     brief: workerBrief(orchestra.plan, task, {
       ownWorkspace: where !== 'current' && where !== HERE_NAME,
       sources,
-      earlier: retry ? earlierAttempt(orchestra, records, task.id) : null
+      earlier: retry ? await earlierAttempt(orchestra, records, task, where) : null
     }),
     decision,
     where,

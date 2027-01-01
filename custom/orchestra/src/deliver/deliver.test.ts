@@ -17,7 +17,7 @@ import { NotNowError, RefusedError, WorkFailedError } from '../errors.ts'
 import { Fields } from '../input/read-input.ts'
 import { parsePlan } from '../plan/plan.ts'
 import { appendDecision, ofKind, readDecisions, workspacePath } from '../records/decisions.ts'
-import { saveOrchestra, type Orchestra } from '../records/orchestras.ts'
+import { findOrchestra, saveOrchestra, type Orchestra } from '../records/orchestras.ts'
 import { finishOrchestra } from '../run/finish-orchestra.ts'
 import { dropTask, recordResult, startTask } from '../run/start-task.ts'
 import { tidyOrchestra } from '../run/tidy-workers.ts'
@@ -149,6 +149,10 @@ else if (command === 'worktree rm') {
   const repo = git('-C', path, 'rev-parse', '--git-common-dir')
   git('--git-dir', repo, 'worktree', 'remove', '--force', path)
   if (args.includes('--delete-branch')) git('--git-dir', repo, 'branch', '-D', branch)
+  // Any worker not released before goes with it, and Orca no longer finds its terminal.
+  const swept = rows().filter((row) => row.workspace === 'repo::' + path && row.terminalState !== 'released')
+    .map((row) => [row.dispatchId, { terminal: null, observation: { status: 'missing' } }])
+  fs.writeFileSync(${JSON.stringify(shown)}, JSON.stringify({ ...read(${JSON.stringify(shown)}), ...Object.fromEntries(swept) }))
   ok({ removed: true })
 }
 else ok({})`
@@ -182,18 +186,13 @@ const called = (name: string): string[][] =>
     .filter(Boolean)
     .map((line): string[] => JSON.parse(line))
     .filter(([program, first, second]) => [program, `${first} ${second}`].includes(name))
+const JUDGED = ['verdict', 'findings', 'evidence', 'by']
 const verdict = (value: string, ...findings: string[]): Fields =>
-  new Fields({ verdict: value, findings, evidence: '돌려 봄' }, [
-    'verdict',
-    'findings',
-    'evidence',
-    'by'
-  ])
-const final = (by: string, value = 'pass'): Fields =>
-  new Fields(
-    { by, verdict: value, findings: value === 'pass' ? [] : ['고칠 것'], evidence: '봄' },
-    ['verdict', 'findings', 'evidence', 'by']
-  )
+  new Fields({ verdict: value, findings, evidence: '돌려 봄' }, JUDGED)
+const final = (by: string, value = 'pass'): Fields => {
+  const findings = value === 'pass' ? [] : ['고칠 것']
+  return new Fields({ by, verdict: value, findings, evidence: '봄' }, JUDGED)
+}
 const words = new Fields({ title: '제목', body: '내용' }, ['title', 'body'])
 
 let round = 0
@@ -294,7 +293,21 @@ test('from two children to one pull request in my own repository', async () => {
   assert.equal(create?.[create.indexOf('--repo') + 1], 'me/app')
   assert.equal(create?.[create.indexOf('--base') + 1], 'trunk')
   assert.equal(git(mine, 'rev-parse', 'topic'), git(workspace, 'rev-parse', 'HEAD'))
+  // Only the end removes a workspace, as it closes the worker first.
+  assert.deepEqual(paths.map(existsSync), [true, true])
+  const { tidied } = await finishOrchestra(orchestra, report)
+  assert.deepEqual([tidied.failed, tidied.kept], [[], []])
   assert.deepEqual(paths.map(existsSync), [false, false])
+})
+
+test('work that runs alone is merged from its own workspace before the next one starts', async () => {
+  planFor(one('a', 'a'), { ...one('b', 'b'), after: ['a'] })
+  for (const id of ['a', 'b']) {
+    await startAndApprove(id)
+    assert.equal(existsSync(join(workspace, id)), false)
+    await mergeChildren(orchestra)
+  }
+  assert.ok(existsSync(join(child('b'), 'a')) && existsSync(join(workspace, 'b')))
 })
 
 test('a result whose checks fail is neither passed nor pushed, and keeps its workspaces', async () => {
@@ -334,12 +347,7 @@ test('nothing is sent to the original repository or to a base branch', async () 
 })
 
 test('a conflict stops with both sides intact and goes on once resolved', async () => {
-  await startTask(orchestra, task('a'))
-  await startTask(orchestra, task('b'))
-  commit(child('a'), 'x', 'a')
-  commit(child('b'), 'y', 'b')
-  await reviewTask(orchestra, task('a'), verdict('pass'))
-  await reviewTask(orchestra, task('b'), verdict('pass'))
+  await bothApproved()
   commit(workspace, 'y', 'mine')
   await assert.rejects(mergeChildren(orchestra), /b conflicts in: y/)
   await assert.rejects(mergeChildren(orchestra), NotNowError)
@@ -383,6 +391,9 @@ const report = new Fields({ summary: '끝', checked: ['봄'], left: '남음' }, 
   'checked',
   'left'
 ])
+/** Which of these workspaces are still there, given where each was. */
+const standing = (names: string[], paths: string[]): string[] =>
+  names.filter((_, i) => existsSync(paths[i]!))
 const head = (cwd: string): string => git(cwd, 'rev-parse', 'HEAD')
 const only = (names: string[]): Orchestra => ({
   ...orchestra,
@@ -432,14 +443,8 @@ test('the end removes only what it made, exactly as approved and recorded as mer
   const names = [...merged, 'unrecorded', 'there']
   await startAndApprove(...names)
   await mergeChildren(only(merged))
-  appendDecision({
-    kind: 'merged',
-    orchestra: orchestra.id,
-    tasks: ['there'],
-    commit: head(earlier),
-    checks: [],
-    ok: true
-  })
+  const record = { orchestra: orchestra.id, tasks: ['there'], commit: head(earlier) }
+  appendDecision({ kind: 'merged', ...record, checks: [], ok: true })
   const paths = names.map(child)
   // Where the conductor's folder stands now proves nothing either way.
   git(workspace, 'checkout', '-q', '-b', 'aside', 'trunk')
@@ -474,11 +479,37 @@ test('the end removes only what it made, exactly as approved and recorded as mer
   }
 
   await finishOrchestra(orchestra, report)
-  assert.deepEqual(
-    names.filter((_, i) => !existsSync(paths[i]!)),
-    ['merged']
-  )
+  assert.deepEqual(standing(names, paths), names.slice(1))
   assert.ok(existsSync(workspace))
+})
+
+test('work given up loses its workspace but not its branch, an attempt once another is picked', async () => {
+  const models = ['sonnet', 'opus', 'fable', 'gpt-6.3-astra']
+  planFor(...['a', 'b'].map((id) => ({ ...one(id, id), tryWith: models })), one('lone', 'l'))
+  orchestra.id = `o-givenup${round}`
+  saveOrchestra(orchestra)
+  const names = ['a-1', 'a-2', 'a-3', 'a-4', 'b-1', 'b-2', 'lone']
+  for (const id of names) {
+    await startTask(orchestra, task(id))
+    commit(child(id), id.slice(0, 1), id)
+  }
+  await reviewTask(orchestra, task('a-1'), verdict('pass'))
+  const failed = ['a-2', 'b-1', 'a-4', 'lone']
+  failed.forEach((id) => recordResult(orchestra, id, 'failed', '막힘'))
+  failed.slice(2).forEach((id) => dropTask(orchestra, id, '필요 없음'))
+  appendDecision({ kind: 'picked', orchestra: orchestra.id, task: 'a-1', reason: '나음' })
+  // As every command reads it: without the tasks that were dropped.
+  orchestra = findOrchestra(orchestra.id)
+  await mergeChildren(orchestra)
+  writeFileSync(join(child('a-3'), 'new'), 'not committed')
+  const paths = names.map(child)
+  const kept = ['a-2', 'a-4', 'lone'].map((id) => [
+    git(child(id), 'branch', '--show-current'),
+    head(child(id))
+  ])
+  await finishOrchestra(orchestra, report)
+  assert.deepEqual(standing(names, paths), ['a-3', 'b-1', 'b-2'])
+  kept.forEach(([branch, tip]) => assert.equal(git(workspace, 'rev-parse', branch!), tip))
 })
 
 test('separate work stays until its pull request is merged and nobody touches it meanwhile', async () => {
@@ -532,15 +563,8 @@ test('separate work stays until its pull request is merged and nobody touches it
   const late = ['-C', solo, 'commit', '-q', '--allow-empty', '-m', 'late']
   assert.ok(await tidyWhile('MERGED', approved, `execFileSync('git', ${JSON.stringify(late)})`))
   git(solo, 'reset', '-q', '--hard', approved)
-  const [before, dispatch] = ['ctx_before', 'ctx_again']
-  appendDecision({
-    kind: 'follow_up',
-    orchestra: id,
-    task: 'solo',
-    dispatch,
-    before,
-    why: 'change'
-  })
+  const again = { task: 'solo', dispatch: 'ctx_again', before: 'ctx_before', why: 'change' }
+  appendDecision({ kind: 'follow_up', orchestra: id, ...again })
   assert.ok(await tidyWhile('MERGED', approved))
   await reviewTask(orchestra, task('solo'), verdict('pass'))
   assert.equal(await tidyWhile('MERGED', approved), false)
@@ -710,10 +734,7 @@ test('a worker Orca calls over is closed only while its agent rests and nothing 
   // Newest first, as Orca lists them. One that handed its terminal on has nothing of its own to close.
   const closed = ['look', 'followed', 'chatted', 'started', 'rests']
   assert.deepEqual(tidied.stopped, closed)
-  assert.deepEqual(
-    names.filter((_, i) => existsSync(paths[i]!)),
-    busy
-  )
+  assert.deepEqual(standing(names, paths), busy)
   assert.deepEqual(
     tidied.failed.map((one) => one.task),
     ['ponders', ...busy.toReversed()]
@@ -733,10 +754,7 @@ test('a worker Orca calls over is closed only while its agent rests and nothing 
   writeFileSync(agents, JSON.stringify([agentOf('asks', 'done')]))
   writeFileSync(terminals, listing([terminalOf('asks')]))
   await tidyOrchestra(orchestra)
-  assert.deepEqual(
-    names.filter((_, i) => existsSync(paths[i]!)),
-    ['unfound']
-  )
+  assert.deepEqual(standing(names, paths), ['unfound'])
 })
 
 test('a worker the records do not name is neither closed nor swept away', async () => {
