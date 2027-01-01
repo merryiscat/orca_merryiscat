@@ -7,7 +7,7 @@ import { after, beforeEach, test } from 'node:test'
 import { mergeChildren } from '../deliver/merge-children.ts'
 import { parsePlan } from '../plan/plan.ts'
 import { NotNowError } from '../errors.ts'
-import { appendDecision, readDecisions } from '../records/decisions.ts'
+import { appendDecision, ofKind, readDecisions } from '../records/decisions.ts'
 import { findOrchestra, saveOrchestra, type Orchestra } from '../records/orchestras.ts'
 import { RecordError } from '../records/record-files.ts'
 import { recordResult, startTask } from './start-task.ts'
@@ -158,46 +158,73 @@ test('a child workspace branches from the conductor and refuses to leave edits b
   assert.equal(started().length, 1)
 })
 
-test('an approved child is merged though what waits for it failed, but not beside open work', async () => {
-  const tasks = [task('a', 'a'), task('c', 'c'), task('b', 'b', ['a']), task('d', 'd', ['c'])]
+const planFor = (...tasks: object[]): void => {
   const plan = parsePlan({ goal: '목적', criteria: ['기준'], checks: ['true'], tasks })
   orchestra = { ...orchestra, plan }
-  const end = (id: string, result: 'succeeded' | 'failed') =>
-    recordResult(orchestra, id, result, null)
-  const sendBack = (id: string) =>
-    appendDecision({
-      kind: 'follow_up',
-      orchestra: orchestra.id,
-      task: id,
-      dispatch: 'ctx_2',
-      before: 'ctx_1',
-      why: 'review'
-    })
-  const merged = () =>
-    readDecisions(orchestra.id).flatMap((one) => (one.kind === 'merged' ? [one.tasks] : []))
+}
+const end = (result: 'succeeded' | 'failed', ...ids: string[]): void =>
+  ids.forEach((id) => recordResult(orchestra, id, result, null))
+const sendBack = (...ids: string[]): void =>
+  ids.forEach((task) => {
+    const again = { task, dispatch: 'ctx_2', before: 'ctx_1', why: 'review' }
+    appendDecision({ kind: 'follow_up', orchestra: orchestra.id, ...again })
+  })
+const merge = async (): Promise<string[]> => {
+  await mergeChildren(orchestra)
+  return ofKind(readDecisions(orchestra.id), 'merged').at(-1)!.tasks
+}
+
+test('mended work is merged though what waits for it failed, which then starts from it', async () => {
+  planFor(task('a', 'a'), task('b', 'b', ['a']))
   await start(0)
+  end('succeeded', 'a')
+  await merge()
   await start(1)
-  end('a', 'succeeded')
-  end('c', 'succeeded')
-  await mergeChildren(orchestra)
-  await start(2)
-  await start(3)
-  end('b', 'failed')
-  end('d', 'failed')
+  end('failed', 'b')
+  // Nor does a new start of it that surely left no worker hold up the merge.
+  process.env.FAKE_START = 'refused'
+  await assert.rejects(start(1))
+  delete process.env.FAKE_START
+  assert.equal(kinds().at(-1), 'start_failed')
   sendBack('a')
-  sendBack('c')
-  end('a', 'succeeded')
-  await assert.rejects(mergeChildren(orchestra), /not approved yet: c$/)
-  // Each now waits beside the other's failed follower, which can only go on once they are in.
-  end('c', 'succeeded')
-  await mergeChildren(orchestra)
-  assert.deepEqual(merged(), [
-    ['a', 'c'],
-    ['a', 'c']
-  ])
-  await start(2)
+  end('succeeded', 'a')
+  await assert.rejects(start(1), /b waits for: a/)
+  assert.deepEqual(await merge(), ['a'])
+  await start(1)
   const head = execFileSync('git', ['-C', orchestra.workspace, 'rev-parse', 'HEAD'])
   assert.ok(readFileSync(brief, 'utf8').includes(`git merge ${head.toString().trim()}`))
+})
+
+test('a merge waits for whoever is at work, also for one that waits for what is merged', async () => {
+  planFor(task('a', 'a'), task('c', 'c'), task('b', 'b', ['a']), task('d', 'd', ['c']))
+  await start(0)
+  await start(1)
+  end('succeeded', 'a', 'c')
+  await merge()
+  await start(2)
+  await start(3)
+  end('failed', 'b')
+  sendBack('a', 'c')
+  end('succeeded', 'a')
+  await assert.rejects(merge(), /not approved yet: c, d$/)
+  end('succeeded', 'c')
+  await assert.rejects(merge(), /not approved yet: d$/)
+  end('failed', 'd')
+  assert.deepEqual(await merge(), ['a', 'c'])
+})
+
+test('approved children are merged together, whichever of them failed work waits for', async () => {
+  planFor(task('a', 'a'), task('c', 'c'), task('d', 'd', ['c']))
+  await start(0)
+  await start(1)
+  end('succeeded', 'a', 'c')
+  await merge()
+  await start(2)
+  end('failed', 'd')
+  sendBack('a', 'c')
+  end('succeeded', 'a', 'c')
+  assert.deepEqual(await merge(), ['a', 'c'])
+  await start(2)
 })
 
 test('work planned in a folder without git runs in that folder', async () => {
@@ -209,6 +236,15 @@ test('work planned in a folder without git runs in that folder', async () => {
   assert.equal(args[args.indexOf('--worktree') + 1], `path:${workspace}`)
   const [assign] = readDecisions(orchestra.id)
   assert.equal(assign?.kind === 'assign' && assign.where, 'current')
+})
+
+test('a folder inside a git checkout branches like the checkout itself', async () => {
+  const workspace = join(orchestra.workspace, 'inside')
+  mkdirSync(workspace)
+  orchestra = { ...orchestra, workspace }
+  await start(0)
+  const args = started()[0]!
+  assert.equal(args[args.indexOf('--worktree') + 1], 'new-child')
 })
 
 test('independent work sits under the conductor in Orca but is not recorded as its child', async () => {

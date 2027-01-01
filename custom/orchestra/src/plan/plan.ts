@@ -47,7 +47,7 @@ export class PlanError extends Error {
 }
 
 /** Every task that must finish before the given one, however far back. */
-export function ancestors(tasks: readonly PlanTask[]): Map<string, Set<string>> {
+function ancestors(tasks: readonly PlanTask[]): Map<string, Set<string>> {
   const byId = new Map(tasks.map((task) => [task.id, task]))
   return new Map(
     tasks.map(({ id }) => {

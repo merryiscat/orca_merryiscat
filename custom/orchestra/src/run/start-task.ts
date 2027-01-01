@@ -1,5 +1,3 @@
-import { existsSync } from 'node:fs'
-import { join } from 'node:path'
 import { assignTask, type AssignDecision } from '../assign-task.ts'
 import { NotNowError } from '../errors.ts'
 import { loadJevSettings } from '../judge/jev-settings.ts'
@@ -20,7 +18,7 @@ import type { Orchestra } from '../records/orchestras.ts'
 import { readReviews, reviewsOf } from '../records/reviews.ts'
 import { onModel, raiseAssignment } from '../rules/assignment.ts'
 import { loadSettings } from '../settings/orchestra-settings.ts'
-import { git, headCommit, isClean } from './git.ts'
+import { git, gitSucceeds, headCommit, isClean } from './git.ts'
 import { HERE, launchWorker } from './launch-worker.ts'
 import { isRecord, orca, OrcaError, textField } from './orca-command.ts'
 import { workerBrief } from './worker-brief.ts'
@@ -114,10 +112,13 @@ async function placeArgs(
   return ['--worktree', shown, '--name', name, ...from, '--setup', 'run']
 }
 
-/** A folder that is no git checkout has nothing to branch from, so its work stays in it. */
-function placeFor({ plan, workspace }: Orchestra, task: PlanTask): Placement {
+/** A folder outside git has nothing to branch from, so its work stays in it. */
+async function placeFor({ plan, workspace }: Orchestra, task: PlanTask): Promise<Placement> {
   // Attempts at the same work would overwrite each other there.
-  const canBranch = task.repo || task.rival || existsSync(join(workspace, '.git'))
+  const canBranch =
+    task.repo !== undefined ||
+    task.rival !== undefined ||
+    (await gitSucceeds(workspace, 'rev-parse', '--is-inside-work-tree'))
   return canBranch ? placementOf(plan, task) : 'current'
 }
 
@@ -164,7 +165,7 @@ export async function startTask(orchestra: Orchestra, task: PlanTask): Promise<D
   const { goal, scope, verify, notes } = task
 
   let decision: AssignDecision
-  let where: string = task.workspace ?? placeFor(orchestra, task)
+  let where: string = task.workspace ?? (await placeFor(orchestra, task))
   let place: string[]
   if (retry && previous) {
     await retirePrevious(records, task.id)
