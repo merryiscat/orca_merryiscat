@@ -360,8 +360,8 @@ test('a conflict stops with both sides intact and goes on once resolved', async 
 test('failing checks and files outside the task outrank a "pass"', async () => {
   await startTask(orchestra, task('a'))
   await startTask(orchestra, task('b'))
-  commit(child('a'), 'elsewhere', '')
-  await reviewTask(orchestra, task('a'), verdict('pass'))
+  commit(child('a'), '\tx', '')
+  assert.match(JSON.stringify(await reviewTask(orchestra, task('a'), verdict('pass'))), /: \\tx/)
   assert.equal(ofKind(readDecisions(orchestra.id), 'result').length, 0)
   assert.ok(called('orchestration send')[0])
   git(workspace, 'config', 'status.showUntrackedFiles', 'no')

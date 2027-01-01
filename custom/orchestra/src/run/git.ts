@@ -4,17 +4,22 @@ import { WorkFailedError } from '../errors.ts'
 
 const run = promisify(execFile)
 
-export async function git(cwd: string, ...args: string[]): Promise<string> {
+/** Untrimmed: a file name can begin or end with white space. */
+export async function rawGit(cwd: string, ...args: string[]): Promise<string> {
   try {
     const { stdout } = await run('git', ['-C', cwd, ...args], {
       maxBuffer: 64 * 1024 * 1024,
       windowsHide: true
     })
-    return stdout.trim()
+    return stdout
   } catch (error) {
     const text = typeof error === 'object' && error && 'stderr' in error ? String(error.stderr) : ''
     throw new WorkFailedError(`git ${args[0]}: ${text.trim() || 'failed'}`)
   }
+}
+
+export async function git(cwd: string, ...args: string[]): Promise<string> {
+  return (await rawGit(cwd, ...args)).trim()
 }
 
 export async function gitSucceeds(cwd: string, ...args: string[]): Promise<boolean> {
