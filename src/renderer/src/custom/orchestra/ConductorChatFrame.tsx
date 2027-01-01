@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
-import { Settings } from 'lucide-react'
+import { ChevronRight, Settings } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -13,6 +14,7 @@ import {
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { ConductorChatContext } from './conductor-chat-context'
 import { useOrchestraChat } from './orchestra-chats-feed'
+import { orderOrchestraTasks } from './orchestra-task-order'
 
 const STATE_COLOR: Record<OrchestraTaskState, string> = {
   asks: 'text-agent-question-text',
@@ -45,11 +47,36 @@ function openOrchestraSettings(): void {
   appStoreActions.openSettingsPage()
 }
 
+function DoneTasks({ tasks }: { tasks: readonly OrchestraTask[] }): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <Collapsible>
+      <CollapsibleTrigger
+        variant="full-bleed-row"
+        className="justify-start gap-1 px-3 py-1.5 text-xs text-muted-foreground"
+      >
+        <ChevronRight className="size-3.5 shrink-0 transition-transform group-data-[state=open]:rotate-90 motion-reduce:transition-none" />
+        {stateLabel(t, 'done')}
+      </CollapsibleTrigger>
+      <CollapsibleContent animation="collapse">
+        <ul>
+          {tasks.map((task) => (
+            <li key={task.id} className="px-3 py-1.5 text-sm break-words">
+              {task.name}
+            </li>
+          ))}
+        </ul>
+      </CollapsibleContent>
+    </Collapsible>
+  )
+}
+
 /** Beside a wide chat the tasks are a list; above a narrow one, one line of states. */
 function OrchestraTasks({ tasks }: { tasks: readonly OrchestraTask[] }): React.JSX.Element {
   const t = useTranslate()
   const title = t('custom.orchestra.tasks', 'Tasks')
   const settings = t('custom.orchestra.settings', 'Orchestra settings')
+  const { unfinished, done } = orderOrchestraTasks(tasks)
   return (
     <aside
       aria-label={title}
@@ -81,14 +108,17 @@ function OrchestraTasks({ tasks }: { tasks: readonly OrchestraTask[] }): React.J
           <TooltipContent>{settings}</TooltipContent>
         </Tooltip>
       </div>
-      <ul className="scrollbar-sleek hidden min-h-0 flex-1 overflow-y-auto pb-2 @3xl:block">
-        {tasks.map((task) => (
-          <li key={task.id} className="space-y-0.5 px-3 py-1.5">
-            <div className="text-sm break-words">{task.name}</div>
-            <div className={STATE_COLOR[task.state]}>{stateLabel(t, task.state)}</div>
-          </li>
-        ))}
-      </ul>
+      <div className="scrollbar-sleek hidden min-h-0 flex-1 overflow-y-auto pb-2 @3xl:block">
+        <ul>
+          {unfinished.map((task) => (
+            <li key={task.id} className="space-y-0.5 px-3 py-1.5">
+              <div className="text-sm break-words">{task.name}</div>
+              <div className={STATE_COLOR[task.state]}>{stateLabel(t, task.state)}</div>
+            </li>
+          ))}
+        </ul>
+        {done.length > 0 ? <DoneTasks tasks={done} /> : null}
+      </div>
     </aside>
   )
 }
@@ -110,7 +140,7 @@ export function ConductorChatFrame({
         <div
           className={cn(chat ? 'flex min-h-0 min-w-0 flex-1 flex-col @3xl:flex-row' : 'contents')}
         >
-          {chat ? <OrchestraTasks key="tasks" tasks={chat.tasks} /> : null}
+          {chat ? <OrchestraTasks key={`tasks:${chat.sessions[0]}`} tasks={chat.tasks} /> : null}
           <div key="chat" className={chat ? 'relative flex min-h-0 min-w-0 flex-1' : 'contents'}>
             {children}
           </div>
