@@ -63,11 +63,17 @@ const placeOf = (selector) => selector.startsWith('identity:')
 const read = (file) => JSON.parse(fs.readFileSync(file, 'utf8'))
 // A row that names no folder is listed everywhere.
 const isListed = ({ at }) => !at || !args.includes('--worktree') || at === placeOf(flag('--worktree'))
-const paneOf = (id) => read(${JSON.stringify(shown)})[id]?.dispatch?.assigneePaneKey ?? 'tab-' + id + ':leaf'
 const rows = () => fs.readFileSync(${JSON.stringify(workers)}, 'utf8').split('\\n').filter(Boolean).map((line) => JSON.parse(line))
+const save = (known) => fs.writeFileSync(${JSON.stringify(workers)}, known.map((row) => JSON.stringify(row) + '\\n').join(''))
+// A follow-up works on in the terminal of the one before it.
+const firstOf = (id) => {
+  const before = rows().find((row) => row.dispatchId === id)?.followUpOf
+  return before ? firstOf(before) : id
+}
+const paneOf = (id) => read(${JSON.stringify(shown)})[id]?.dispatch?.assigneePaneKey ?? 'tab-' + firstOf(id) + ':leaf'
 // Unless a test says otherwise, a worker that reported rests in its own terminal until it is closed.
 const resting = () => rows().filter((row) => row.terminalState === 'reclaimable' && !read(${JSON.stringify(shown)})[row.dispatchId])
-  .map((row) => ({ paneKey: paneOf(row.dispatchId), state: 'done', tabId: 'tab-' + row.dispatchId, leafId: 'leaf', at: row.workspace.replace('repo::', '') }))
+  .map((row) => ({ paneKey: paneOf(row.dispatchId), state: 'done', tabId: 'tab-' + firstOf(row.dispatchId), leafId: 'leaf', at: row.workspace.replace('repo::', '') }))
 const fail = (code) => { console.log(JSON.stringify({ ok: false, error: { code, message: code } })); process.exit(1) }
 if (command === 'task-create') ok({ taskId: 'task_' + n })
 else if (command === 'worker-start') {
@@ -85,11 +91,16 @@ else if (command === 'worker-start') {
 }
 else if (command === 'worker-list') {
   if (!fs.existsSync(${JSON.stringify(workers)})) process.exit(1)
-  ok({ workers: rows() })
+  // Newest first.
+  ok({ workers: rows().reverse() })
 }
 else if (command === 'worker-show') {
   const live = { terminal: {}, observation: { status: 'live', agentWait: null } }
-  ok({ dispatch: { assigneePaneKey: paneOf(flag('--dispatch')) }, ...live, ...read(${JSON.stringify(shown)})[flag('--dispatch')] })
+  // One that handed its terminal on is shown it as its own for as long as the follow-up has it open.
+  const later = rows().find((row) => row.followUpOf === flag('--dispatch'))
+  const closed = later?.terminalState === 'released' && { terminal: null, observation: { status: 'identity_changed' } }
+  const handed = later && { handedOnTo: later.dispatchId, ...closed }
+  ok({ dispatch: { assigneePaneKey: paneOf(flag('--dispatch')) }, ...live, ...handed, ...read(${JSON.stringify(shown)})[flag('--dispatch')] })
 }
 else if (command === 'worker-release' && !rows().find((row) => row.dispatchId === flag('--dispatch')).terminalState) {
   const hadNone = read(${JSON.stringify(shown)})[flag('--dispatch')]?.observation.status === 'unattached'
@@ -103,8 +114,7 @@ else if (command === 'worker-release') {
   const { terminals, ...more } = read(${JSON.stringify(terminals)})
   const open = terminals.filter(({ tabId }) => !tabId?.startsWith(tab))
   fs.writeFileSync(${JSON.stringify(terminals)}, JSON.stringify({ terminals: open, ...more }))
-  const closed = rows().map((row) => row.dispatchId === flag('--dispatch') ? { ...row, terminalState: 'released' } : row)
-  fs.writeFileSync(${JSON.stringify(workers)}, closed.map((row) => JSON.stringify(row) + '\\n').join(''))
+  save(rows().map((row) => row.dispatchId === flag('--dispatch') ? { ...row, terminalState: 'released' } : row))
   ok({ state: 'released', processAction: 'closed_agent_terminal' })
 }
 else if (command === 'agent list' && args.includes('--worktree') && !fs.existsSync(placeOf(flag('--worktree')) ?? '')) fail('selector_not_found')
@@ -113,7 +123,16 @@ else if (command === 'terminal list') {
   const { terminals, ...more } = read(${JSON.stringify(terminals)})
   ok({ terminals: [...terminals, ...resting()].filter(isListed), ...more })
 }
-else if (command === 'send') ok({ messageId: 'msg_' + n, dispatchId: 'ctx_' + n })
+else if (command === 'send') {
+  const known = rows()
+  const before = known.find((row) => 'dispatch:' + row.dispatchId === flag('--to'))
+  // Mail to a worker that reported is a follow-up: it takes the terminal, and the one before lists none.
+  if (before && !args.includes('--thread-id')) {
+    const handed = known.map((row) => row === before ? { ...row, terminalState: undefined } : row)
+    save([...handed, { ...before, dispatchId: 'ctx_' + n, followUpOf: before.dispatchId }])
+  }
+  ok({ messageId: 'msg_' + n, dispatchId: 'ctx_' + n })
+}
 else if (command === 'worktree show') {
   const path = placeOf(flag('--worktree'))
   if (path?.includes('-far-') && !fs.existsSync(path)) fail('runtime_unavailable')
@@ -529,11 +548,12 @@ test('separate work stays until its pull request is merged and nobody touches it
 
 /** What was asked of Orca to close, as `<command> <task>`. */
 function closings(): string[] {
-  const started = ofKind(readDecisions(orchestra.id), 'started')
+  const records = readDecisions(orchestra.id)
+  const begun = [...ofKind(records, 'started'), ...ofKind(records, 'follow_up')]
   return ['worker-stop', 'worker-release'].flatMap((command) =>
     called(`orchestration ${command}`).map((args) => {
       const dispatch = args[args.indexOf('--dispatch') + 1]
-      return `${command} ${started.find((one) => one.dispatch === dispatch)?.task ?? dispatch}`
+      return `${command} ${begun.find((one) => one.dispatch === dispatch)?.task ?? dispatch}`
     })
   )
 }
@@ -555,13 +575,15 @@ test('no worker Orca does not call over is stopped, whether its task passed or n
   writeFileSync(calls, '')
   writeFileSync(workers, [passed, working].join('\n'))
   await tidyOrchestra(orchestra)
-  assert.deepEqual(closings(), ['worker-release passed', 'worker-release working'])
+  assert.deepEqual(closings(), ['worker-release working', 'worker-release passed'])
   assert.deepEqual([existsSync(child('passed')), existsSync(child('working'))], [false, true])
 })
 
 test('a worker Orca calls over is closed only while its agent rests and nothing else is open', async () => {
+  // Sent back once each. Only the last one's follow-up still has the terminal open.
   const handed = ['handed', 'changed']
-  const resting = ['rests', 'started', 'chatted', ...handed, 'unstarted']
+  const followed = [...handed, 'followed']
+  const resting = ['rests', 'started', 'chatted', ...followed, 'unstarted']
   const busy = ['works', 'asks', 'unread', 'chats', 'hidden', 'asleep', 'lost']
   busy.push('served', 'helped', 'joined', 'unfound', 'unlisted')
   const names = [...resting, ...busy]
@@ -573,7 +595,7 @@ test('a worker Orca calls over is closed only while its agent rests and nothing 
   )
   for (const id of names) {
     await startTask(orchestra, task(id))
-    if (handed.includes(id)) {
+    if (followed.includes(id)) {
       commit(child(id), id, 'first')
       await reviewTask(orchestra, task(id), verdict('fix', '고칠 것'))
     }
@@ -618,7 +640,10 @@ test('a worker Orca calls over is closed only while its agent rests and nothing 
     writeFileSync(shown, JSON.stringify(Object.fromEntries(byDispatch)))
   }
   show({
-    ...Object.fromEntries([...names, ...reviews].map((id) => [id, live])),
+    // Nothing is set for the one whose follow-up is open: Orca shows it that terminal, as its own.
+    ...Object.fromEntries(
+      [...names, ...reviews].filter((id) => id !== 'followed').map((id) => [id, live])
+    ),
     started: withTab('setup', setupOf('started')),
     joined: withTab('setup', setupOf('joined')),
     served: withTab('configured_tab', 'elsewhere'),
@@ -634,12 +659,8 @@ test('a worker Orca calls over is closed only while its agent rests and nothing 
     unfound: missing,
     unlisted: missing,
     // What it says of a worker whose follow-up had the terminal and is closed.
-    handed: { ...missing, handedOnTo: 'ctx_later' },
-    changed: {
-      terminal: null,
-      observation: { status: 'identity_changed' },
-      handedOnTo: 'ctx_later'
-    },
+    handed: missing,
+    changed: { terminal: null, observation: { status: 'identity_changed' } },
     unstarted: { terminal: null, observation: { status: 'unattached' } },
     lost: { terminal: null, observation: { status: 'unverifiable' } }
   })
@@ -673,31 +694,34 @@ test('a worker Orca calls over is closed only while its agent rests and nothing 
       terminalOf('look', 'elsewhere')
     ])
   )
-  const rowOf = (id: string, change: object): void => {
+  const rowOf = (id: string, change: object, of = 'dispatchId'): void => {
     const known = readFileSync(workers, 'utf8').split('\n').filter(Boolean)
     const rows = known.map((line): Record<string, unknown> => JSON.parse(line))
     const changed = rows.map((row) =>
-      `tab-${row.dispatchId}` === tabs.get(id) ? { ...row, ...change } : row
+      `tab-${String(row[of])}` === tabs.get(id) ? { ...row, ...change } : row
     )
     writeFileSync(workers, changed.map((row) => JSON.stringify(row)).join('\n'))
   }
-  for (const id of [...handed, 'unstarted']) {
-    rowOf(id, { terminalState: undefined })
+  for (const id of handed) {
+    rowOf(id, { terminalState: 'released' }, 'followUpOf')
   }
+  rowOf('unstarted', { terminalState: undefined })
   const { tidied } = await finishOrchestra(orchestra, report)
-  assert.deepEqual(
-    closings(),
-    [...resting, 'look'].map((id) => `worker-release ${id}`)
-  )
-  // A release closes nothing for one that handed its terminal on or never had one.
-  assert.deepEqual(tidied.stopped, ['rests', 'started', 'chatted', 'look'])
-  assert.deepEqual(
-    tidied.failed.map((one) => one.task),
-    [...busy, 'ponders']
-  )
+  // Newest first, as Orca lists them. One that handed its terminal on has nothing of its own to close.
+  const closed = ['look', 'followed', 'chatted', 'started', 'rests']
+  assert.deepEqual(tidied.stopped, closed)
   assert.deepEqual(
     names.filter((_, i) => existsSync(paths[i]!)),
     busy
+  )
+  assert.deepEqual(
+    tidied.failed.map((one) => one.task),
+    ['ponders', ...busy.toReversed()]
+  )
+  // A release closes nothing for one that never had a terminal.
+  assert.deepEqual(
+    closings(),
+    ['look', 'unstarted', ...closed.slice(1)].map((id) => `worker-release ${id}`)
   )
 
   // One comes to rest, one is still not found, and the others are closed by now.
@@ -729,7 +753,7 @@ test('a worker the records do not name is neither closed nor swept away', async 
   rerun('a', 'ctx_elsewhere', workspace)
   rerun('b', 'ctx_inside', child('b'))
   await finishOrchestra(orchestra, report)
-  assert.deepEqual(closings(), ['worker-release a', 'worker-release b'])
+  assert.deepEqual(closings(), ['worker-release b', 'worker-release a'])
   assert.deepEqual([existsSync(child('a')), existsSync(child('b'))], [false, true])
 })
 
@@ -745,7 +769,7 @@ test('the end tells what it did even when part of it fails', async () => {
   git(workspace, 'worktree', 'lock', child('stuck'))
   const { tidied: first } = await finishOrchestra(orchestra, report)
   // What runs in the far one cannot be asked, so its agent is not closed either.
-  assert.deepEqual(first.stopped, ['gone', 'slow', 'stuck', 'lost'])
+  assert.deepEqual(first.stopped, ['lost', 'stuck', 'slow', 'gone'])
   assert.deepEqual(
     first.failed.map((one) => one.task),
     ['far']
