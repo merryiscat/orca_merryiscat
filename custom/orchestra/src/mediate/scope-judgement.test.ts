@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import { after, before, test } from 'node:test'
 import type { JevSettings } from '../judge/jev-settings.ts'
+import { DEFAULT_MODELS } from '../rules/assignment.ts'
 import { judgeAgreement, judgeEnding, judgeSameFinding, judgeScope } from './scope-judgement.ts'
 
 let given: Record<string, number> = {}
@@ -25,7 +26,10 @@ before(async () => {
 })
 after(() => server.close())
 
-const KEPT = { ask: { delete: true, deploy: true, payment: true, secret: true } }
+const KEPT = {
+  ask: { delete: true, deploy: true, payment: true, secret: true },
+  models: DEFAULT_MODELS
+}
 async function inside(p: Record<string, number>, question = '무엇으로 할까요?', design = false) {
   given = p
   return (await judgeScope(question, KEPT, jev, design)).inside

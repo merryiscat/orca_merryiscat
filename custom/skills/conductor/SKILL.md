@@ -45,6 +45,7 @@ description: 오케스트라 지휘자의 절차. 요청을 작업으로 나눠 
 
 - 나눠서 얻는 것이 있을 때만 나눈다. 작은 일은 작업 하나로 둔다.
 - `checks`는 0으로 끝나면 통과인 명령이다. 배정기가 직접 돌리므로 저장소의 규칙에 맞는 것을 적는다. 작업의 `checks`는 그 작업만 볼 때, 맨 위의 `checks`는 합친 뒤에 돈다.
+- 배정기(`custom/orchestra`)를 고치는 계획은 맨 위 `checks`에 `node --test "custom/orchestra/src/**/*.test.ts"`와 `node config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs --project=custom/orchestra/tsconfig.json`을 넣는다.
 - `goal`, `scope`, `verify`, `notes`로 난이도를 판단한다. 원인을 아는지, 어떻게 확인하는지를 `notes`와 `verify`에 적는다. 코드와 비밀 값은 넣지 않는다.
 - `guess`는 네 추정이다. `easy`는 문구·이름 변경이나 정해진 패턴 반복, `normal`은 범위가 분명한 기능이나 원인이 밝혀진 버그, `hard`는 원인 불명 버그나 여러 모듈의 설계 변경.
 - 다른 작업의 결과가 있어야 하면 `after`에 그 작업의 `id`를 적는다.
