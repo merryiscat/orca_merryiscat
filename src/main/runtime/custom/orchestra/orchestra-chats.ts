@@ -25,6 +25,8 @@ import {
   type OrchestraRecord
 } from './orchestra-records'
 
+type PlanTask = OrchestraRecord['plan']['tasks'][number]
+
 const WORK_KINDS = new Set<string>(['started', 'follow_up', 'tasks_added'])
 
 function dispatchState(db: OrchestrationDb, dispatch: string): OrchestraTaskState {
@@ -123,6 +125,21 @@ function isRunning(records: readonly DecisionRecord[]): boolean {
   return !isStopped(records) && last?.kind !== 'done'
 }
 
+/** Oldest handover first, a task handed over again by its last one; the rest stay in plan order before them. */
+function inHandoverOrder(
+  tasks: readonly PlanTask[],
+  records: readonly DecisionRecord[]
+): PlanTask[] {
+  const handedOver = new Map<string, number>()
+  for (const [at, record] of records.entries()) {
+    if (record.kind === 'started' || record.kind === 'follow_up') {
+      handedOver.set(record.task, at)
+    }
+  }
+  const placeOf = ({ id }: PlanTask): number => handedOver.get(id) ?? -1
+  return tasks.toSorted((a, b) => placeOf(a) - placeOf(b))
+}
+
 type Records = { decisions: DecisionRecord[]; answers: AnswerRecord[]; asks: AskRecord[] }
 
 function orchestraView(
@@ -140,7 +157,7 @@ function orchestraView(
   const added = records.flatMap((record) => (record.kind === 'tasks_added' ? record.tasks : []))
   return {
     running: isRunning(records),
-    tasks: [...orchestra.plan.tasks, ...added]
+    tasks: inHandoverOrder([...orchestra.plan.tasks, ...added], records)
       .filter(({ id }) => !dropped.has(id))
       .map(({ id, title }) => ({
         id: `${orchestra.id}/${id}`,
