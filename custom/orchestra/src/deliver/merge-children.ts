@@ -1,5 +1,5 @@
 import { NotNowError, WorkFailedError } from '../errors.ts'
-import { isIndependent, isWriter, type PlanTask } from '../plan/plan.ts'
+import { ancestors, isIndependent, isWriter, type PlanTask } from '../plan/plan.ts'
 import {
   appendDecision,
   isMerged,
@@ -18,10 +18,15 @@ import { isIn } from '../run/start-task.ts'
 
 type Records = readonly DecisionRecord[]
 
-/** Children whose turn has come: everything before them is in, and they are not. */
-function dueChildren(orchestra: Orchestra, records: Records): PlanTask[] {
+/** Approved children to merge now, or the ones they wait for when there is none. */
+function dueChildren(
+  orchestra: Orchestra,
+  records: Records
+): { due: PlanTask[]; waiting: PlanTask[] } {
   const { plan } = orchestra
-  return plan.tasks.filter((task) => {
+  const isReady = ({ after }: PlanTask): boolean =>
+    after.every((id) => isIn(orchestra, records, id))
+  const children = plan.tasks.filter((task) => {
     if (!isWriter(task) || isIndependent(plan, task) || isMerged(records, task.id)) {
       return false
     }
@@ -30,9 +35,21 @@ function dueChildren(orchestra: Orchestra, records: Records): PlanTask[] {
       return pickedOf(records, attempts) === task.id
     }
     const assign = lastOf(records, task.id, 'assign')
-    const ready = task.after.every((id) => isIn(orchestra, records, id))
-    return assign ? assign.where === 'new-child' : ready
+    return assign ? assign.where === 'new-child' : isReady(task)
   })
+  const passed = children.filter(({ id }) => isPassed(records, id))
+  const open = children.filter((task) => !passed.includes(task))
+  const before = ancestors(plan.tasks)
+  const isBehind = (later: PlanTask, earlier: PlanTask): boolean =>
+    before.get(later.id)?.has(earlier.id) === true
+  // What waits for a child cannot hold it up, nor can work that itself waits for a merge.
+  const holds = (one: PlanTask, child: PlanTask): boolean =>
+    !isBehind(one, child) && (isReady(one) || !open.some((other) => isBehind(other, child)))
+  const due = passed.filter((child) => !open.some((one) => holds(one, child)))
+  const waiting = open.filter(
+    (one) => passed.length === 0 || passed.some((child) => holds(one, child))
+  )
+  return { due, waiting: due.length > 0 ? [] : waiting }
 }
 
 export async function mergeChildren(orchestra: Orchestra): Promise<unknown> {
@@ -41,10 +58,9 @@ export async function mergeChildren(orchestra: Orchestra): Promise<unknown> {
   if (isStopped(records)) {
     throw new NotNowError(`${orchestra.id} is stopped`)
   }
-  const due = dueChildren(orchestra, records)
-  const waiting = due.filter(({ id }) => !isPassed(records, id)).map(({ id }) => id)
+  const { due, waiting } = dueChildren(orchestra, records)
   if (waiting.length > 0) {
-    throw new NotNowError(`not approved yet: ${waiting.join(', ')}`)
+    throw new NotNowError(`not approved yet: ${waiting.map(({ id }) => id).join(', ')}`)
   }
   if (!(await isClean(workspace))) {
     throw new NotNowError('the conductor workspace has uncommitted changes; commit them first')

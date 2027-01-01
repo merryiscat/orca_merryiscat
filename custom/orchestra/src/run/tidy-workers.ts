@@ -109,12 +109,14 @@ function isPassedOver({ plan }: Orchestra, records: Records, task: string): bool
   )
 }
 
+/** Dropped, which also takes it out of the plan, or passed over: its work is not wanted. */
+function isGivenUp(orchestra: Orchestra, records: Records, task: string): boolean {
+  const last = ofTask(records, task).at(-1)
+  return last?.kind === 'dropped' || isPassedOver(orchestra, records, task)
+}
+
 function isUnfinished(orchestra: Orchestra, records: Records, task: string): boolean {
-  return (
-    !isPassed(records, task) &&
-    ofTask(records, task).at(-1)?.kind !== 'dropped' &&
-    !isPassedOver(orchestra, records, task)
-  )
+  return !isPassed(records, task) && !isGivenUp(orchestra, records, task)
 }
 
 /** Tasks begun or sent back since the last report and not over yet: their workers still work. */
@@ -395,7 +397,7 @@ async function reasonToKeep(
   found: Found
 ): Promise<string | null> {
   const { path, task } = found
-  if (isPassedOver(orchestra, records, task)) {
+  if (isGivenUp(orchestra, records, task)) {
     // Its branch stays, so nothing it committed has to be approved or merged.
     return changedSince(found, null)
   }
@@ -545,7 +547,7 @@ async function settleWorkspace(
   const found = { ...made, path, selector, createdAt: Number(createdAt) }
   const why = await reasonToKeep(orchestra, records, found)
   if (why === null) {
-    await removeWorkspace(found, isPassedOver(orchestra, records, made.task), tidied)
+    await removeWorkspace(found, isGivenUp(orchestra, records, made.task), tidied)
   }
   return why
 }

@@ -17,7 +17,7 @@ import { NotNowError, RefusedError, WorkFailedError } from '../errors.ts'
 import { Fields } from '../input/read-input.ts'
 import { parsePlan } from '../plan/plan.ts'
 import { appendDecision, ofKind, readDecisions, workspacePath } from '../records/decisions.ts'
-import { saveOrchestra, type Orchestra } from '../records/orchestras.ts'
+import { findOrchestra, saveOrchestra, type Orchestra } from '../records/orchestras.ts'
 import { finishOrchestra } from '../run/finish-orchestra.ts'
 import { dropTask, recordResult, startTask } from '../run/start-task.ts'
 import { tidyOrchestra } from '../run/tidy-workers.ts'
@@ -483,25 +483,33 @@ test('the end removes only what it made, exactly as approved and recorded as mer
   assert.ok(existsSync(workspace))
 })
 
-test('an attempt passed over loses its workspace but not its branch, and only once one is picked', async () => {
-  const models = ['sonnet', 'opus', 'fable']
-  planFor(...['a', 'b'].map((id) => ({ ...one(id, id), tryWith: models })))
-  const names = ['a-1', 'a-2', 'a-3', 'b-1', 'b-2']
+test('work given up loses its workspace but not its branch, an attempt once another is picked', async () => {
+  const models = ['sonnet', 'opus', 'fable', 'gpt-6.3-astra']
+  planFor(...['a', 'b'].map((id) => ({ ...one(id, id), tryWith: models })), one('lone', 'l'))
+  orchestra.id = `o-givenup${round}`
+  saveOrchestra(orchestra)
+  const names = ['a-1', 'a-2', 'a-3', 'a-4', 'b-1', 'b-2', 'lone']
   for (const id of names) {
     await startTask(orchestra, task(id))
     commit(child(id), id.slice(0, 1), id)
   }
   await reviewTask(orchestra, task('a-1'), verdict('pass'))
-  recordResult(orchestra, 'a-2', 'failed', '막힘')
-  recordResult(orchestra, 'b-1', 'failed', '막힘')
+  const failed = ['a-2', 'b-1', 'a-4', 'lone']
+  failed.forEach((id) => recordResult(orchestra, id, 'failed', '막힘'))
+  failed.slice(2).forEach((id) => dropTask(orchestra, id, '필요 없음'))
   appendDecision({ kind: 'picked', orchestra: orchestra.id, task: 'a-1', reason: '나음' })
+  // As every command reads it: without the tasks that were dropped.
+  orchestra = findOrchestra(orchestra.id)
   await mergeChildren(orchestra)
   writeFileSync(join(child('a-3'), 'new'), 'not committed')
   const paths = names.map(child)
-  const [branch, tip] = [git(child('a-2'), 'branch', '--show-current'), head(child('a-2'))]
+  const kept = ['a-2', 'a-4', 'lone'].map((id) => [
+    git(child(id), 'branch', '--show-current'),
+    head(child(id))
+  ])
   await finishOrchestra(orchestra, report)
   assert.deepEqual(standing(names, paths), ['a-3', 'b-1', 'b-2'])
-  assert.equal(git(workspace, 'rev-parse', branch), tip)
+  kept.forEach(([branch, tip]) => assert.equal(git(workspace, 'rev-parse', branch!), tip))
 })
 
 test('separate work stays until its pull request is merged and nobody touches it meanwhile', async () => {
