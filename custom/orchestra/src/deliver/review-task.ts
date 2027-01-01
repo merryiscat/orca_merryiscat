@@ -3,19 +3,13 @@ import { loadJevSettings } from '../judge/jev-settings.ts'
 import { judgeSameFinding, type SameJudgement } from '../mediate/scope-judgement.ts'
 import type { PlanTask } from '../plan/plan.ts'
 import { sharedScopes } from '../plan/scope-overlap.ts'
-import {
-  currentDispatch,
-  isPassed,
-  lastOf,
-  readDecisions,
-  workspacePath
-} from '../records/decisions.ts'
+import { currentDispatch, lastOf, readDecisions, workspacePath } from '../records/decisions.ts'
 import type { Orchestra } from '../records/orchestras.ts'
 import { appendReview, readReviews, reviewsOf, VERDICTS } from '../records/reviews.ts'
 import { git, headCommit, isClean, rawGit } from '../run/git.ts'
 import { describeFailures, runChecks } from '../run/run-checks.ts'
 import { recordResult } from '../run/start-task.ts'
-import { requireAsked } from './reviewer.ts'
+import { isMadeReviewer, requireAsked } from './reviewer.ts'
 import { sendBack } from './send-findings.ts'
 import { BadInputError, NotNowError } from '../errors.ts'
 
@@ -55,11 +49,15 @@ export async function reviewTask(
     throw new NotNowError(`${task.id} has not started`)
   }
   const away = path !== orchestra.workspace
-  if (caller !== null) {
-    requireAsked(orchestra, caller, { task: task.id }, away ? await headCommit(path) : null)
-    if (isPassed(records, task.id)) {
-      throw new NotNowError(`${task.id} has passed already`)
+  const requireWanted = async (): Promise<void> => {
+    if (caller !== null) {
+      requireAsked(orchestra, caller, { task: task.id }, away ? await headCommit(path) : null)
     }
+  }
+  await requireWanted()
+  const by = caller ?? input.optional('by') ?? 'fable'
+  if (caller === null && isMadeReviewer(records, by)) {
+    throw new BadInputError(`by cannot be ${by}: that review task records its own verdict`)
   }
   if (away && asked === 'pass' && !(await isClean(path))) {
     throw new NotNowError(`${task.id} left uncommitted changes in ${path}`)
@@ -90,11 +88,13 @@ export async function reviewTask(
       loadJevSettings()
     )
   }
+  // The checks take long enough for the conductor to have judged it meanwhile.
+  await requireWanted()
   appendReview({
     kind: 'review',
     orchestra: orchestra.id,
     task: task.id,
-    by: caller ?? input.optional('by') ?? 'fable',
+    by,
     verdict,
     findings: found,
     evidence,

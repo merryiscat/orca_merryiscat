@@ -11,7 +11,8 @@ import { isPassed, lastOf, readDecisions, workspacePath } from '../records/decis
 import { findOrchestra, saveOrchestra, type Orchestra } from '../records/orchestras.ts'
 import { readReviews, reviewsOf } from '../records/reviews.ts'
 import { callerTask } from '../run/caller.ts'
-import { startTask } from '../run/start-task.ts'
+import { finishOrchestra } from '../run/finish-orchestra.ts'
+import { recordResult, startTask } from '../run/start-task.ts'
 import { startFinal, startReview } from './ask-review.ts'
 import { finalReview, MAIN_UNIT } from './final-review.ts'
 import { mergeChildren } from './merge-children.ts'
@@ -23,12 +24,14 @@ import { sendFindings } from './send-findings.ts'
 const root = mkdtempSync(join(tmpdir(), 'orchestra-reviewer-'))
 const workers = join(root, 'workers')
 const mail = join(root, 'mail')
+const calls = join(root, 'calls')
 const fake = join(root, 'orca')
 writeFileSync(
   fake,
   `#!/usr/bin/env node
 const fs = require('node:fs'), { execFileSync } = require('node:child_process')
 const args = process.argv.slice(2)
+fs.appendFileSync(${JSON.stringify(calls)}, args[1] + '\\n')
 const flag = (name) => args[args.indexOf(name) + 1]
 const ok = (result) => console.log(JSON.stringify({ ok: true, result }))
 const rows = JSON.parse(fs.readFileSync(${JSON.stringify(workers)}, 'utf8'))
@@ -52,6 +55,9 @@ else if (args[1] === 'send') {
   add(rows.find((row) => 'dispatch:' + row.dispatchId === flag('--to')))
 }
 else if (args[1] === 'worker-list') ok({ workers: rows })
+// The pane of a worker is named after its first dispatch, and the conductor's is bound to the Run.
+else if (args[1] === 'run-current') ok({ runId: process.env.ORCA_PANE_KEY === 'conductor' ? 'run_1' : null })
+else if (args[1] === 'worker-show') ok({ dispatch: { assigneePaneKey: 'pane_' + flag('--dispatch') } })
 else ok({})
 `
 )
@@ -109,6 +115,7 @@ const judge = (name: string, by: string, input: Fields) =>
 beforeEach(() => {
   round += 1
   writeFileSync(workers, '[]')
+  writeFileSync(calls, '')
   process.env.ORCA_CUSTOM_HOME = join(root, `home-${round}`)
   const workspace = join(root, `app-${round}`)
   mkdirSync(workspace)
@@ -186,4 +193,64 @@ test('one final review at the highest tier decides, and its findings go to the t
   await conclude('final-review', verdict('pass'))
   // Past the verdict: what stops it now is that there is nowhere to push to.
   await assert.rejects(openPullRequest(now(), MAIN_UNIT, words), /git remote/)
+})
+
+test('work raised a tier is judged by a reviewer of that tier, no longer by the one before', async () => {
+  await startTask(now(), task('a'))
+  commit('a', 'one')
+  await startReview(now(), task('a'), null)
+  recordResult(now(), 'a', 'failed', '막힘')
+  await startTask(now(), task('a'))
+  commit('a', 'two')
+  await startReview(now(), task('a'), null)
+  assert.deepEqual([ruleOf('a-review'), ruleOf('a-review-2')], ['sonnet low', 'opus medium'])
+  await assert.rejects(judge('a', 'a-review', verdict('pass')), RefusedError)
+  await judge('a', 'a-review-2', verdict('pass'))
+  assert.ok(isPassed(records(), 'a'))
+})
+
+test('a verdict the conductor got ahead of changes nothing, and the end does not wait for it', async () => {
+  for (const name of ['a', 'b']) {
+    await startTask(now(), task(name))
+    commit(name, 'one')
+    await startReview(now(), task(name), null)
+  }
+  const posing = new Fields({ verdict: 'pass', evidence: '봄', by: 'a-review' }, [
+    'verdict',
+    'evidence',
+    'by'
+  ])
+  await assert.rejects(reviewTask(now(), task('a'), posing), /by cannot be a-review/)
+  await reviewTask(now(), task('a'), verdict('fix', '빈 값에서 멈춘다'))
+  // Its worker has not committed anything yet, so the commit alone would still match.
+  await assert.rejects(judge('a', 'a-review', verdict('pass')), /judged or taken up again/)
+  assert.equal(isPassed(records(), 'a'), false)
+  const report = new Fields({ summary: '끝', checked: ['봄'] }, ['summary', 'checked', 'left'])
+  await reviewTask(now(), task('b'), verdict('pass'))
+  await assert.rejects(finishOrchestra(now(), report), /not finished: a;/)
+  commit('a', 'two')
+  await reviewTask(now(), task('a'), verdict('pass'))
+  await assert.rejects(judge('b', 'b-review', verdict('fix', '늦은 지적')), NotNowError)
+  await finishOrchestra(now(), report)
+  assert.ok(isPassed(records(), 'a') && isPassed(records(), 'b'))
+})
+
+test('a worker with a stale handle is not taken for the conductor, who is known at once', async () => {
+  for (const name of ['a', 'b']) {
+    await startTask(now(), task(name))
+  }
+  const callerIn = async (pane: string): Promise<[string | null, number]> => {
+    writeFileSync(calls, '')
+    process.env.ORCA_TERMINAL_HANDLE = 'term_replaced'
+    process.env.ORCA_PANE_KEY = pane
+    try {
+      const caller = await callerTask(now())
+      return [caller, readFileSync(calls, 'utf8').split('worker-show').length - 1]
+    } finally {
+      identity.forEach((name) => delete process.env[name])
+    }
+  }
+  const pane = `pane_${lastOf(records(), 'a', 'started')?.dispatch}`
+  assert.equal((await callerIn(pane))[0], 'a')
+  assert.deepEqual(await callerIn('conductor'), [null, 0])
 })
