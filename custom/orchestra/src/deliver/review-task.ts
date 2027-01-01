@@ -12,7 +12,7 @@ import {
 } from '../records/decisions.ts'
 import type { Orchestra } from '../records/orchestras.ts'
 import { appendReview, readReviews, reviewsOf, VERDICTS } from '../records/reviews.ts'
-import { git, headCommit, isClean } from '../run/git.ts'
+import { git, headCommit, isClean, rawGit } from '../run/git.ts'
 import { describeFailures, runChecks } from '../run/run-checks.ts'
 import { recordResult } from '../run/start-task.ts'
 import { sendToWorker } from '../run/worker-mail.ts'
@@ -20,7 +20,9 @@ import { BadInputError, NotNowError } from '../errors.ts'
 
 async function changedOutside(task: PlanTask, workspace: string, child: string): Promise<string[]> {
   const base = await git(child, 'merge-base', 'HEAD', await headCommit(workspace))
-  const files = (await git(child, 'diff', '--name-only', base, 'HEAD')).split('\n').filter(Boolean)
+  // Without -z git writes names that are not ASCII as quoted octal.
+  const diff = await rawGit(child, 'diff', '--name-only', '-z', base, 'HEAD')
+  const files = diff.split('\0').filter(Boolean)
   return files.filter((file) => sharedScopes(task.scope, [file]).length === 0)
 }
 
