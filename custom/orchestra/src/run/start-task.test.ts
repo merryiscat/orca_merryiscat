@@ -114,6 +114,16 @@ test('a task waits for the ones before it and never starts twice', async () => {
   recordResult(orchestra, 'a', 'rejected', null)
   await assert.rejects(start(1), NotNowError)
   recordResult(orchestra, 'a', 'succeeded', null)
+  // Approved but not merged, so the next workspace would start without it.
+  await assert.rejects(start(1), /b waits for: a/)
+  appendDecision({
+    kind: 'merged',
+    orchestra: orchestra.id,
+    tasks: ['a'],
+    commit: 'c',
+    checks: [],
+    ok: true
+  })
   await start(1)
   assert.equal(started().length, 2)
 })
@@ -130,17 +140,15 @@ test('a failed start is repeated only when it surely left no worker', async () =
 })
 
 test('a child workspace branches from the conductor and refuses to leave edits behind', async () => {
-  const parallel = parsePlan({
-    goal: '목적',
-    criteria: ['기준'],
-    checks: ['true'],
-    tasks: [task('a', 'x'), task('b', 'y')]
-  })
-  orchestra = { ...orchestra, plan: parallel }
+  const planOf = (...tasks: object[]) =>
+    parsePlan({ goal: '목적', criteria: ['기준'], checks: ['true'], tasks })
+  // The only task of its plan, so nothing else runs beside it.
+  orchestra = { ...orchestra, plan: planOf(task('a', 'x')) }
   await start(0)
   const args = started()[0]!
   assert.equal(args[args.indexOf('--worktree') + 1], 'new-child')
   assert.equal(args[args.indexOf('--base-branch') + 1], 'topic')
+  orchestra = { ...orchestra, plan: planOf(task('a', 'x'), task('b', 'y')) }
   writeFileSync(join(orchestra.workspace, 'left'), '')
   await assert.rejects(start(1), /commit first/)
   assert.equal(started().length, 1)

@@ -149,6 +149,10 @@ else if (command === 'worktree rm') {
   const repo = git('-C', path, 'rev-parse', '--git-common-dir')
   git('--git-dir', repo, 'worktree', 'remove', '--force', path)
   if (args.includes('--delete-branch')) git('--git-dir', repo, 'branch', '-D', branch)
+  // Any worker not released before goes with it, and Orca no longer finds its terminal.
+  const swept = rows().filter((row) => row.workspace === 'repo::' + path && row.terminalState !== 'released')
+    .map((row) => [row.dispatchId, { terminal: null, observation: { status: 'missing' } }])
+  fs.writeFileSync(${JSON.stringify(shown)}, JSON.stringify({ ...read(${JSON.stringify(shown)}), ...Object.fromEntries(swept) }))
   ok({ removed: true })
 }
 else ok({})`
@@ -294,7 +298,21 @@ test('from two children to one pull request in my own repository', async () => {
   assert.equal(create?.[create.indexOf('--repo') + 1], 'me/app')
   assert.equal(create?.[create.indexOf('--base') + 1], 'trunk')
   assert.equal(git(mine, 'rev-parse', 'topic'), git(workspace, 'rev-parse', 'HEAD'))
+  // Only the end removes a workspace, as it closes the worker first.
+  assert.deepEqual(paths.map(existsSync), [true, true])
+  const { tidied } = await finishOrchestra(orchestra, report)
+  assert.deepEqual([tidied.failed, tidied.kept], [[], []])
   assert.deepEqual(paths.map(existsSync), [false, false])
+})
+
+test('work that runs alone is merged from its own workspace before the next one starts', async () => {
+  planFor(one('a', 'a'), { ...one('b', 'b'), after: ['a'] })
+  for (const id of ['a', 'b']) {
+    await startAndApprove(id)
+    assert.equal(existsSync(join(workspace, id)), false)
+    await mergeChildren(orchestra)
+  }
+  assert.ok(existsSync(join(child('b'), 'a')) && existsSync(join(workspace, 'b')))
 })
 
 test('a result whose checks fail is neither passed nor pushed, and keeps its workspaces', async () => {
@@ -334,12 +352,7 @@ test('nothing is sent to the original repository or to a base branch', async () 
 })
 
 test('a conflict stops with both sides intact and goes on once resolved', async () => {
-  await startTask(orchestra, task('a'))
-  await startTask(orchestra, task('b'))
-  commit(child('a'), 'x', 'a')
-  commit(child('b'), 'y', 'b')
-  await reviewTask(orchestra, task('a'), verdict('pass'))
-  await reviewTask(orchestra, task('b'), verdict('pass'))
+  await bothApproved()
   commit(workspace, 'y', 'mine')
   await assert.rejects(mergeChildren(orchestra), /b conflicts in: y/)
   await assert.rejects(mergeChildren(orchestra), NotNowError)
