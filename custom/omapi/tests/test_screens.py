@@ -118,6 +118,19 @@ class Screens(Case):
         self.manage("a", "b", "z", "c", "gone")
         self.assertEqual([p["path"] for p in store.projects_in_order()], ["/p/b", "/p/a", "/p/gone", "/p/z", "/p/c"])
 
+    def test_refused_order_makes_no_db_and_waits_for_no_writer(self):
+        self.manage("a")
+        refused = [str(self.project)], ["/p/a", "/p/a"]  # 폴더는 있지만 관리하지 않는 것, 같은 것을 두 번
+        for wrong in refused:
+            self.assertEqual(self.omapi("order", *wrong)[0], 2)
+        self.assertEqual([p.name for p in self.home.iterdir()], ["settings.json"])
+        with contextlib.closing(store.open_db()) as db:
+            db.execute("BEGIN IMMEDIATE")
+            for wrong in refused:
+                order = self.start("order", *wrong)
+                order.communicate(timeout=20)  # 잠금을 기다리면 60초가 걸린다
+                self.assertEqual(order.returncode, 2)
+
     def test_board_says_nothing_while_discussing(self):
         self.omapi("board", str(self.project), "비밀 본문", "--by", "app", "--title", "비밀 제목")
         with store.open_db() as db:

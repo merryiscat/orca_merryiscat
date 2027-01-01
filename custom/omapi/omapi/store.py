@@ -161,16 +161,23 @@ def _places(db: sqlite3.Connection) -> list[str]:
     return [r["path"] for r in db.execute("SELECT path FROM project_order ORDER BY position, path")]
 
 
+def _orderable(first: list[str]) -> dict[str, dict]:
+    """관리하는 프로젝트를 경로별로. 차례로 적을 수 없는 경로가 first에 있으면 ValueError."""
+    by = {p["path"]: p for p in projects()}
+    if strange := [path for path in first if path not in by]:
+        raise ValueError("관리하는 프로젝트가 아님: " + ", ".join(strange))
+    if len(set(first)) < len(first):
+        raise ValueError("같은 프로젝트를 두 번 적음")
+    return by
+
+
 def put_order(first: list[str]) -> list[dict]:
     """적은 경로를 그 차례로 앞에 두고, 적지 않은 프로젝트는 그 뒤에 지금 차례대로 둔다. 자리가 없던 프로젝트는 맨 뒤 자리를
     받고, 관리하지 않는 프로젝트의 자리는 비워 둔다."""
+    _orderable(first)  # 거절할 것은 DB를 만들거나 쓰기 잠금을 기다리기 전에 거절한다
     with contextlib.closing(open_db()) as db, db:
         db.execute("BEGIN IMMEDIATE")  # 프로젝트와 자리를 읽고 적는 사이에 다른 쓰기가 끼지 않게
-        by = {p["path"]: p for p in projects()}
-        if strange := [path for path in first if path not in by]:
-            raise ValueError("관리하는 프로젝트가 아님: " + ", ".join(strange))
-        if len(set(first)) < len(first):
-            raise ValueError("같은 프로젝트를 두 번 적음")
+        by = _orderable(first)
         places = _places(db)
         places += [path for path in by if path not in places]
         new = first + [path for path in places if path in by and path not in first]
