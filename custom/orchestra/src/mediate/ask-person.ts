@@ -141,7 +141,7 @@ export async function blockAnswer(
   })
   if (message) {
     // Without this Orca tells the worker to decide by itself once the conductor's turn ends.
-    await tellWaiting(orchestra.run, dispatch, message)
+    await tellWaiting(orchestra.run, dispatch, message, 'person')
   }
   return ask
 }

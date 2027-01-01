@@ -23,9 +23,9 @@
 
 ## `orchestra plan [계획 파일]` - 계획을 검사하고 저장한다
 
-- 넣는 것: JSON `{ "goal", "criteria": [글], "tasks": [작업] }`. 셋 다 비울 수 없다. 오르카 워크스페이스 안에서 실행한다. 작업의 칸은 다음과 같고, 다른 칸이 있으면 거절한다.
+- 넣는 것: JSON `{ "goal", "criteria": [글], "checks": [명령], "tasks": [작업] }`. 넷 다 비울 수 없다. `checks`는 합친 결과에 돌릴 명령이다. `request`(첫 글의 요청 번호)는 안 적어도 된다. 오르카 워크스페이스 안에서 실행한다. 작업의 칸은 다음과 같고, 다른 칸이 있으면 거절한다.
   - 필수: `id`(소문자·숫자·`-`, `-`로 시작할 수 없고 31자까지), `title`, `goal`, `instructions`, `verify`, `scope`(저장소 안 경로 목록, `review`·`judge`만 비워도 됨), `after`(먼저 끝나야 할 작업의 `id` 목록), `guess`(`easy`·`normal`·`hard`)
-  - 선택: `kind`(`work`가 기본, `integrate`·`review`·`judge`), `notes`, `seniorModel`(`fable`·`gpt-6.3-astra`, `work`에는 못 씀), `repo`, `workspace`
+  - 선택: `kind`(`work`가 기본, `integrate`·`review`·`judge`), `notes`, `seniorModel`(`fable`·`gpt-6.3-astra`, `work`에는 못 씀), `repo`, `workspace`, `product`(따로 받아들일 일의 묶음 이름), `tryWith`(같은 일을 시도할 모델 둘 이상, `work`에만 씀), `checks`(그 작업만 볼 때 돌릴 명령), `approved`(`request`의 글에서 그대로 옮긴 허락 문장)
 - 나오는 것: `orchestra`(오케스트라 번호), `run`(오르카 Run 번호), `tasks`. 작업마다 `start`(`start`에 넣을 값), `where`(`current`는 지휘자 워크스페이스, `new-child`는 새로 만들어 지휘자 워크스페이스에 합치는 것, `new-top-level`은 새로 만들어 합치지 않고 따로 PR을 여는 것, 또는 적은 `workspace`), `after`, `alongside`(동시에 돌 수 있는 작업)가 있다.
 - 끝난 번호: 1 워크스페이스를 찾지 못했거나 Run을 만들지 못함. 2 읽지 못했거나, JSON이 아니거나, 계획에 문제가 있음(한 줄에 하나씩 나온다. 동시에 돌 수 있고 `repo`가 같은(둘 다 안 적은 것 포함) 작업끼리 `scope`가 겹치거나, 비밀 값이 든 것도 문제다). 4 계획을 저장하지 못함.
 
