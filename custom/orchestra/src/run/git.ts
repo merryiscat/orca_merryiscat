@@ -25,7 +25,8 @@ export async function gitSucceeds(cwd: string, ...args: string[]): Promise<boole
 }
 
 export async function isClean(cwd: string): Promise<boolean> {
-  return (await git(cwd, 'status', '--porcelain')) === ''
+  // Named outright: a person's git settings can leave new files out of the status.
+  return (await git(cwd, 'status', '--porcelain', '--untracked-files=normal')) === ''
 }
 
 export async function headCommit(cwd: string): Promise<string> {

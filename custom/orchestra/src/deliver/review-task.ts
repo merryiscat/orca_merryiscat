@@ -20,7 +20,9 @@ import { BadInputError, NotNowError } from '../errors.ts'
 
 async function changedOutside(task: PlanTask, workspace: string, child: string): Promise<string[]> {
   const base = await git(child, 'merge-base', 'HEAD', await headCommit(workspace))
-  const files = (await git(child, 'diff', '--name-only', base, 'HEAD')).split('\n').filter(Boolean)
+  // Without -z git writes names that are not ASCII as quoted octal.
+  const diff = await git(child, 'diff', '--name-only', '-z', base, 'HEAD')
+  const files = diff.split('\0').filter(Boolean)
   return files.filter((file) => sharedScopes(task.scope, [file]).length === 0)
 }
 

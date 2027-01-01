@@ -249,7 +249,7 @@ beforeEach(() => {
     checks: ['test ! -e broken'],
     tasks: [
       { ...one('a', 'x'), checks: ['test -e x'] },
-      one('b', 'y'),
+      { ...one('b', 'y'), scope: ['y', '안내.md'] },
       { ...one('look', 'z'), kind: 'review', scope: [], after: ['a', 'b'] }
     ]
   })
@@ -280,10 +280,10 @@ test('from two children to one pull request in my own repository', async () => {
   await reviewTask(orchestra, task('a'), verdict('pass'))
   await assert.rejects(mergeChildren(orchestra), /not approved yet: b/)
   assert.equal(existsSync(join(workspace, 'x')), false)
-  commit(child('b'), 'y', 'b')
+  commit(child('b'), '안내.md', 'b')
   await reviewTask(orchestra, task('b'), verdict('pass'))
   await mergeChildren(orchestra)
-  assert.ok(existsSync(join(workspace, 'x')) && existsSync(join(workspace, 'y')))
+  assert.ok(existsSync(join(workspace, 'x')) && existsSync(join(workspace, '안내.md')))
 
   await assert.rejects(openPullRequest(orchestra, MAIN_UNIT, words), RefusedError)
   await bothFinals()
@@ -363,8 +363,8 @@ test('failing checks and files outside the task outrank a "pass"', async () => {
   commit(child('a'), 'elsewhere', '')
   await reviewTask(orchestra, task('a'), verdict('pass'))
   assert.equal(ofKind(readDecisions(orchestra.id), 'result').length, 0)
-  const [sent] = called('orchestration send')
-  assert.ok(sent)
+  assert.ok(called('orchestration send')[0])
+  git(workspace, 'config', 'status.showUntrackedFiles', 'no')
   writeFileSync(join(child('b'), 'y'), 'not committed')
   await assert.rejects(reviewTask(orchestra, task('b'), verdict('pass')), NotNowError)
 })
