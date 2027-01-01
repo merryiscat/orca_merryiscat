@@ -184,6 +184,7 @@ export async function startTask(orchestra: Orchestra, task: PlanTask): Promise<D
         kind: task.kind,
         guess: task.guess,
         seniorModel: task.seniorModel,
+        followsGuess: task.reviews !== undefined,
         summary: { goal, scope, verify, notes }
       },
       loadJevSettings(),
@@ -209,7 +210,8 @@ export async function startTask(orchestra: Orchestra, task: PlanTask): Promise<D
     brief: workerBrief(orchestra.plan, task, {
       ownWorkspace: where !== 'current' && where !== HERE_NAME,
       sources,
-      earlier: retry ? await earlierAttempt(orchestra, records, task, where) : null
+      // A review leaves nothing behind, and its instructions are written anew.
+      earlier: retry && !task.reviews ? await earlierAttempt(orchestra, records, task, where) : null
     }),
     decision,
     where,

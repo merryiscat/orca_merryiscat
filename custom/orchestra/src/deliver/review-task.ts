@@ -4,8 +4,8 @@ import { judgeSameFinding, type SameJudgement } from '../mediate/scope-judgement
 import type { PlanTask } from '../plan/plan.ts'
 import { sharedScopes } from '../plan/scope-overlap.ts'
 import {
-  appendDecision,
   currentDispatch,
+  isPassed,
   lastOf,
   readDecisions,
   workspacePath
@@ -15,7 +15,8 @@ import { appendReview, readReviews, reviewsOf, VERDICTS } from '../records/revie
 import { git, headCommit, isClean, rawGit } from '../run/git.ts'
 import { describeFailures, runChecks } from '../run/run-checks.ts'
 import { recordResult } from '../run/start-task.ts'
-import { sendToWorker } from '../run/worker-mail.ts'
+import { requireAsked } from './reviewer.ts'
+import { sendBack } from './send-findings.ts'
 import { BadInputError, NotNowError } from '../errors.ts'
 
 async function changedOutside(task: PlanTask, workspace: string, child: string): Promise<string[]> {
@@ -26,17 +27,20 @@ async function changedOutside(task: PlanTask, workspace: string, child: string):
   return files.filter((file) => sharedScopes(task.scope, [file]).length === 0)
 }
 
-function findingsText(findings: readonly string[]): string {
-  return [
-    '검토에서 고칠 것이 나왔다. 고치고 확인 방법을 다시 돌린 뒤 보고한다. 지적이 틀렸다고 보면 고치지 말고 근거를 보고한다.',
-    ...findings.map((finding) => `- ${finding}`)
-  ].join('\n')
-}
+/** What a reviewer tells the conductor to do next. */
+const REPORTS = {
+  pass: 'report pass',
+  fix: 'report fix; the conductor runs send-findings',
+  user: 'report user, and in one line what the person has to decide',
+  again: 'report that the same finding came twice; the conductor starts the task again'
+} as const
 
+/** `caller` is the review task that runs this, null for the conductor. */
 export async function reviewTask(
   orchestra: Orchestra,
   task: PlanTask,
-  input: Fields
+  input: Fields,
+  caller: string | null = null
 ): Promise<unknown> {
   const asked = input.oneOf('verdict', VERDICTS)
   const findings = input.list('findings')
@@ -46,12 +50,17 @@ export async function reviewTask(
   }
   const records = readDecisions(orchestra.id)
   const started = lastOf(records, task.id, 'started')
-  const dispatch = currentDispatch(records, task.id)
   const path = workspacePath(records, task.id)
-  if (!started || !dispatch || !path) {
+  if (!started || !currentDispatch(records, task.id) || !path) {
     throw new NotNowError(`${task.id} has not started`)
   }
   const away = path !== orchestra.workspace
+  if (caller !== null) {
+    requireAsked(orchestra, caller, { task: task.id }, away ? await headCommit(path) : null)
+    if (isPassed(records, task.id)) {
+      throw new NotNowError(`${task.id} has passed already`)
+    }
+  }
   if (away && asked === 'pass' && !(await isClean(path))) {
     throw new NotNowError(`${task.id} left uncommitted changes in ${path}`)
   }
@@ -85,7 +94,7 @@ export async function reviewTask(
     kind: 'review',
     orchestra: orchestra.id,
     task: task.id,
-    by: input.optional('by') ?? 'fable',
+    by: caller ?? input.optional('by') ?? 'fable',
     verdict,
     findings: found,
     evidence,
@@ -95,23 +104,22 @@ export async function reviewTask(
   })
   if (verdict === 'pass') {
     recordResult(orchestra, task.id, 'succeeded', null)
+  } else if (repeats?.same) {
+    recordResult(orchestra, task.id, 'rejected', 'same finding twice')
+  }
+  if (caller !== null) {
+    recordResult(orchestra, caller, 'succeeded', null)
+    return { verdict, findings: found, next: REPORTS[repeats?.same ? 'again' : verdict] }
+  }
+  if (verdict === 'pass') {
     return { verdict, next: away ? 'merge once the others alongside are done' : 'commit' }
   }
   if (verdict === 'user') {
     return { verdict, findings: found, next: 'ask' }
   }
   if (repeats?.same) {
-    recordResult(orchestra, task.id, 'rejected', 'same finding twice')
     return { verdict, findings: found, next: 'start again; a stronger model takes over' }
   }
-  const next = await sendToWorker(orchestra.run, dispatch, '검토: 고칠 것', findingsText(found))
-  appendDecision({
-    kind: 'follow_up',
-    orchestra: orchestra.id,
-    task: task.id,
-    dispatch: next,
-    before: dispatch,
-    why: 'review'
-  })
-  return { verdict, findings: found, sent: next, next: 'wait for its report, then review again' }
+  const sent = await sendBack(orchestra, task.id, found)
+  return { verdict, findings: found, sent, next: 'wait for its report, then review again' }
 }

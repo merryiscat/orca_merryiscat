@@ -30,7 +30,7 @@ export type Assignment = {
   agent: 'claude' | 'codex'
   model: Model
   effort: Effort
-  /** null for work that is never graded (integration, review, judging). */
+  /** null for work that is never graded (integration, judging, a review the plan wrote). */
   tier: Tier | null
   review: boolean
   why: string[]
@@ -121,6 +121,15 @@ export function assignFromGuess(guess: Tier, models: TierModels = DEFAULT_MODELS
     review: false,
     why: ['judgement_failed']
   }
+}
+
+/** A review is as hard as the work it looks at. */
+export function assignReview(tier: Tier, models: TierModels = DEFAULT_MODELS): Assignment {
+  return { ...assignFromGuess(tier, models), why: ['tier_of_reviewed'] }
+}
+
+export function highestTier(tiers: readonly Tier[]): Tier {
+  return TIERS.findLast((tier) => tiers.includes(tier)) ?? 'normal'
 }
 
 export function assignSenior(model: SeniorModel = 'fable'): Assignment {

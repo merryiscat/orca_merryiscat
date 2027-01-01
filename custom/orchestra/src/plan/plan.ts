@@ -4,6 +4,7 @@ import type { Model, SeniorModel, TaskKind, Tier } from '../rules/assignment.ts'
 import { isRecord, readTasks } from './read-tasks.ts'
 import { sharedScopes } from './scope-overlap.ts'
 
+export type ReviewTarget = { task: string } | { unit: string }
 export type PlanTask = {
   id: string
   title: string
@@ -27,6 +28,8 @@ export type PlanTask = {
   /** Set on each attempt when several models try the same task. */
   rival?: string
   model?: Model
+  /** Set by the orchestra on a review it made: the task, or the pull request, it judges. */
+  reviews?: ReviewTarget
   /** The person's own words ordering a delete, deploy, payment or secret; checked against the request. */
   approved?: string
 }

@@ -8,9 +8,9 @@ import {
   lastOf,
   ofTask,
   pickedOf,
+  PROGRESS,
   readDecisions,
   workspacePath,
-  type DecisionKind,
   type DecisionRecord
 } from '../records/decisions.ts'
 import type { Orchestra } from '../records/orchestras.ts'
@@ -19,14 +19,6 @@ import { describeFailures, runChecks } from '../run/run-checks.ts'
 import { isIn } from '../run/start-task.ts'
 
 type Records = readonly DecisionRecord[]
-
-const PROGRESS: readonly DecisionKind[] = [
-  'assign',
-  'started',
-  'start_failed',
-  'follow_up',
-  'result'
-]
 
 function isReady(orchestra: Orchestra, records: Records, { after }: PlanTask): boolean {
   return after.every((id) => isIn(orchestra, records, id))

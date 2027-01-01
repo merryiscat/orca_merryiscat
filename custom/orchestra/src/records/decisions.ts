@@ -45,6 +45,8 @@ export type DecisionRecord = Stamped &
         reason: string | null
         seconds: number
       })
+    /** `task` is the reviewer. Its verdict counts only while the work still stands at this commit. */
+    | (OfTask & { kind: 'review_asked'; commit: string | null })
     | (OfTask & { kind: 'unplanned'; dispatch: string; workspace: string | null })
     | (OfTask & { kind: 'picked'; reason: string })
     | (OfTask & { kind: 'dropped'; reason: string })
@@ -69,6 +71,14 @@ export type DecisionRecord = Stamped &
       })
   )
 export type DecisionKind = DecisionRecord['kind']
+/** What moves a task along, as opposed to what is noted about it. */
+export const PROGRESS: readonly DecisionKind[] = [
+  'assign',
+  'started',
+  'start_failed',
+  'follow_up',
+  'result'
+]
 export type DecisionOf<K extends DecisionKind> = Extract<DecisionRecord, { kind: K }>
 
 export function appendDecision<R extends Unstamped<DecisionRecord>>(entry: R): R & Stamped {
