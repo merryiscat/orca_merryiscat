@@ -95,17 +95,35 @@ function reasonOf(error: unknown): string {
   return (error instanceof Error ? error.message : 'unknown').slice(0, 500)
 }
 
-function isUnfinished(records: Records, task: string): boolean {
-  return !isPassed(records, task) && ofTask(records, task).at(-1)?.kind !== 'dropped'
+/** Another attempt at the same work was picked, and this one was not taken up again since. */
+function isPassedOver({ plan }: Orchestra, records: Records, task: string): boolean {
+  const rival = plan.tasks.find(({ id }) => id === task)?.rival
+  const attempts = plan.tasks.filter((one) => rival && one.rival === rival).map(({ id }) => id)
+  const at = records.findLastIndex((one) => one.kind === 'picked' && attempts.includes(one.task))
+  const picked = records[at]
+  const since = ofTask(records.slice(at + 1), task)
+  return (
+    picked?.kind === 'picked' &&
+    picked.task !== task &&
+    !since.some(({ kind }) => kind === 'assign' || kind === 'follow_up')
+  )
+}
+
+function isUnfinished(orchestra: Orchestra, records: Records, task: string): boolean {
+  return (
+    !isPassed(records, task) &&
+    ofTask(records, task).at(-1)?.kind !== 'dropped' &&
+    !isPassedOver(orchestra, records, task)
+  )
 }
 
 /** Tasks begun or sent back since the last report and not over yet: their workers still work. */
-function openTasks(records: Records): Set<string> {
+function openTasks(orchestra: Orchestra, records: Records): Set<string> {
   const since = records.slice(records.findLastIndex(({ kind }) => kind === 'done') + 1)
   const begun = since.flatMap((record) =>
     record.kind === 'assign' || record.kind === 'follow_up' ? record.task : []
   )
-  return new Set(begun.filter((task) => isUnfinished(records, task)))
+  return new Set(begun.filter((task) => isUnfinished(orchestra, records, task)))
 }
 
 /** Returns null only when Orca says it knows no such workspace; any other failure is thrown. */
@@ -128,7 +146,7 @@ async function workspacesInUse(
 ): Promise<Map<string, string>> {
   const inUse = new Map<string, string>()
   const add = (workspace: string, task: string): unknown =>
-    isUnfinished(records, task) &&
+    isUnfinished(orchestra, records, task) &&
     inUse.set(folderOf(workspace), `${task} uses it and is not finished`)
   for (const { task, used } of ofKind(records, 'started')) {
     if (used.workspace) {
@@ -136,7 +154,7 @@ async function workspacesInUse(
     }
   }
   for (const { id, workspace } of orchestra.plan.tasks) {
-    if (workspace && workspace !== HERE_NAME && isUnfinished(records, id)) {
+    if (workspace && workspace !== HERE_NAME && isUnfinished(orchestra, records, id)) {
       // A plan may name it in any way Orca understands.
       const worktree = await showWorkspace(workspace)
       if (worktree) {
@@ -290,8 +308,8 @@ async function pullRequestOf(path: string, url: string): Promise<Record<string, 
   return isRecord(reply) ? reply : {}
 }
 
-/** Why this folder is not, or may not stay, exactly the approved commit. */
-async function changedSince(found: Found, commit: string): Promise<string | null> {
+/** Why this folder is not, or may not stay, exactly the approved commit; null is any on a branch. */
+async function changedSince(found: Found, commit: string | null): Promise<string | null> {
   const { path, selector } = found
   const gitDir = await git(path, 'rev-parse', '--absolute-git-dir')
   if (!(await isSameCheckout(found, gitDir))) {
@@ -300,7 +318,7 @@ async function changedSince(found: Found, commit: string): Promise<string | null
   if ((await git(path, 'branch', '--show-current')) === '') {
     return 'it is not on a branch'
   }
-  if ((await headCommit(path)) !== commit) {
+  if (commit !== null && (await headCommit(path)) !== commit) {
     return 'its last commit is not the one that passed review'
   }
   // Named outright: a person's git settings can leave new files out of the status.
@@ -377,6 +395,10 @@ async function reasonToKeep(
   found: Found
 ): Promise<string | null> {
   const { path, task } = found
+  if (isPassedOver(orchestra, records, task)) {
+    // Its branch stays, so nothing it committed has to be approved or merged.
+    return changedSince(found, null)
+  }
   const review = reviewsOf(readReviews(orchestra.id), 'review').findLast((r) => r.task === task)
   const commit = review?.verdict === 'pass' && isPassed(records, task) ? review.commit : null
   if (commit === null) {
@@ -391,8 +413,13 @@ async function reasonToKeep(
 }
 
 /** Never forced: Orca refuses again whatever changed since the check. */
-async function removeWorkspace({ path, selector }: Found, tidied: Tidied): Promise<void> {
-  const reply = await orca(['worktree', 'rm', '--worktree', selector, '--delete-branch'])
+async function removeWorkspace(
+  { path, selector }: Found,
+  keepsBranch: boolean,
+  tidied: Tidied
+): Promise<void> {
+  const branchToo = keepsBranch ? [] : ['--delete-branch']
+  const reply = await orca(['worktree', 'rm', '--worktree', selector, ...branchToo])
   if (reply.removing === true) {
     tidied.removing.push(path)
   } else if (reply.removed === true) {
@@ -413,7 +440,7 @@ async function closeWorkers(
   made: ReadonlyMap<string, Made>,
   tidied: Tidied
 ): Promise<Map<string, string>> {
-  const open = openTasks(records)
+  const open = openTasks(orchestra, records)
   const tasks = new Map(
     records.flatMap((record): [string, string][] =>
       record.kind === 'started' || record.kind === 'follow_up'
@@ -518,7 +545,7 @@ async function settleWorkspace(
   const found = { ...made, path, selector, createdAt: Number(createdAt) }
   const why = await reasonToKeep(orchestra, records, found)
   if (why === null) {
-    await removeWorkspace(found, tidied)
+    await removeWorkspace(found, isPassedOver(orchestra, records, made.task), tidied)
   }
   return why
 }

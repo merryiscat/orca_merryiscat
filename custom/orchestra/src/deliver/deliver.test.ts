@@ -186,18 +186,13 @@ const called = (name: string): string[][] =>
     .filter(Boolean)
     .map((line): string[] => JSON.parse(line))
     .filter(([program, first, second]) => [program, `${first} ${second}`].includes(name))
+const JUDGED = ['verdict', 'findings', 'evidence', 'by']
 const verdict = (value: string, ...findings: string[]): Fields =>
-  new Fields({ verdict: value, findings, evidence: '돌려 봄' }, [
-    'verdict',
-    'findings',
-    'evidence',
-    'by'
-  ])
-const final = (by: string, value = 'pass'): Fields =>
-  new Fields(
-    { by, verdict: value, findings: value === 'pass' ? [] : ['고칠 것'], evidence: '봄' },
-    ['verdict', 'findings', 'evidence', 'by']
-  )
+  new Fields({ verdict: value, findings, evidence: '돌려 봄' }, JUDGED)
+const final = (by: string, value = 'pass'): Fields => {
+  const findings = value === 'pass' ? [] : ['고칠 것']
+  return new Fields({ by, verdict: value, findings, evidence: '봄' }, JUDGED)
+}
 const words = new Fields({ title: '제목', body: '내용' }, ['title', 'body'])
 
 let round = 0
@@ -396,6 +391,9 @@ const report = new Fields({ summary: '끝', checked: ['봄'], left: '남음' }, 
   'checked',
   'left'
 ])
+/** Which of these workspaces are still there, given where each was. */
+const standing = (names: string[], paths: string[]): string[] =>
+  names.filter((_, i) => existsSync(paths[i]!))
 const head = (cwd: string): string => git(cwd, 'rev-parse', 'HEAD')
 const only = (names: string[]): Orchestra => ({
   ...orchestra,
@@ -445,14 +443,8 @@ test('the end removes only what it made, exactly as approved and recorded as mer
   const names = [...merged, 'unrecorded', 'there']
   await startAndApprove(...names)
   await mergeChildren(only(merged))
-  appendDecision({
-    kind: 'merged',
-    orchestra: orchestra.id,
-    tasks: ['there'],
-    commit: head(earlier),
-    checks: [],
-    ok: true
-  })
+  const record = { orchestra: orchestra.id, tasks: ['there'], commit: head(earlier) }
+  appendDecision({ kind: 'merged', ...record, checks: [], ok: true })
   const paths = names.map(child)
   // Where the conductor's folder stands now proves nothing either way.
   git(workspace, 'checkout', '-q', '-b', 'aside', 'trunk')
@@ -487,11 +479,29 @@ test('the end removes only what it made, exactly as approved and recorded as mer
   }
 
   await finishOrchestra(orchestra, report)
-  assert.deepEqual(
-    names.filter((_, i) => !existsSync(paths[i]!)),
-    ['merged']
-  )
+  assert.deepEqual(standing(names, paths), names.slice(1))
   assert.ok(existsSync(workspace))
+})
+
+test('an attempt passed over loses its workspace but not its branch, and only once one is picked', async () => {
+  const models = ['sonnet', 'opus', 'fable']
+  planFor(...['a', 'b'].map((id) => ({ ...one(id, id), tryWith: models })))
+  const names = ['a-1', 'a-2', 'a-3', 'b-1', 'b-2']
+  for (const id of names) {
+    await startTask(orchestra, task(id))
+    commit(child(id), id.slice(0, 1), id)
+  }
+  await reviewTask(orchestra, task('a-1'), verdict('pass'))
+  recordResult(orchestra, 'a-2', 'failed', '막힘')
+  recordResult(orchestra, 'b-1', 'failed', '막힘')
+  appendDecision({ kind: 'picked', orchestra: orchestra.id, task: 'a-1', reason: '나음' })
+  await mergeChildren(orchestra)
+  writeFileSync(join(child('a-3'), 'new'), 'not committed')
+  const paths = names.map(child)
+  const [branch, tip] = [git(child('a-2'), 'branch', '--show-current'), head(child('a-2'))]
+  await finishOrchestra(orchestra, report)
+  assert.deepEqual(standing(names, paths), ['a-3', 'b-1', 'b-2'])
+  assert.equal(git(workspace, 'rev-parse', branch), tip)
 })
 
 test('separate work stays until its pull request is merged and nobody touches it meanwhile', async () => {
@@ -545,15 +555,8 @@ test('separate work stays until its pull request is merged and nobody touches it
   const late = ['-C', solo, 'commit', '-q', '--allow-empty', '-m', 'late']
   assert.ok(await tidyWhile('MERGED', approved, `execFileSync('git', ${JSON.stringify(late)})`))
   git(solo, 'reset', '-q', '--hard', approved)
-  const [before, dispatch] = ['ctx_before', 'ctx_again']
-  appendDecision({
-    kind: 'follow_up',
-    orchestra: id,
-    task: 'solo',
-    dispatch,
-    before,
-    why: 'change'
-  })
+  const again = { task: 'solo', dispatch: 'ctx_again', before: 'ctx_before', why: 'change' }
+  appendDecision({ kind: 'follow_up', orchestra: id, ...again })
   assert.ok(await tidyWhile('MERGED', approved))
   await reviewTask(orchestra, task('solo'), verdict('pass'))
   assert.equal(await tidyWhile('MERGED', approved), false)
@@ -723,10 +726,7 @@ test('a worker Orca calls over is closed only while its agent rests and nothing 
   // Newest first, as Orca lists them. One that handed its terminal on has nothing of its own to close.
   const closed = ['look', 'followed', 'chatted', 'started', 'rests']
   assert.deepEqual(tidied.stopped, closed)
-  assert.deepEqual(
-    names.filter((_, i) => existsSync(paths[i]!)),
-    busy
-  )
+  assert.deepEqual(standing(names, paths), busy)
   assert.deepEqual(
     tidied.failed.map((one) => one.task),
     ['ponders', ...busy.toReversed()]
@@ -746,10 +746,7 @@ test('a worker Orca calls over is closed only while its agent rests and nothing 
   writeFileSync(agents, JSON.stringify([agentOf('asks', 'done')]))
   writeFileSync(terminals, listing([terminalOf('asks')]))
   await tidyOrchestra(orchestra)
-  assert.deepEqual(
-    names.filter((_, i) => existsSync(paths[i]!)),
-    ['unfound']
-  )
+  assert.deepEqual(standing(names, paths), ['unfound'])
 })
 
 test('a worker the records do not name is neither closed nor swept away', async () => {
