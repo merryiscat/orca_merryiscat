@@ -61,9 +61,11 @@ export function useProjectOrder<T extends { path: string }>(
   projects: readonly T[]
   paths: string[]
   moveBy: (path: string, step: number) => void
+  onDragStart: () => void
   onDragEnd: (event: DragEndEvent) => void
 } {
   const [move, setMove] = useState<Move | null>(null)
+  const dragTarget = useRef<RuntimeClientTarget | null>(null)
   const lastMove = useRef<Move | null>(null)
   const lastListed = useRef(listed)
   useLayoutEffect(() => {
@@ -115,8 +117,12 @@ export function useProjectOrder<T extends { path: string }>(
     projects,
     paths,
     moveBy: (path, step) => moveTo(paths.indexOf(path), paths.indexOf(path) + step),
+    onDragStart: () => {
+      dragTarget.current = target
+    },
     onDragEnd: ({ active, over }) => {
-      if (over) {
+      // A row picked up on one host must not reorder the host switched to mid-drag.
+      if (over && dragTarget.current === target) {
         moveTo(paths.indexOf(String(active.id)), paths.indexOf(String(over.id)))
       }
     }

@@ -103,7 +103,11 @@ export function OmapiProjectList({
   const listed = contentTarget === target ? content?.projects : undefined
   useEffect(() => subscribeManagedProjects(reload), [reload])
   const colors = listed ? projectColors(listed) : null
-  const { projects, paths, moveBy, onDragEnd } = useProjectOrder(target, listed, reload)
+  const { projects, paths, moveBy, onDragStart, onDragEnd } = useProjectOrder(
+    target,
+    listed,
+    reload
+  )
   const sensors = useProjectDragSensors()
   const addLabel = t('custom.omapi.addProject', 'Add project')
   return (
@@ -140,6 +144,7 @@ export function OmapiProjectList({
         sensors={sensors}
         modifiers={PROJECT_DRAG_MODIFIERS}
         collisionDetection={closestCenter}
+        onDragStart={onDragStart}
         onDragEnd={onDragEnd}
       >
         <SortableContext items={paths} strategy={verticalListSortingStrategy}>
