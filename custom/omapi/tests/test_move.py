@@ -67,7 +67,9 @@ class Move(Case):
         doc = store.omapi_dir() / "lab" / "skills.md"
         doc.write_text("# 고친 문서\n", encoding="utf-8")
         store.update_json("settings.json", {}, lambda s: {**s, "wbs": {"daily": 7}})
+        order = [p["path"] for p in store.put_order(["/projects/path2"])]
         self.move(True)
+        self.assertEqual(([p["path"] for p in store.projects_in_order()], order), (order, ["/projects/path2", "/projects/path1"]))
         with contextlib.closing(store.open_db()) as db:
             self.assertEqual([r[0] for r in db.execute("SELECT body FROM posts ORDER BY id DESC LIMIT 1")], ["새 글"])
         self.assertEqual(doc.read_text(encoding="utf-8"), "# 고친 문서\n")

@@ -1,5 +1,6 @@
 """기록을 잃거나 깨뜨리는 일: 동시에 쓰기, 도중에 꺼짐, 사람이 적은 줄, 모양이 깨진 WBS."""
 
+import contextlib
 import signal
 import time
 import unittest
@@ -7,7 +8,7 @@ from unittest import mock
 
 from support import STATE, Case, wbs_page, wbs_row
 
-from omapi import paths
+from omapi import paths, store
 from omapi.records import journal
 from omapi.records.lock import file_lock
 
@@ -95,6 +96,21 @@ class Records(Case):
         self.omapi("state", str(self.project), f"토큰은 {token} 이고 password='{word}'")
         self.assertNotIn(token, self.state())
         self.assertNotIn(word, self.state())
+
+    def test_db_from_before_the_order_keeps_its_rows_and_starts_from_the_shown_order(self):
+        def rows() -> list[str]:
+            with contextlib.closing(store.open_db()) as db:
+                return [line for line in db.iterdump() if "project_order" not in line]
+
+        with contextlib.closing(store.open_db()) as db, db:
+            db.executemany("INSERT INTO projects VALUES (?, ?, ?)", [("/p/b", "b", 1), ("/p/a", "A", 1), ("/p/off", "0", 0),
+                                                                    ("/p/c", "c", 1)])
+            db.execute("INSERT INTO done VALUES ('op', '/p/a', '봇', '한 일', '', '2026-12-31 10:00:00')")
+        before = rows()
+        self.assertEqual([p["path"] for p in self.omapi("read", "projects")[1]["projects"]], ["/p/a", "/p/b", "/p/c"])
+        store.update_json("settings.json", {}, lambda s: {**s, "projects": [{"path": "/p/0", "name": "0", "managed": True}]})
+        self.assertEqual([p["path"] for p in self.omapi("read", "projects")[1]["projects"]], ["/p/a", "/p/b", "/p/c", "/p/0"])
+        self.assertEqual(rows(), before)
 
 
 if __name__ == "__main__":

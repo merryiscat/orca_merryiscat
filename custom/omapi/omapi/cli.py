@@ -266,6 +266,11 @@ def cmd_drawing(a) -> tuple[int, dict]:
     return 0, drawings.save(a.id, a.version, _given_json({})) if a.what == "save" else drawings.export(a.id, _given_json({}))
 
 
+def cmd_order(a) -> tuple[int, dict]:
+    got = store.put_order([projects.resolve(p) for p in a.projects])
+    return 0, {"written": ["project_order"], "order": [p["path"] for p in got]}
+
+
 def cmd_cards(a) -> tuple[int, dict]:
     project = projects.resolve(a.project)
     if not a.close:
@@ -392,6 +397,8 @@ def _parser() -> argparse.ArgumentParser:
     p.add_argument("--version", type=int, default=0)
     p.add_argument("--title")
     p.add_argument("--project")
+    p = add("order", cmd_order, "프로젝트 목록의 차례 적기. 적지 않은 프로젝트는 그 뒤에 지금 차례대로 남음")
+    p.add_argument("projects", nargs="+", metavar="project")
     p = add("cards", cmd_cards, "ohmyPM에 열려 있는 카드와 결정. 봇 항목으로 옮긴 것을 적음")
     p.add_argument("project")
     p.add_argument("--close", help="card:번호나 decision:번호")
