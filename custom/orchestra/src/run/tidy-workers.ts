@@ -43,13 +43,13 @@ type Settled = {
   mayAsk: boolean
 }
 export type Tidied = {
-  /** Tasks whose agents this closed. */
+  /** Tasks whose agents this closed, with none left open. */
   stopped: string[]
   removed: { workspace: string; branch: string }[]
   /** Orca took these on but had not finished when it answered. */
   removing: string[]
   kept: { workspace: string; why: string }[]
-  /** Agents that are still open. */
+  /** Tasks with an agent that is still open, even if this closed another of theirs. */
   failed: { task: string; why: string }[]
   /** What cut it short. Everything above still happened. */
   error?: string
@@ -422,12 +422,16 @@ async function closeWorkers(
     )
   )
   const held = new Map<string, string>()
-  const leave = (task: string, workspace: string, why: string): void => {
-    held.set(folderOf(workspace), why)
-    // A task that was started again has more than one worker.
+  const closedTasks = new Set<string>()
+  // A task that was started again has more than one worker.
+  const fail = (task: string, why: string): void => {
     if (!tidied.failed.some((one) => one.task === task)) {
       tidied.failed.push({ task, why })
     }
+  }
+  const leave = (task: string, workspace: string, why: string): void => {
+    held.set(folderOf(workspace), why)
+    fail(task, why)
   }
   const settled: Settled[] = []
   for (const row of await workersOf(orchestra.run)) {
@@ -469,18 +473,20 @@ async function closeWorkers(
       closed: false,
       why: reasonOf(error)
     }))
-    if (closed && !tidied.stopped.includes(task)) {
-      tidied.stopped.push(task)
+    if (closed) {
+      closedTasks.add(task)
     }
     if (why === null) {
       continue
     }
-    tidied.failed.push({ task, why })
+    fail(task, why)
     // Any other agent is left to Orca, which removes nothing under one it cannot prove gone.
     if (HELD.test(why)) {
       held.set(folderOf(workspace), 'the person keeps its agent open')
     }
   }
+  const failed = new Set(tidied.failed.map(({ task }) => task))
+  tidied.stopped.push(...[...closedTasks].filter((task) => !failed.has(task)))
   return held
 }
 
