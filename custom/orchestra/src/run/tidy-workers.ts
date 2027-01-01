@@ -33,7 +33,9 @@ type Settled = {
   pane: string
   /** Its own terminal and the setup's. A startup tab is not one: the person may be using it. */
   beside: string[]
-  /** It never had a terminal, or its chat ended, or a follow-up has its terminal now. */
+  /** A follow-up has its terminal now, so nothing is left that is its own to close. */
+  handedOn: boolean
+  /** It never had a terminal, or its chat ended. */
   gone: boolean
   /** Orca did not find its terminal: ended, or only not read this time. */
   lost: boolean
@@ -184,8 +186,6 @@ async function showSettled(id: string, task: string, workspace: string): Promise
   ])
   const effects = isRecord(worker) && Array.isArray(worker.effects) ? worker.effects : []
   const { status, agentWait } = isRecord(observation) ? observation : {}
-  // Its release closes nothing then, and the follow-up's own row decides.
-  const handedOn = typeof handedOnTo === 'string'
   return {
     id,
     task,
@@ -194,10 +194,12 @@ async function showSettled(id: string, task: string, workspace: string): Promise
     beside: effects
       .filter((one) => isRecord(one) && CLOSES_ALONG.includes(String(one.role)) && 'leafId' in one)
       .map(paneOf),
+    // Until the follow-up is closed, Orca shows this one the same live terminal as its own.
+    handedOn: typeof handedOnTo === 'string',
     // A terminal that ended but is still there can be an agent put to sleep in the middle of its work.
-    gone: terminal === null && (handedOn || status === 'unattached' || status === 'exited'),
+    gone: terminal === null && (status === 'unattached' || status === 'exited'),
     // A release looks again, and closes what it then finds whatever that is doing.
-    lost: status === 'missing' && !handedOn,
+    lost: status === 'missing',
     // Null is Orca's word for having looked and found none; an agent can ask after its turn is done.
     mayAsk: terminal !== null && status !== 'exited' && agentWait !== null
   }
@@ -422,7 +424,7 @@ async function closeWorkers(
   const held = new Map<string, string>()
   const leave = (task: string, workspace: string, why: string): void => {
     held.set(folderOf(workspace), why)
-    // A follow-up works on in the pane of the one before it.
+    // A task that was started again has more than one worker.
     if (!tidied.failed.some((one) => one.task === task)) {
       tidied.failed.push({ task, why })
     }
@@ -452,7 +454,11 @@ async function closeWorkers(
   }
   const ours = new Set(settled.flatMap(({ pane, beside }) => [pane, ...beside]))
   for (const worker of settled) {
-    const { id, task, workspace } = worker
+    const { id, task, workspace, handedOn } = worker
+    // Its release closes nothing, and the follow-up's own row decides.
+    if (handedOn) {
+      continue
+    }
     const isMade = made.has(folderOf(workspace))
     const stays = await reasonNotToClose(worker, isMade, ours).catch(reasonOf)
     if (stays !== null) {
