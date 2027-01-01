@@ -89,12 +89,3 @@ In a shared clone, fetch just the ref you need with `git fetch --no-tags origin 
 To find lines matching any of several literal names in one commit, search once with `git grep -nF -e parsePaneKey -e getWorkspaceSession HEAD -- src/main/`. For a longer list, `git grep -nF -f - HEAD -- src/main/` reads one name per line from stdin.
 
 To list files whose contents match a pattern across local commits, try `git rev-list --max-count=6 HEAD | pnpm -s history:grep 'runtime-electron-ratchet' config/scripts`. It reads one full commit ID per line and prints one JSON result per commit, reusing matches in unchanged files.
-
-<!-- ohmypm:start -->
-
-## ohmyPM
-
-- 이 프로젝트는 ohmyPM이 관리한다. 주간보고·현황·제안에 관한 질문을 받으면 `ohmypm/` 폴더의 state.md·progress.md를 먼저 읽고, 주간보고 몫(weekly.md)·랩실 제안(proposals.md)은 있으면 함께 읽는다(해당 기능이 처음 돌 때 생긴다).
-- 작업을 매듭지을 때 `ohmypm/state.md`의 '지금 상태' 절을 한두 줄로 갱신한다.
-
-<!-- ohmypm:end -->
