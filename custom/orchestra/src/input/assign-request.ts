@@ -1,6 +1,6 @@
 import type { AssignRequest } from '../assign-task.ts'
 import { BadInputError } from '../errors.ts'
-import { SENIOR_MODELS, TIERS } from '../rules/assignment.ts'
+import { MODELS, TIERS } from '../rules/assignment.ts'
 import { Fields } from './read-input.ts'
 
 export function parseAssignRequest(value: unknown): AssignRequest {
@@ -8,9 +8,9 @@ export function parseAssignRequest(value: unknown): AssignRequest {
   const raw = typeof value === 'object' && value !== null && 'summary' in value ? value.summary : {}
   const summary = new Fields(raw, ['goal', 'scope', 'verify', 'notes'])
   const senior = input.optional('seniorModel')
-  const seniorModel = SENIOR_MODELS.find((model) => model === senior)
+  const seniorModel = MODELS.find((model) => model === senior)
   if (senior && !seniorModel) {
-    throw new BadInputError(`seniorModel must be one of ${SENIOR_MODELS.join(', ')}`)
+    throw new BadInputError(`seniorModel must be one of ${MODELS.join(', ')}`)
   }
   return {
     kind: input.optional('kind')

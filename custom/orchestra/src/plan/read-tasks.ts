@@ -1,4 +1,4 @@
-import { isModel, SENIOR_MODELS, TIERS, type TaskKind } from '../rules/assignment.ts'
+import { isModel, MODELS, TIERS, type TaskKind } from '../rules/assignment.ts'
 import type { PlanTask } from './plan.ts'
 import { normalizeScope } from './scope-overlap.ts'
 
@@ -65,9 +65,9 @@ function readTask(value: unknown, position: number, problems: string[]): PlanTas
   if (!guess) {
     problem(`guess must be one of ${TIERS.join(', ')}`)
   }
-  const seniorModel = SENIOR_MODELS.find((known) => known === raw.seniorModel)
+  const seniorModel = MODELS.find((known) => known === raw.seniorModel)
   if (raw.seniorModel !== undefined && (!seniorModel || kind === 'work')) {
-    problem(`seniorModel is only for integrate, review and judge: ${SENIOR_MODELS.join(', ')}`)
+    problem(`seniorModel is only for integrate, review and judge: ${MODELS.join(', ')}`)
   }
   const entries = list('scope')
   // Reviews and judgements change nothing, so only they may leave the scope empty.

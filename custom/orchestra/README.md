@@ -25,7 +25,7 @@
 
 - 넣는 것: JSON `{ "goal", "criteria": [글], "checks": [명령], "tasks": [작업] }`. 넷 다 비울 수 없다. `checks`는 합친 결과에 돌릴 명령이다. `request`(첫 글의 요청 번호)는 안 적어도 된다. 오르카 워크스페이스 안에서 실행한다. 작업의 칸은 다음과 같고, 다른 칸이 있으면 거절한다.
   - 필수: `id`(소문자·숫자·`-`, `-`로 시작할 수 없고 31자까지), `title`, `goal`, `instructions`, `verify`, `scope`(저장소 안 경로 목록, `review`·`judge`만 비워도 됨), `after`(먼저 끝나야 할 작업의 `id` 목록), `guess`(`easy`·`normal`·`hard`)
-  - 선택: `kind`(`work`가 기본, `integrate`·`review`·`judge`), `notes`, `seniorModel`(`fable`·`gpt-6.3-astra`, `work`에는 못 씀), `repo`, `workspace`, `product`(따로 받아들일 일의 묶음 이름), `tryWith`(같은 일을 시도할 모델 둘 이상, `work`에만 씀), `checks`(그 작업만 볼 때 돌릴 명령), `approved`(`request`의 글에서 그대로 옮긴 허락 문장)
+  - 선택: `kind`(`work`가 기본, `integrate`·`review`·`judge`), `notes`, `seniorModel`(`sonnet`·`opus`·`fable`·`gpt-6.3-astra`, 안 적으면 `fable`, `work`에는 못 씀), `repo`, `workspace`, `product`(따로 받아들일 일의 묶음 이름), `tryWith`(같은 일을 시도할 모델 둘 이상, `work`에만 씀), `checks`(그 작업만 볼 때 돌릴 명령), `approved`(`request`의 글에서 그대로 옮긴 허락 문장). `gpt-6.3-astra`는 `tryWith`나 `seniorModel`, 설정의 `models`에 적었을 때만 쓴다. 배정기가 스스로 고르지 않는다.
 - 나오는 것: `orchestra`(오케스트라 번호), `run`(오르카 Run 번호), `tasks`. 작업마다 `start`(`start`에 넣을 값), `where`(`new-child`는 새로 만들어 지휘자 워크스페이스에 합치는 것, `new-top-level`은 새로 만들어 합치지 않고 따로 PR을 여는 것, `current`는 지휘자 워크스페이스, 또는 적은 `workspace`. 파일을 고치는 `work`와 `integrate`는 혼자 돌아도 새로 만들고, 고치지 않는 `review`와 `judge`만 `current`다. 지휘자의 폴더가 git 저장소가 아니면 새로 만들 수 없어, `repo`도 `tryWith`도 없는 작업은 `start`가 `current`로 띄운다), `after`, `alongside`(동시에 돌 수 있는 작업)가 있다.
 - 끝난 번호: 1 워크스페이스를 찾지 못했거나 Run을 만들지 못함. 2 읽지 못했거나, JSON이 아니거나, 계획에 문제가 있음(한 줄에 하나씩 나온다. 동시에 돌 수 있고 `repo`가 같은(둘 다 안 적은 것 포함) 작업끼리 `scope`가 겹치거나, 비밀 값이 든 것도 문제다). 4 계획을 저장하지 못함.
 
@@ -114,7 +114,7 @@
 | `merge <오케스트라>`                             | 통과한 자식을 모두 합치고 검사를 돌린다. 일하는 작업은 기다림  |
 | `final <오케스트라>[/<독립 작업>]`               | 마지막 검토의 판정을 적는다                                    |
 | `pr <오케스트라>[/<독립 작업>]`                  | 내 포크에 올려 PR을 연다. 워크스페이스는 지우지 않는다         |
-| `debate`, `debate-next`, `debate-end`            | 두 모델의 첫 입장, 반박 2회, 결론                              |
+| `debate`, `debate-next`, `debate-end`            | `fable`과 `opus`의 첫 입장, 반박 2회, 결론                     |
 | `tidy <오케스트라>`                              | `done`이 남긴 것을 치운다. 작업자가 끝나거나 PR이 병합된 뒤에  |
 | `stop`, `resume <오케스트라>`                    | 도는 작업자를 멈추고 새 시작을 막는다. 다시 푼다               |
 | `handover <오케스트라> [opus 또는 fable]`        | 새 지휘자가 기록을 읽고 이어받는다                             |

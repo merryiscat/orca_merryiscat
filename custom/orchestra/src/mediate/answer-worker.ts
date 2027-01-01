@@ -19,6 +19,7 @@ import {
 } from '../records/decisions.ts'
 import { findOrchestra, type Orchestra } from '../records/orchestras.ts'
 import { readReviews, reviewsOf } from '../records/reviews.ts'
+import { otherClaude } from '../rules/assignment.ts'
 import { gitSucceeds, headCommit } from '../run/git.ts'
 import {
   findQuestion,
@@ -200,7 +201,7 @@ export async function answerQuestion(scopeId: string, input: Fields): Promise<un
   const debate = input.optional('debate')
   const second = input.optional('otherAnswer')
   const other: SideAnswer | null = second
-    ? { by: input.optional('otherBy') ?? 'gpt-6.3-astra', answer: second }
+    ? { by: input.optional('otherBy') ?? otherClaude(by), answer: second }
     : null
   if (scope.design && !other) {
     throw new NotNowError('a design question needs a second answer: otherAnswer, otherBy')

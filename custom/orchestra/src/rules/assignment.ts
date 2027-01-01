@@ -12,8 +12,10 @@ export function isModel(value: unknown): value is Model {
   return MODELS.some((model) => model === value)
 }
 
-export const SENIOR_MODELS = ['fable', 'gpt-6.3-astra'] as const satisfies readonly Model[]
-export type SeniorModel = (typeof SENIOR_MODELS)[number]
+/** Who gives a second opinion: one model asked twice would only agree with itself. */
+export function otherClaude(model: string): Model {
+  return model === 'opus' ? 'sonnet' : 'opus'
+}
 
 /** Probabilities of the three options, lowest option first. */
 export type Triple = readonly [number, number, number]
@@ -132,7 +134,7 @@ export function highestTier(tiers: readonly Tier[]): Tier {
   return TIERS.findLast((tier) => tiers.includes(tier)) ?? 'normal'
 }
 
-export function assignSenior(model: SeniorModel = 'fable'): Assignment {
+export function assignSenior(model: Model = 'fable'): Assignment {
   return {
     agent: agentFor(model),
     model,
