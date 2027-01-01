@@ -1,6 +1,7 @@
 import { resolve } from 'node:path'
 import type { Plan, PlanTask } from '../plan/plan.ts'
 import { openAsks, readAnswers, readAsks } from '../records/answers.ts'
+import { ofKind, readDecisions } from '../records/decisions.ts'
 
 const COMMAND = resolve(import.meta.dirname, '../../bin/orchestra')
 
@@ -58,8 +59,9 @@ function decidedText(orchestra: string, tasks: readonly string[], since = ''): s
 const RULES = [
   '- 직접 읽고 돌려 본 것으로 판정한다. 작업자의 보고는 근거가 아니다.',
   '- `pass`는 맞음, `fix`는 고칠 것이 있음, `user`는 사용자만 정할 수 있는 것이 있음이다.',
-  '- 이번에 바꾼 것 때문에 생기지 않았고 완료 기준과도 상관없는 결함은 고칠 지적으로 적지 않고 보고에 한 줄로 알린다.',
-  '- 지적에는 어디가 어떤 때 어떻게 잘못되는지를 적는다. 취향은 적지 않는다.',
+  '- 지적마다 경중을 적는다. `must`는 맡은 일을 하지 않음, 동작이 깨짐, 자료 손실, 보안, 검사 실패, 완료 기준 미충족이다. `later`는 문체, 이름, 더 나은 구조 제안, 맡은 범위 밖의 것(이번에 바꾼 것 때문에 생기지 않은 결함 포함)이다.',
+  '- `must`가 하나도 없으면 `fix`가 아니라 `pass`다. `later`는 `pass`에 함께 적는다. 사용자가 정할 것은 `must`로 적는다.',
+  '- 지적에는 어디가 어떤 때 어떻게 잘못되는지를 적는다.',
   '- 확인하며 만든 파일은 치운다. 남아 있으면 통과를 적을 수 없다.'
 ]
 
@@ -67,7 +69,7 @@ function verdictText(command: 'review' | 'final', reference: string, ownRule = '
   return [
     ...RULES,
     ownRule,
-    `- 판정은 네가 적는다. 임시 폴더의 파일에 JSON \`{ "verdict": "pass|fix|user", "findings": ["고칠 것이나 정할 것"], "evidence": "본 것과 돌린 것" }\`을 적고 \`${COMMAND} ${command} ${reference} <파일>\`을 부른다.`,
+    `- 판정은 네가 적는다. 임시 폴더의 파일에 JSON \`{ "verdict": "pass|fix|user", "findings": [{ "severity": "must|later", "text": "고칠 것이나 정할 것" }], "evidence": "본 것과 돌린 것" }\`을 적고 \`${COMMAND} ${command} ${reference} <파일>\`을 부른다.`,
     command === 'review'
       ? '- `pass`를 적으면 작업의 검사가 돌아 오래 걸릴 수 있다. 끝까지 기다린다. 검사가 실패하면 `fix`로 적히고, 답의 `verdict`가 기록된 판정이다.'
       : '',
@@ -143,6 +145,15 @@ function namedText(tasks: readonly PlanTask[]): string {
     : ''
 }
 
+function conflictText(orchestra: string, tasks: readonly string[]): string {
+  const conflicts = ofKind(readDecisions(orchestra), 'conflict')
+  return bullets(
+    conflicts
+      .filter(({ task }) => tasks.includes(task))
+      .map(({ task, files }) => `\`${task}\`: ${files.join(', ')}`)
+  )
+}
+
 function unitText(tasks: readonly PlanTask[]): string {
   return bullets(
     tasks.map(({ id, title, goal, verify }) => `\`${id}\` ${title}: ${goal}\n확인 방법: ${verify}`)
@@ -158,10 +169,11 @@ export function finalReviewOf(
 ): string {
   const ids = tasks.map(({ id }) => id)
   return join(
-    '작업마다의 검토는 끝났고 검사도 이 커밋에서 통과했다. 합친 전체가 완료 기준을 채우는지, 작업끼리 맞물리는 곳에 결함이 없는지 판정한다.',
+    '작업마다 이미 검토를 통과했고 검사도 이 커밋에서 통과했다. 각 작업의 속을 다시 보지 말고, 작업들이 맞물리는 곳(서로의 함수·자료 모양을 쓰는 곳, 겹치거나 어긋나는 변경, 충돌을 푼 곳)과 계획의 완료 기준 전체가 충족됐는지만 본다.',
     section('볼 곳', placeText(place)),
     section('완료 기준', bullets(orchestra.plan.criteria)),
     section('들어간 작업', unitText(tasks)),
+    section('충돌을 푼 곳', conflictText(orchestra.id, ids)),
     section('일하는 동안 정해진 것', join(decidedText(orchestra.id, ids), note ?? '')),
     section('판정', verdictText('final', reference, namedText(tasks)))
   )

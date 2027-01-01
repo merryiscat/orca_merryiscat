@@ -10,10 +10,16 @@ import {
   workspacePath
 } from '../records/decisions.ts'
 import type { Orchestra } from '../records/orchestras.ts'
-import { appendReview, readReviews, reviewsOf, VERDICTS } from '../records/reviews.ts'
-import { headCommit } from '../run/git.ts'
+import {
+  appendReview,
+  readReviews,
+  reviewsOf,
+  VERDICTS,
+  type ReviewOf
+} from '../records/reviews.ts'
+import { git, headCommit } from '../run/git.ts'
 import { isIn, recordResult } from '../run/start-task.ts'
-import { requireAsked } from './reviewer.ts'
+import { isFixedTooOften, readFindings, requireAsked, reviewersOf } from './reviewer.ts'
 import { findingsByTask } from './send-findings.ts'
 
 export const MAIN_UNIT = 'main'
@@ -74,6 +80,91 @@ export function isChecked({ id }: Orchestra, unit: string, commit: string): bool
       )
 }
 
+/** The final verdicts on this unit since any of its work was last started. */
+export function finalsNow(orchestra: Orchestra, unit: string): ReviewOf<'final'>[] {
+  const records = readDecisions(orchestra.id)
+  const starts = unitTasks(orchestra, unit).map(
+    ({ id }) => lastOf(records, id, 'started')?.at ?? ''
+  )
+  return reviewsOf(readReviews(orchestra.id), 'final').filter(
+    (one) => one.unit === unit && starts.every((at) => one.at > at)
+  )
+}
+
+/** Whether the conductor passed this commit itself once it had been sent back too often. */
+export function isSettled(orchestra: Orchestra, unit: string, commit: string): boolean {
+  const finals = finalsNow(orchestra, unit)
+  const end = finals.findLastIndex(({ verdict }) => verdict !== 'pass') + 1
+  const before = finals.slice(0, end)
+  return (
+    before.at(-1)?.commit === commit &&
+    isFixedTooOften(before) &&
+    finals.slice(end).some((one) => one.by === CONDUCTOR && one.commit === commit)
+  )
+}
+
+/** The pass of a unit's only task, while it says all there is to say about this commit. */
+async function onlyVerdict(
+  orchestra: Orchestra,
+  unit: string,
+  commit: string
+): Promise<ReviewOf<'review'> | null> {
+  const records = readDecisions(orchestra.id)
+  const [only, ...others] = unitTasks(orchestra, unit)
+  const passed = reviewsOf(readReviews(orchestra.id), 'review').findLast(
+    ({ task }) => task === only?.id
+  )
+  if (
+    !only ||
+    others.length > 0 ||
+    passed?.verdict !== 'pass' ||
+    !passed.commit ||
+    // A reviewer that has begun on the whole also sees it through.
+    reviewersOf(orchestra.plan, { unit }).length > 0 ||
+    ofKind(records, 'conflict').some(({ task }) => task === only.id)
+  ) {
+    return null
+  }
+  // Work in the conductor's own folder is committed only after its pass.
+  if (workspacePath(records, only.id) === orchestra.workspace) {
+    return passed
+  }
+  const unseen = await git(
+    unitWorkspace(orchestra, unit),
+    'rev-list',
+    '--no-merges',
+    commit,
+    `^${passed.commit}`
+  ).catch(() => 'not in this repository')
+  return unseen ? null : passed
+}
+
+/** With one task there is nothing to fit together, so its own pass stands for the whole. */
+export async function passWithOnlyTask(
+  orchestra: Orchestra,
+  unit: string,
+  commit: string,
+  note: string | null
+): Promise<ReviewOf<'final'> | null> {
+  const passed = await onlyVerdict(orchestra, unit, commit)
+  return (
+    passed &&
+    appendReview({
+      kind: 'final',
+      orchestra: orchestra.id,
+      unit,
+      by: passed.by,
+      verdict: 'pass',
+      findings: [],
+      evidence: [`작업이 \`${passed.task}\` 하나라 그 통과 판정을 근거로 한다.`, note]
+        .filter(Boolean)
+        .join('\n'),
+      commit,
+      of: passed.id
+    })
+  )
+}
+
 /** `caller` is the review task that runs this. The conductor names whose verdict it writes down. */
 export async function finalReview(
   orchestra: Orchestra,
@@ -97,12 +188,9 @@ export async function finalReview(
     }
   }
   const verdict = input.oneOf('verdict', VERDICTS)
-  const findings = input.list('findings')
-  if (verdict !== 'pass' && findings.length === 0) {
-    throw new BadInputError('findings are missing')
-  }
+  const { must: findings, later } = readFindings(input, verdict)
   if (caller !== null && verdict === 'fix') {
-    findingsByTask(orchestra, unit, findings)
+    findingsByTask(orchestra, unit, [...findings, ...later])
   }
   const final = appendReview({
     kind: 'final',
@@ -111,6 +199,7 @@ export async function finalReview(
     by,
     verdict,
     findings,
+    later,
     evidence: input.text('evidence'),
     commit
   })

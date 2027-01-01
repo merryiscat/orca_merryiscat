@@ -12,7 +12,10 @@ export type ReviewRecord = Stamped & { orchestra: string } & (
         task: string
         by: string
         verdict: Verdict
+        /** What has to change, or what the person has to decide. */
         findings: string[]
+        /** Worth doing, but no reason to send the work back. */
+        later?: string[]
         evidence: string
         checks: CheckResult[]
         commit: string | null
@@ -26,8 +29,11 @@ export type ReviewRecord = Stamped & { orchestra: string } & (
         by: string
         verdict: Verdict
         findings: string[]
+        later?: string[]
         evidence: string
         commit: string
+        /** The task review this verdict rests on, when nobody looked at the whole again. */
+        of?: string
       }
     | { kind: 'debate'; topic: string; criteria: string[]; sides: DebateSide[] }
     | { kind: 'debate_round'; of: string; round: number; said: string[]; sides: DebateSide[] }

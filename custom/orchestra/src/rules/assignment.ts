@@ -130,10 +130,6 @@ export function assignReview(tier: Tier, models: TierModels = DEFAULT_MODELS): A
   return { ...assignFromGuess(tier, models), why: ['tier_of_reviewed'] }
 }
 
-export function highestTier(tiers: readonly Tier[]): Tier {
-  return TIERS.findLast((tier) => tiers.includes(tier)) ?? 'normal'
-}
-
 export function assignSenior(model: Model = 'fable'): Assignment {
   return {
     agent: agentFor(model),

@@ -174,7 +174,7 @@ const COMMANDS: Record<string, Command> = {
     }
   },
   review: {
-    takes: '<orchestra>/<task> [file: verdict, findings, evidence, by]',
+    takes: '<orchestra>/<task> [file: verdict, findings (severity, text), evidence, by]',
     run: async (reference, file) => {
       const { orchestra, task } = findTask(reference)
       const input = fields(file, 'verdict', 'findings', 'evidence', 'by')
@@ -191,7 +191,8 @@ const COMMANDS: Record<string, Command> = {
     }
   },
   final: {
-    takes: '<orchestra>[/<independent task>] [file: by, verdict, findings, evidence]',
+    takes:
+      '<orchestra>[/<independent task>] [file: by, verdict, findings (severity, text), evidence]',
     run: async (reference, file) => {
       const [id, unit = MAIN_UNIT] = (reference ?? '').split('/')
       const orchestra = findOrchestra(id)
