@@ -258,12 +258,11 @@ export function OmapiNavLabel({ children }: { children: React.ReactNode }): Reac
 
 export function OmapiNavItem({
   current = false,
-  onClick,
-  children
-}: {
+  className,
+  children,
+  ...props
+}: Omit<React.ComponentProps<typeof Button>, 'variant' | 'size'> & {
   current?: boolean
-  onClick: () => void
-  children: React.ReactNode
 }): React.JSX.Element {
   return (
     <Button
@@ -271,8 +270,8 @@ export function OmapiNavItem({
       size="sm"
       aria-current={current ? 'page' : undefined}
       data-current={current || undefined}
-      className="h-auto min-h-7 w-full justify-start"
-      onClick={onClick}
+      className={cn('h-auto min-h-7 w-full justify-start', className)}
+      {...props}
     >
       <span
         className={cn(

@@ -2,6 +2,7 @@ import { mkdir, readFile, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { isPlainRecord } from '#shared/validation/plain-record'
 import { customHome } from './orchestra/orchestra-records'
+import { writeOmapi } from './run-omapi'
 import { SETTINGS_FILE, updateSettingsFile } from './update-settings-file'
 
 type SettingsChange = {
@@ -9,6 +10,7 @@ type SettingsChange = {
   reserve?: { session: number; weekly: number }
   schedule?: Record<string, { day: string; time: string }>
   talkMinutes?: number
+  order?: string[]
 }
 
 async function readSettings(file: string): Promise<Record<string, unknown>> {
@@ -39,7 +41,7 @@ function withProject(listed: unknown, project: NonNullable<SettingsChange['proje
 
 const TRIES = 3
 
-async function save({ project, ...plain }: SettingsChange): Promise<void> {
+async function saveFile({ project, ...plain }: Omit<SettingsChange, 'order'>): Promise<void> {
   if (project?.managed) {
     await startRecords(project.path)
   }
@@ -75,6 +77,15 @@ async function startRecords(project: string): Promise<void> {
     if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) {
       throw error
     }
+  }
+}
+
+async function save({ order, ...change }: SettingsChange): Promise<void> {
+  if (!order || Object.keys(change).length > 0) {
+    await saveFile(change)
+  }
+  if (order) {
+    await writeOmapi(['order', ...order])
   }
 }
 
