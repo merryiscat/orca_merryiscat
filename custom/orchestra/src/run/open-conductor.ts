@@ -1,12 +1,14 @@
 import { resolve } from 'node:path'
 import { readSpentLimits } from '../rules/model-limits.ts'
 import { saveRequest } from '../records/orchestras.ts'
+import { loadSettings } from '../settings/orchestra-settings.ts'
 import { orca, type OrcaResult } from './orca-command.ts'
 
 const ROOT = resolve(import.meta.dirname, '../../..')
 
 async function openModel(): Promise<'fable' | 'opus'> {
-  return readSpentLimits(await orca(['account', 'list']).catch(() => null)).fable ? 'opus' : 'fable'
+  const accounts = await orca(['account', 'list']).catch(() => null)
+  return readSpentLimits(accounts, Date.now(), loadSettings().pace).fable ? 'opus' : 'fable'
 }
 
 export async function openConductor(

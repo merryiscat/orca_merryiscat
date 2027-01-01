@@ -15,6 +15,7 @@ import type { Orchestra } from '../records/orchestras.ts'
 import type { Stamped } from '../records/record-files.ts'
 import type { Assignment } from '../rules/assignment.ts'
 import { readSpentLimits, withinLimits } from '../rules/model-limits.ts'
+import { loadSettings } from '../settings/orchestra-settings.ts'
 import { isRecord, orca, textField, type OrcaResult } from './orca-command.ts'
 
 export const HERE = ['--environment', 'local']
@@ -55,7 +56,8 @@ function used(receipt: OrcaResult, shown: OrcaResult | null): UsedAssignment {
 }
 
 export async function openRule(rule: Assignment): Promise<Assignment> {
-  const limits = readSpentLimits(await orca(['account', 'list']).catch(() => null))
+  const accounts = await orca(['account', 'list']).catch(() => null)
+  const limits = readSpentLimits(accounts, Date.now(), loadSettings().pace)
   const open = withinLimits(rule, limits)
   if (open.agent === 'claude' && limits.claudeUntil !== null) {
     const until = limits.claudeUntil ? new Date(limits.claudeUntil).toISOString() : 'later'
