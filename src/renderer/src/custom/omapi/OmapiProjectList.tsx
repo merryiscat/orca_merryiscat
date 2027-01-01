@@ -10,6 +10,7 @@ import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/ru
 import { AddProjectMenu } from '@/components/sidebar/project-admission/menu/AddProjectMenu'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
+import { usePrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 import { useTranslate } from '@/i18n/use-translate'
 import { useListedBotItemsNeedingOwner } from '@/lib/bot-catalog'
 import { cn } from '@/lib/class-names'
@@ -47,7 +48,11 @@ function ProjectRow({
   moveBy: (path: string, step: number) => void
   children: React.ReactNode
 }): React.JSX.Element {
-  const { setNodeRef, listeners, transform, transition, isDragging } = useSortable({ id: path })
+  const reducedMotion = usePrefersReducedMotion()
+  const { setNodeRef, listeners, transform, transition, isDragging } = useSortable({
+    id: path,
+    transition: reducedMotion ? null : undefined
+  })
   return (
     <div
       ref={setNodeRef}
@@ -91,12 +96,14 @@ export function OmapiProjectList({
 }): React.JSX.Element {
   const t = useTranslate()
   const bots = useOmapiBots(target)
-  const { content, reload } = useOmapiContent(target, OMAPI_CONTENT.projects, {
+  const { content, contentTarget, reload } = useOmapiContent(target, OMAPI_CONTENT.projects, {
     screen: 'projects'
   })
+  // Another host's rows would open rooms, and save an order, this host does not have.
+  const listed = contentTarget === target ? content?.projects : undefined
   useEffect(() => subscribeManagedProjects(reload), [reload])
-  const colors = content ? projectColors(content.projects) : null
-  const { projects, paths, moveBy, onDragEnd } = useProjectOrder(target, content?.projects, reload)
+  const colors = listed ? projectColors(listed) : null
+  const { projects, paths, moveBy, onDragEnd } = useProjectOrder(target, listed, reload)
   const sensors = useProjectDragSensors()
   const addLabel = t('custom.omapi.addProject', 'Add project')
   return (

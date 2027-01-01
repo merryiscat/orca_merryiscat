@@ -11,12 +11,14 @@ const REREAD_MS = 30_000
 export type OmapiRead<T> = {
   /** Undefined until read; null while the host has no records. */
   content: T | null | undefined
+  /** The host the content came from: the last one until a newly picked host answers. */
+  contentTarget: RuntimeClientTarget | null
   failed: boolean
   busy: boolean
   reload: () => void
 }
 
-type Kept<T> = { scope: string; content: T | null | undefined; failed: boolean }
+type Kept<T> = Pick<OmapiRead<T>, 'content' | 'contentTarget' | 'failed'> & { scope: string }
 
 /** A failed read, and the next item of the same screen and project, keep what was read last. */
 export function useOmapiContent<T>(
@@ -58,17 +60,17 @@ export function useOmapiContent<T>(
         .then(
           (content) => {
             if (turn === latest) {
-              setKept({ scope, content, failed: false })
+              setKept({ scope, content, contentTarget: target, failed: false })
             }
           },
           (error: unknown) => {
             console.warn('[omapi] reading the screen failed', error)
             if (turn === latest) {
-              setKept((last) => ({
-                scope,
-                content: last?.scope === scope ? last.content : undefined,
-                failed: true
-              }))
+              setKept((last) =>
+                last?.scope === scope
+                  ? { ...last, failed: true }
+                  : { scope, content: undefined, contentTarget: null, failed: true }
+              )
             }
           }
         )
@@ -97,5 +99,11 @@ export function useOmapiContent<T>(
     }
   }, [target, schema, screen, project, item, kind, page, scope, attempt, reread, rereadMs])
   const current = kept?.scope === scope ? kept : null
-  return { content: current?.content, failed: current?.failed ?? false, busy, reload }
+  return {
+    content: current?.content,
+    contentTarget: current?.contentTarget ?? null,
+    failed: current?.failed ?? false,
+    busy,
+    reload
+  }
 }
