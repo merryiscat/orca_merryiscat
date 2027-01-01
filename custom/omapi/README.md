@@ -41,6 +41,7 @@
 - `learn <프로젝트> <배운 것>` 토론에서 배운 것
 - `service <번호> start`, `service <번호> stop --pid <프로세스>` `services.json`에 등록된 서비스 켜고 끄기. 그 프로젝트 폴더에서 도는 프로세스만 끈다
 - `drawing new|save|export|delete [번호]` 아키텍처 그림. `save`는 읽었을 때의 `--version`이 지금과 다르면 3으로 끝나고 덮지 않는다. 지운 그림은 `omapi/arch-deleted`로 옮긴다
+- `order <프로젝트> [<프로젝트> ...]` `read projects`와 `read dashboard`에 나오는 프로젝트의 차례. 적은 것이 그 차례로 앞에 오고, 적지 않은 것은 그 뒤에 지금 차례대로 남는다. 관리하지 않는 프로젝트를 적으면 2로 끝나고 아무것도 바꾸지 않는다. 새로 관리하게 된 프로젝트는 맨 뒤에 온다
 
 프로젝트 기록은 `<프로젝트>/ohmypm/.omapi.lock`을 잡고 적는다. 쓸 내용을 `pending/`에 먼저 남기므로, 도중에 꺼지거나 잠금을 기다리다 넘겨도 다음 쓰기가 이어 적는다. 기다리는 시간은 `OMAPI_LOCK_WAIT`(초, 기본 60)이다.
 

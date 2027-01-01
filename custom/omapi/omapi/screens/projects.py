@@ -27,7 +27,7 @@ def _color_order(tasks: dict[str, list[dict]]) -> list[str]:
 
 def listing(tasks: dict[str, list[dict]] | None = None) -> list[dict]:
     """WBS 작업이 있는 프로젝트만 색을 받는다. 그런 프로젝트가 COLORS개 이하면 색이 겹치지 않고, 하나가 끝나도 다른 색은 그대로다."""
-    managed = store.projects()
+    managed = store.projects_in_order()
     if tasks is None:
         tasks = {p["path"]: _wbs_tasks(p["path"]) for p in managed}
     planned = _color_order({p["path"]: tasks[p["path"]] for p in managed if tasks.get(p["path"])})

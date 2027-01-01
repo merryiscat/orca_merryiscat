@@ -65,6 +65,8 @@ CREATE TABLE IF NOT EXISTS moved_cards (kind TEXT NOT NULL, id INTEGER NOT NULL,
   at TEXT NOT NULL, PRIMARY KEY (kind, id));
 CREATE TABLE IF NOT EXISTS search_misses (id INTEGER PRIMARY KEY AUTOINCREMENT, query TEXT NOT NULL, kind TEXT, at TEXT NOT NULL);
 """
+# SCHEMA에 넣지 않는다. 이 표가 없는 것이 프로젝트의 차례를 아직 적은 적이 없다는 뜻이다.
+ORDER_TABLE = "CREATE TABLE IF NOT EXISTS project_order (path TEXT PRIMARY KEY, position INTEGER NOT NULL)"
 
 
 class BrokenSettings(Exception):
@@ -148,8 +150,51 @@ def all_projects() -> list[dict]:
 
 
 def projects() -> list[dict]:
-    """관리하는 프로젝트."""
+    """관리하는 프로젝트. 일정이 사람 확인 날짜를 이 차례로 나누므로, 목록의 차례를 바꿔도 여기는 이름 차례 그대로다."""
     return [r for r in all_projects() if r["managed"]]
+
+
+def _places(db: sqlite3.Connection) -> dict[str, int] | None:
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'project_order'").fetchone():
+        return None
+    return {r["path"]: r["position"] for r in db.execute("SELECT path, position FROM project_order")}
+
+
+def _order(managed: list[dict], first: list[str]) -> list[dict]:
+    if not managed:
+        return []
+    with contextlib.closing(open_db()) as db, db:
+        if first or _places(db) is None:
+            db.execute("BEGIN IMMEDIATE")  # 자리를 읽고 적는 사이에 다른 쓰기가 끼지 않게
+        written = _places(db)
+        places = written or {}
+        # 자리가 없는 것은 뒤에 이름 차례로 남는다
+        now = sorted(managed, key=lambda p: (p["path"] not in places, places.get(p["path"], 0)))
+        if written is not None and not first:
+            return now
+        by = {p["path"]: p for p in managed}
+        new = [by[path] for path in first] + [p for p in now if p["path"] not in first]
+        db.execute(ORDER_TABLE)
+        db.execute("DELETE FROM project_order")
+        db.executemany("INSERT INTO project_order (path, position) VALUES (?, ?)", [(p["path"], i) for i, p in enumerate(new)])
+        return new
+
+
+def projects_in_order() -> list[dict]:
+    """관리하는 프로젝트를 목록에 보일 차례로. 차례를 적은 적이 없으면 지금의 이름 차례를 적어 두므로, 그 뒤에 관리하게 된
+    프로젝트는 맨 뒤에 온다."""
+    return _order(projects(), [])
+
+
+def put_order(first: list[str]) -> list[dict]:
+    """적은 경로를 그 차례로 앞에 두고, 적지 않은 프로젝트는 그 뒤에 지금 차례대로 둔다."""
+    managed = projects()
+    paths = {p["path"] for p in managed}
+    if strange := [path for path in first if path not in paths]:
+        raise ValueError("관리하는 프로젝트가 아님: " + ", ".join(strange))
+    if len(set(first)) < len(first):
+        raise ValueError("같은 프로젝트를 두 번 적음")
+    return _order(managed, first)
 
 
 def wbs_settings() -> dict:

@@ -52,6 +52,25 @@ class Screens(Case):
         found = subprocess.run(["pgrep", "-f", f"http.server {port}"], capture_output=True, text=True).stdout.split()
         self.assertFalse(services.stop("web", int(found[0]))["running"])
 
+    def test_project_order_is_kept_and_a_wrong_path_changes_nothing(self):
+        a, b, c, new = (str(self.dir / name) for name in ("a", "b", "c", "0"))
+        listed = [{"path": b, "name": "b"}, {"path": a, "name": "A"}, {"path": c, "name": "c"},
+                  {"path": str(self.project), "name": "off", "managed": False}]
+        self.set("settings.json", {"projects": listed})
+
+        def shown(screen: str = "projects") -> list[dict]:
+            return self.omapi("read", screen, HOME=str(self.dir))[1]["sessions" if screen == "dashboard" else "projects"]
+
+        before = shown()
+        self.assertEqual([p["path"] for p in before], [a, b, c])
+        self.assertEqual(self.omapi("order", c, a), (0, {"written": ["project_order"], "order": [c, a, b]}))
+        for wrong in (str(self.project), str(self.dir / "none"), c):
+            self.assertEqual(self.omapi("order", b, c, wrong)[0], 2)
+        self.assertEqual(shown(), [before[2], before[0], before[1]])
+        self.set("settings.json", {"projects": [*listed, {"path": new, "name": "0"}]})
+        self.assertEqual([p["path"] for p in shown()], [c, a, b, new])
+        self.assertEqual([p["path"] for p in shown("dashboard")], [c, a, b, new])
+
     def test_board_says_nothing_while_discussing(self):
         self.omapi("board", str(self.project), "비밀 본문", "--by", "app", "--title", "비밀 제목")
         with store.open_db() as db:
