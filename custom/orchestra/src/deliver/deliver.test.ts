@@ -759,9 +759,25 @@ test('a worker the records do not name is neither closed nor swept away', async 
 
 test('the end tells what it did even when part of it fails', async () => {
   const names = ['gone', 'slow', 'stuck', 'far', 'lost']
-  planFor(...names.map((id) => one(id, id)))
+  // Started twice each, and Orca finds the terminal of only one of the two workers.
+  const retried = ['first-unfound', 'second-unfound']
+  planFor(
+    ...names.map((id) => one(id, id)),
+    ...retried.map((id) => ({ ...one(id, id), kind: 'review', scope: [] }))
+  )
   await startAndApprove(...names)
-  await mergeChildren(orchestra)
+  await mergeChildren(only(names))
+  for (const id of retried) {
+    await startTask(orchestra, task(id))
+    recordResult(orchestra, id, 'failed', '막힘')
+    await startTask(orchestra, task(id))
+    recordResult(orchestra, id, 'succeeded', null)
+  }
+  const unfound = retried.map((id, i) => {
+    const started = ofKind(readDecisions(orchestra.id), 'started').filter((r) => r.task === id)
+    return [started[i]!.dispatch, { terminal: null, observation: { status: 'missing' } }]
+  })
+  writeFileSync(shown, JSON.stringify(Object.fromEntries(unfound)))
   // Neither folder is here. Only of the second does Orca say that it knows no such workspace.
   for (const id of ['far', 'lost']) {
     git(workspace, 'worktree', 'remove', child(id))
@@ -772,7 +788,12 @@ test('the end tells what it did even when part of it fails', async () => {
   assert.deepEqual(first.stopped, ['lost', 'stuck', 'slow', 'gone'])
   assert.deepEqual(
     first.failed.map((one) => one.task),
-    ['far']
+    [...retried.toReversed(), 'far']
+  )
+  // The other worker of each was closed all the same.
+  assert.deepEqual(
+    closings().filter((one) => /^worker-release .*unfound/.test(one)),
+    retried.toReversed().map((id) => `worker-release ${id}`)
   )
   assert.deepEqual(
     first.removed.map((one) => one.workspace),
