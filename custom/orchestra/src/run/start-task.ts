@@ -16,7 +16,7 @@ import {
 } from '../records/decisions.ts'
 import type { Orchestra } from '../records/orchestras.ts'
 import { readReviews, reviewsOf } from '../records/reviews.ts'
-import { onModel, raiseAssignment } from '../rules/assignment.ts'
+import { assignReview, onModel, raiseAssignment } from '../rules/assignment.ts'
 import { loadSettings } from '../settings/orchestra-settings.ts'
 import { git, gitSucceeds, headCommit, isClean } from './git.ts'
 import { HERE, launchWorker } from './launch-worker.ts'
@@ -172,8 +172,11 @@ export async function startTask(orchestra: Orchestra, task: PlanTask): Promise<D
     // A spent limit says nothing about the work, so it changes the model but not the tier.
     const limited = lastOf(records, task.id, 'result')?.reason === 'limit'
     const neverRan = lastOf(records, task.id, 'started')?.of !== previous.id
-    const rule = limited || neverRan ? previous.rule : raiseAssignment(previous.rule, models)
-    decision = { judge: null, guess: previous.guess, rule }
+    const again = limited || neverRan ? previous.rule : raiseAssignment(previous.rule, models)
+    // However its reviewer failed, the work it looks at is no harder for it.
+    decision = task.reviews
+      ? { judge: null, guess: task.guess, rule: assignReview(task.guess, models) }
+      : { judge: null, guess: previous.guess, rule: again }
     where = previous.where
     const path = workspacePath(records, task.id)
     place = path ? ['--worktree', `path:${path}`] : await placeArgs(orchestra, task, where, 1)
