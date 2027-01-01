@@ -1,5 +1,8 @@
 import React, { useEffect } from 'react'
-import { LayoutDashboard, Plus } from 'lucide-react'
+import { closestCenter, DndContext } from '@dnd-kit/core'
+import { SortableContext, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
+import { GripVertical, LayoutDashboard, Plus } from 'lucide-react'
 import type { Bot } from '#shared/bot-types'
 import { OMAPI_CONTENT } from '#shared/custom/omapi-screen-content'
 import type { OmapiLocation } from '#shared/custom/omapi-screens'
@@ -17,6 +20,7 @@ import { useOmapiBots } from './omapi-bots'
 import { OmapiNavItem, OmapiNavLabel, OmapiSideNav } from './omapi-layout'
 import { omapiScreenLabel } from './omapi-screen-presentation'
 import { projectColors } from './project-color'
+import { PROJECT_DRAG_MODIFIERS, useProjectDragSensors, useProjectOrder } from './project-order'
 import { useOmapiContent } from './use-omapi-content'
 
 function WaitingCount({ bot }: { bot: Bot | null }): React.JSX.Element | null {
@@ -30,6 +34,52 @@ function WaitingCount({ bot }: { bot: Bot | null }): React.JSX.Element | null {
       {waiting}
     </Badge>
   ) : null
+}
+
+function ProjectRow({
+  path,
+  current,
+  moveBy,
+  children
+}: {
+  path: string
+  current: boolean
+  moveBy: (path: string, step: number) => void
+  children: React.ReactNode
+}): React.JSX.Element {
+  const { setNodeRef, listeners, transform, transition, isDragging } = useSortable({ id: path })
+  return (
+    <div
+      ref={setNodeRef}
+      style={{ transform: CSS.Translate.toString(transform), transition }}
+      className={cn('group/project relative', isDragging && 'z-10 opacity-80')}
+    >
+      <OmapiNavItem
+        {...listeners}
+        current={current}
+        className={cn(isDragging && 'cursor-grabbing')}
+        aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+        onClick={() => appStoreActions.openOmapiPage({ screen: 'room', project: path })}
+        onKeyDown={(event) => {
+          const step = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0
+          if (step && event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+            event.preventDefault()
+            moveBy(path, step)
+          }
+        }}
+      >
+        {children}
+      </OmapiNavItem>
+      <GripVertical
+        aria-hidden
+        className={cn(
+          'pointer-events-none absolute top-1/2 left-0 size-3 -translate-y-1/2 text-muted-foreground transition-opacity duration-150 motion-reduce:transition-none',
+          !isDragging &&
+            'can-hover:opacity-0 can-hover:group-hover/project:opacity-100 can-hover:group-has-[:focus-visible]/project:opacity-100'
+        )}
+      />
+    </div>
+  )
 }
 
 export function OmapiProjectList({
@@ -46,6 +96,8 @@ export function OmapiProjectList({
   })
   useEffect(() => subscribeManagedProjects(reload), [reload])
   const colors = content ? projectColors(content.projects) : null
+  const { projects, paths, moveBy, onDragEnd } = useProjectOrder(target, content?.projects, reload)
+  const sensors = useProjectDragSensors()
   const addLabel = t('custom.omapi.addProject', 'Add project')
   return (
     <OmapiSideNav label={t('custom.omapi.projects', 'Projects')}>
@@ -77,20 +129,32 @@ export function OmapiProjectList({
           </Button>
         </AddProjectMenu>
       </OmapiNavLabel>
-      {content?.projects.map((project) => (
-        <OmapiNavItem
-          key={project.path}
-          current={location.screen === 'room' && location.project === project.path}
-          onClick={() => appStoreActions.openOmapiPage({ screen: 'room', project: project.path })}
-        >
-          <span
-            aria-hidden
-            className={cn('size-2 shrink-0 rounded-full', colors?.get(project.path)?.dot)}
-          />
-          <span className="min-w-0 flex-1 truncate">{project.name}</span>
-          <WaitingCount bot={bots.ofProject(project)} />
-        </OmapiNavItem>
-      ))}
+      <DndContext
+        sensors={sensors}
+        modifiers={PROJECT_DRAG_MODIFIERS}
+        collisionDetection={closestCenter}
+        onDragEnd={onDragEnd}
+      >
+        <SortableContext items={paths} strategy={verticalListSortingStrategy}>
+          <div className="flex flex-col gap-0.5">
+            {projects.map((project) => (
+              <ProjectRow
+                key={project.path}
+                path={project.path}
+                current={location.screen === 'room' && location.project === project.path}
+                moveBy={moveBy}
+              >
+                <span
+                  aria-hidden
+                  className={cn('size-2 shrink-0 rounded-full', colors?.get(project.path)?.dot)}
+                />
+                <span className="min-w-0 flex-1 truncate">{project.name}</span>
+                <WaitingCount bot={bots.ofProject(project)} />
+              </ProjectRow>
+            ))}
+          </div>
+        </SortableContext>
+      </DndContext>
     </OmapiSideNav>
   )
 }

@@ -86,7 +86,9 @@ export const CustomOmapiSettingsSave = lazyZodSchema(() =>
         })
         .optional(),
       schedule: OmapiSchedule.optional(),
-      talkMinutes: z.number().int().min(1).max(180).optional()
+      talkMinutes: z.number().int().min(1).max(180).optional(),
+      /** The managed projects' paths, first to last. */
+      order: z.array(projectPath).min(1).max(500).optional()
     })
     .strict()
 )
