@@ -8,9 +8,10 @@ import { mergeChildren } from '../deliver/merge-children.ts'
 import { parsePlan } from '../plan/plan.ts'
 import { NotNowError } from '../errors.ts'
 import { appendDecision, ofKind, readDecisions } from '../records/decisions.ts'
-import { findOrchestra, saveOrchestra, type Orchestra } from '../records/orchestras.ts'
+import { findOrchestra, saveOrchestra, saveRequest, type Orchestra } from '../records/orchestras.ts'
 import { RecordError } from '../records/record-files.ts'
 import { recordResult, startTask } from './start-task.ts'
+import { handOver } from './steer-orchestra.ts'
 
 // A stand-in Orca executable: what matters here is what we ask of it and in which order.
 const root = mkdtempSync(join(tmpdir(), 'orchestra-test-'))
@@ -31,6 +32,7 @@ const place = () => (args.includes('--repo') ? flag('--repo') : flag('--worktree
 if (args[1] === 'task-create') { fs.copyFileSync(flag('--spec-file'), ${JSON.stringify(brief)}); ok({ taskId: 'task_1' }) }
 else if (args[1] === 'task-list') ok({ tasks: [{ id: 'task_1', status: mode === 'lost' ? 'dispatched' : 'ready' }] })
 else if (args[1] === 'worker-show') ok({ projection: { provider: { model: 'full-name' } } })
+else if (args[1] === 'inbox') ok({ messages: mode === 'asked' ? [{ id: 'msg_1' }, { id: 'msg_2', askerTold: 'unanswered' }] : [] })
 else if (mode) { console.log(JSON.stringify({ ok: false, error: { code: mode } })); process.exit(1) }
 else ok({ dispatchId: 'ctx_1', agent: flag('--agent'), model: flag('--model'), effort: flag('--effort'), workspace: 'repo::' + place() })
 `
@@ -130,6 +132,36 @@ test('a task waits for the ones before it and never starts twice', async () => {
   })
   await start(1)
   assert.equal(started().length, 2)
+})
+
+test('after planning only a conductor on fable hands over, once, and not past a waiting worker', async () => {
+  const opened = (): string[] =>
+    readFileSync(calls, 'utf8')
+      .split('\n')
+      .filter(Boolean)
+      .map((line): string[] => JSON.parse(line))
+      .filter((args) => args[1] === 'launch')
+      .map((args) => args[args.indexOf('--model') + 1]!)
+  const openedOn = (model: string): Orchestra => {
+    const request = saveRequest(orchestra.workspace, '요청', model)
+    return { ...orchestra, request }
+  }
+  await assert.rejects(handOver(openedOn('opus')), NotNowError)
+  process.env.FAKE_START = 'asked'
+  await assert.rejects(handOver(openedOn('fable')), /msg_1\)/)
+  delete process.env.FAKE_START
+  assert.deepEqual(opened(), [])
+  // No record of the model: a chat a person opened, which hands over.
+  await handOver(orchestra)
+  await assert.rejects(handOver(openedOn('fable')), NotNowError)
+  assert.deepEqual(opened(), ['opus'])
+  // Named models are the way out of a spent limit, whatever was recorded.
+  await handOver(openedOn('opus'), 'fable')
+  assert.deepEqual(opened(), ['opus', 'fable'])
+  assert.deepEqual(
+    ofKind(readDecisions(orchestra.id), 'handover').map(({ model }) => model),
+    ['opus', 'fable']
+  )
 })
 
 test('a failed start is repeated only when it surely left no worker', async () => {

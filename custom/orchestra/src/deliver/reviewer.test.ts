@@ -397,7 +397,7 @@ test('checks judge easy work, and the verdict on a lone task stands for the whol
   assert.equal(ruleOf('final-review'), 'opus medium')
 })
 
-test('easy work that cannot be undone gets a reviewer though it has checks', async () => {
+test('easy work that cannot be verified gets a reviewer though it has checks', async () => {
   planFor({ ...work('a', 'easy'), checks: ['true'] })
   await startTask(now(), task('a'))
   const assign = lastOf(records(), 'a', 'assign')!

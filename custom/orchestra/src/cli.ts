@@ -237,7 +237,12 @@ const COMMANDS: Record<string, Command> = {
   resume: { takes: '<orchestra>', run: (id) => resumeOrchestra(findOrchestra(id)) },
   handover: {
     takes: '<orchestra> [fable|opus]',
-    run: (id, model) => handOver(findOrchestra(id), model === 'fable' ? 'fable' : 'opus')
+    run: (id, model) => {
+      if (model !== undefined && model !== 'fable' && model !== 'opus') {
+        throw new BadInputError('handover takes fable or opus, or no model after planning')
+      }
+      return handOver(findOrchestra(id), model)
+    }
   },
   audit: { takes: '<orchestra>', run: (id) => findUnplanned(findOrchestra(id)) },
   log: { takes: '<orchestra> [word]', run: (id, word) => searchLog(findOrchestra(id), word) },

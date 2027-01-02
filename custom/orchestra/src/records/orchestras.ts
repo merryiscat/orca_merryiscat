@@ -14,20 +14,38 @@ export type Orchestra = {
   request?: string
 }
 
-type SavedRequest = { id: string; at: string; workspace: string; text: string }
+type SavedRequest = {
+  id: string
+  at: string
+  workspace: string
+  text: string
+  /** The model `open` gave the chat; a chat keeps it for life. */
+  model?: string
+}
 
-export function saveRequest(workspace: string, text: string): string {
+export function saveRequest(workspace: string, text: string, model: string): string {
   const id = newId('r')
-  const saved: SavedRequest = { id, at: new Date().toISOString(), workspace, text }
+  const saved: SavedRequest = { id, at: new Date().toISOString(), workspace, text, model }
   writeWhole(`requests/${id}.json`, saved, false)
   return id
+}
+
+function readRequest(id: string): SavedRequest | null {
+  return /^r-[a-z0-9]+$/.test(id) ? readWhole<SavedRequest>(`requests/${id}.json`) : null
+}
+
+/** The request an orchestra came from and the model its chat was opened on; null when none was kept. */
+export function requestOf(orchestra: Orchestra): { text: string; model: string | null } | null {
+  const saved = orchestra.request ? readRequest(orchestra.request) : null
+  // Requests saved before models were kept have none, like a chat a person opened.
+  return saved && { text: saved.text, model: saved.model || null }
 }
 
 export function requestText(id: string | undefined): string {
   if (id === undefined) {
     return ''
   }
-  const saved = /^r-[a-z0-9]+$/.test(id) ? readWhole<SavedRequest>(`requests/${id}.json`) : null
+  const saved = readRequest(id)
   if (!saved) {
     throw new BadInputError(`no request ${id}`)
   }
