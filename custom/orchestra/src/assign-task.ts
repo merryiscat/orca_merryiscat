@@ -7,6 +7,7 @@ import {
   assignFromJudgement,
   assignReview,
   assignSenior,
+  onModel,
   type Assignment,
   type Model,
   type TaskKind,
@@ -56,17 +57,17 @@ export async function assignTask(
   timeoutMs?: number,
   models?: TierModels
 ): Promise<AssignDecision> {
-  const { guess } = request
-  if (request.kind !== 'work') {
-    const rule = request.followsGuess
-      ? assignReview(guess, models)
-      : assignSenior(request.seniorModel)
+  const { guess, kind, seniorModel } = request
+  if (kind === 'review' || kind === 'judge') {
+    const rule = request.followsGuess ? assignReview(guess, models) : assignSenior(seniorModel)
     return { judge: null, guess, rule }
   }
+  const named = (rule: Assignment): Assignment =>
+    kind === 'integrate' && seniorModel ? onModel(rule, seniorModel) : rule
   const failed = (judge: Extract<JudgeRecord, { ok: false }>): AssignDecision => ({
     judge,
     guess,
-    rule: assignFromGuess(guess, models)
+    rule: named(assignFromGuess(guess, models))
   })
 
   const outgoing = prepareState('assignment', request.summary)
@@ -98,6 +99,6 @@ export async function assignTask(
       ms: reply.ms
     },
     guess,
-    rule: assignFromJudgement(judgement, models)
+    rule: named(assignFromJudgement(judgement, models))
   }
 }

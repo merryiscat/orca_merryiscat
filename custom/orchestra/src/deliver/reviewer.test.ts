@@ -9,7 +9,13 @@ import { Fields } from '../input/read-input.ts'
 import { answerQuestion } from '../mediate/answer-worker.ts'
 import { parsePlan, type PlanTask } from '../plan/plan.ts'
 import { appendAnswer } from '../records/answers.ts'
-import { isPassed, lastOf, readDecisions, workspacePath } from '../records/decisions.ts'
+import {
+  appendDecision,
+  isPassed,
+  lastOf,
+  readDecisions,
+  workspacePath
+} from '../records/decisions.ts'
 import { findOrchestra, saveOrchestra, type Orchestra } from '../records/orchestras.ts'
 import { readReviews, reviewsOf } from '../records/reviews.ts'
 import { callerTask } from '../run/caller.ts'
@@ -157,7 +163,7 @@ test('only the reviewer asked for it can judge a task, once, and the commit it w
     commit(name, 'one')
     await startReview(now(), task(name), null)
   }
-  assert.deepEqual([ruleOf('a-review'), ruleOf('b-review')], ['sonnet low', 'fable high'])
+  assert.deepEqual([ruleOf('a-review'), ruleOf('b-review')], ['sonnet low', 'opus high'])
   await assert.rejects(judge('a', 'a', verdict('pass')), RefusedError)
   await assert.rejects(judge('a', 'b-review', verdict('pass')), RefusedError)
   commit('a', 'two')
@@ -389,6 +395,19 @@ test('checks judge easy work, and the verdict on a lone task stands for the whol
   await mergeChildren(now())
   await startFinal(now(), MAIN_UNIT, null)
   assert.equal(ruleOf('final-review'), 'opus medium')
+})
+
+test('easy work that cannot be undone gets a reviewer though it has checks', async () => {
+  planFor({ ...work('a', 'easy'), checks: ['true'] })
+  await startTask(now(), task('a'))
+  const assign = lastOf(records(), 'a', 'assign')!
+  const started = lastOf(records(), 'a', 'started')!
+  appendDecision({ ...assign, rule: { ...assign.rule, review: true } })
+  appendDecision(started)
+  commit('a', 'one')
+  await startReview(now(), task('a'), null)
+  assert.equal(isPassed(records(), 'a'), false)
+  assert.equal(ruleOf('a-review'), 'sonnet low')
 })
 
 test('a resolved conflict has the lone task looked at again', async () => {

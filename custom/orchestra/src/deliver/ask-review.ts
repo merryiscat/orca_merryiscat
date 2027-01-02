@@ -256,7 +256,8 @@ export async function handIn(
     throw new NotNowError(`${task.id} left uncommitted changes in ${path}`)
   }
   const tier = tierOf(records, task.id)
-  const isCheckable = tier === 'easy' && task.checks?.length && !task.approved
+  const mustReview = lastOf(records, task.id, 'assign')?.rule.review === true
+  const isCheckable = tier === 'easy' && task.checks?.length && !task.approved && !mustReview
   // A reviewer that has begun on it also sees its findings through.
   if (isCheckable && reviewersOf(orchestra.plan, { task: task.id }).length === 0) {
     if (by !== null) {

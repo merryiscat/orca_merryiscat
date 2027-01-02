@@ -25,13 +25,13 @@
 
 - 넣는 것: JSON `{ "goal", "criteria": [글], "checks": [명령], "tasks": [작업] }`. 넷 다 비울 수 없다. `checks`는 합친 결과에 돌릴 명령이다. `request`(첫 글의 요청 번호)는 안 적어도 된다. 오르카 워크스페이스 안에서 실행한다. 작업의 칸은 다음과 같고, 다른 칸이 있으면 거절한다.
   - 필수: `id`(소문자·숫자·`-`, `-`로 시작할 수 없고 31자까지), `title`, `goal`, `instructions`, `verify`, `scope`(저장소 안 경로 목록, `review`·`judge`만 비워도 됨), `after`(먼저 끝나야 할 작업의 `id` 목록), `guess`(`easy`·`normal`·`hard`)
-  - 선택: `kind`(`work`가 기본, `integrate`·`review`·`judge`), `notes`, `seniorModel`(`sonnet`·`opus`·`fable`·`gpt-6.3-astra`, 안 적으면 `fable`, `work`에는 못 씀), `repo`, `workspace`, `product`(따로 받아들일 일의 묶음 이름), `tryWith`(같은 일을 시도할 모델 둘 이상, `work`에만 씀), `checks`(그 작업만 볼 때 돌릴 명령), `approved`(`request`의 글에서 그대로 옮긴 허락 문장). `gpt-6.3-astra`는 `tryWith`나 `seniorModel`, 설정의 `models`에 적었을 때만 쓴다. 배정기가 스스로 고르지 않는다.
+  - 선택: `kind`(`work`가 기본, `integrate`·`review`·`judge`), `notes`, `seniorModel`(`sonnet`·`opus`·`fable`·`gpt-6.3-astra`, `work`에는 못 씀. 안 적으면 `review`·`judge`는 `opus`, `integrate`는 등급에 맞는 모델), `repo`, `workspace`, `product`(따로 받아들일 일의 묶음 이름), `tryWith`(같은 일을 시도할 모델 둘 이상, `work`에만 씀), `checks`(그 작업만 볼 때 돌릴 명령), `approved`(`request`의 글에서 그대로 옮긴 허락 문장). `gpt-6.3-astra`는 `tryWith`나 `seniorModel`, 설정의 `models`에 적었을 때만 쓴다. 배정기가 스스로 고르지 않는다.
 - 나오는 것: `orchestra`(오케스트라 번호), `run`(오르카 Run 번호), `tasks`. 작업마다 `start`(`start`에 넣을 값), `where`(`new-child`는 새로 만들어 지휘자 워크스페이스에 합치는 것, `new-top-level`은 새로 만들어 합치지 않고 따로 PR을 여는 것, `current`는 지휘자 워크스페이스, 또는 적은 `workspace`. 파일을 고치는 `work`와 `integrate`는 혼자 돌아도 새로 만들고, 고치지 않는 `review`와 `judge`만 `current`다. 지휘자의 폴더가 git 저장소가 아니면 새로 만들 수 없어, `repo`도 `tryWith`도 없는 작업은 `start`가 `current`로 띄운다), `after`, `alongside`(동시에 돌 수 있는 작업)가 있다.
 - 끝난 번호: 1 워크스페이스를 찾지 못했거나 Run을 만들지 못함. 2 읽지 못했거나, JSON이 아니거나, 계획에 문제가 있음(한 줄에 하나씩 나온다. 동시에 돌 수 있고 `repo`가 같은(둘 다 안 적은 것 포함) 작업끼리 `scope`가 겹치거나, 비밀 값이 든 것도 문제다). 4 계획을 저장하지 못함.
 
 ## `orchestra start <오케스트라>/<작업>` - 작업자 하나를 띄운다
 
-- 넣는 것: `plan`이 알려 준 `start` 값. 모델과 강도는 `assign`과 같은 방법으로 정한 뒤, 사용 한도를 다 쓴 모델을 아래 차례로 바꾼다. 강도는 그대로다.
+- 넣는 것: `plan`이 알려 준 `start` 값. 모델과 강도는 `assign`과 같은 방법(아래 `assign`의 배정 규칙)으로 정한 뒤, 사용 한도를 다 쓴 모델을 아래 차례로 바꾼다. 강도는 그대로다.
   - `gpt-6.3-astra`인데 Codex의 세션이나 주간 한도를 다 썼으면 `claude`의 `fable`로 바꾸고 `why`에 `astra_limit`을 붙인다.
   - `fable`(위에서 바뀐 것 포함)인데 Fable 주간 한도를 다 썼으면 `opus`로 바꾸고 `why`에 `fable_limit`을 붙인다.
   - `fable`인데 Fable 주간 사용 비율이 그 주의 지난 시간 비율에 여유를 더한 것보다 크면 `opus`로 바꾸고 `why`에 `fable_pace`를 붙인다. 초기화 시각을 읽지 못하면 적용하지 않는다. 새 지휘자의 모델도 같은 값으로 정한다. 여유는 설정의 `pace`로 바꾼다.
@@ -56,8 +56,8 @@
 
 - 지휘자가 부른다. 작업자가 `submit`을 쓰지 않고 보고했거나 검토자가 멈췄을 때 쓴다. 검토자가 멈춰 작업자가 쉬고 있으면 그 작업자에게 `submit`을 다시 부르라고 알리고(`told`), 그 밖에는 검토자를 직접 띄운다. 직접 띄운 검토자는 지휘자에게 보고한다. 통과하면 검토를 기다리던 작업자에게 알려, 그 작업자가 통과를 보고한다.
 - 검토 작업을 만들어 띄운다. 이름은 `<작업>-review`다(있는 이름이면 번호가 붙는다). 지시는 배정기가 쓴다: 검토받는 작업의 `goal`·`instructions`·`verify`, 계획의 `criteria`, 일하는 동안 오간 답, 볼 워크스페이스와 커밋.
-- 등급이 쉬움이고 `checks`가 있으며 `approved`가 없는 작업은 검토자를 띄우지 않는다. 그 작업의 검사와 바뀐 범위를 확인해 판정을 바로 적는다(`by`는 `checks`). 실패하면 검사 출력의 끝부분이 `must` 지적인 `fix`다. 이미 검토자가 있는 작업은 그 검토자가 계속 본다.
-- 모델은 검토받는 작업이 배정받은 등급의 `models` 값이고, 강도는 쉬움 `low`, 보통 `medium`, 어려움 `high`다. 등급이 없으면 보통이다. 검토자가 실패해 다시 띄울 때도 등급을 올리지 않고 검토받는 작업의 지금 등급을 따른다. 사용 한도는 `start`와 같다. `log`의 `assign` 기록에 `why`가 `tier_of_reviewed`로 남는다.
+- 등급이 쉬움이고 `checks`가 있으며 `approved`가 없고 배정의 `review`가 `false`인 작업은 검토자를 띄우지 않는다. 그 작업의 검사와 바뀐 범위를 확인해 판정을 바로 적는다(`by`는 `checks`). 실패하면 검사 출력의 끝부분이 `must` 지적인 `fix`다. 이미 검토자가 있는 작업은 그 검토자가 계속 본다.
+- 모델은 검토받는 작업이 배정받은 등급의 `models` 값이고(어려움이면 보통 등급의 값), 강도는 쉬움 `low`, 보통 `medium`, 어려움 `high`다. 등급이 없으면 보통이다. 검토자가 실패해 다시 띄울 때도 등급을 올리지 않고 검토받는 작업의 지금 등급을 따른다. 사용 한도는 `start`와 같다. `log`의 `assign` 기록에 `why`가 `tier_of_reviewed`로 남는다.
 - 검토자가 이미 있으면 새로 띄우지 않고 그 검토자에게 앞 지적과 그 뒤에 바뀐 것만 다시 보게 한다. 작업이 실패해 등급이 올랐으면 그 등급의 검토자를 새로 띄우고, 앞 검토자의 판정은 더 받지 않는다. 바뀐 커밋이 없으면 `그 뒤에 정해진 것`을 적어야 한다.
 - 검토자는 `review`를 직접 불러 판정을 적는다. 누가 불렀는지는 오르카의 작업자 목록과, 이 실행을 맡은 지휘자가 누구인지로 안다. 작업자가 불렀으면 그 검토를 맡은 작업자여야 하고, 맡긴 커밋 그대로여야 하며, `by`는 그 검토 작업의 이름이 된다. 판정을 적으면 검토 작업도 끝난다.
 - 맡긴 뒤에 지휘자가 직접 판정했거나 작업이 다시 시작됐으면 검토자의 판정은 받지 않는다(3으로 끝난다). 다시 맡기면 받는다.
@@ -104,8 +104,13 @@
 
 ## `orchestra assign [작업 파일]` - 배정만 보고 아무것도 띄우지 않는다
 
-- 넣는 것: JSON `{ "kind", "summary": { "goal", "scope": [경로], "verify", "notes" }, "guess", "seniorModel" }`. `summary.goal`과 `guess`만 필수다. 쓸 수 있는 값은 `plan`의 작업과 같고, `seniorModel`은 `work`에서는 무시된다. `kind`가 `work`면 `summary`를 외부 판정 서비스 Jev에 보낸다. 비밀 값이 보이면 보내지 않는다.
-- 나오는 것: `judge`(Jev의 판정, 실패하면 `ok: false`와 `reason`, `work`가 아니면 `null`), `guess`, `rule`(`agent`, `model`, `effort`, `tier`, `review`, `why`). Jev가 실패해도 `guess`로 배정하고 0으로 끝난다. `start`와 달리 사용 한도는 보지 않는다.
+- 넣는 것: JSON `{ "kind", "summary": { "goal", "scope": [경로], "verify", "notes" }, "guess", "seniorModel" }`. `summary.goal`과 `guess`만 필수다. 쓸 수 있는 값은 `plan`의 작업과 같고, `seniorModel`은 `work`에서는 무시된다. `kind`가 `work`나 `integrate`면 `summary`를 외부 판정 서비스 Jev에 보낸다. 비밀 값이 보이면 보내지 않는다.
+- 나오는 것: `judge`(Jev의 판정, 실패하면 `ok: false`와 `reason`, `review`와 `judge`는 `null`), `guess`, `rule`(`agent`, `model`, `effort`, `tier`, `review`, `why`). Jev가 실패해도 `guess`로 배정하고 0으로 끝난다. `start`와 달리 사용 한도는 보지 않는다.
+- 배정 규칙(모델은 설정의 `models`에 적힌 등급별 값이다):
+  - 어려움(`fable`)은 Jev의 어려움 확률이 0.7 이상이거나 `needs_investigation`이 0.7 이상일 때만 준다. 어려움 쪽이지만 0.7에 못 미치면 보통(`opus`)에 두고 강도를 한 단계 올리며 `why`에 `hard_unsure`를 적는다.
+  - `irreversible`이 0.7 이상이거나 `verifiable`이 0.3 이하면 강도를 한 단계 올리고 `review`를 `true`로 한다. 그러면 쉬움 등급에 `checks`가 있어도 검토자가 붙는다. 등급은 올리지 않는다.
+  - 강도는 까닭이 몇 개여도 한 단계만 오른다.
+  - `integrate`도 `work`처럼 등급을 받고, `seniorModel`을 적었으면 모델만 그것으로 바꾼다. `review`와 `judge`는 등급 없이 `opus`에 강도 `high`다.
 - 끝난 번호: 2 읽지 못했거나, JSON이 아니거나, 값이 틀리거나, `work`인데 `summary`에 모르는 칸이 있음.
 
 ## `orchestra done <오케스트라> [보고 파일]` - 끝났다고 적는다
