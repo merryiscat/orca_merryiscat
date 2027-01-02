@@ -80,7 +80,11 @@ try {
   rmSync(join(TREE, 'out'), { recursive: true, force: true })
   // Agents read the custom files from the person's checkout, so it moves along when nothing is in the way.
   if (read(['branch', '--show-current'], REPO) === 'merryiscat' && !read(['status', '--porcelain'], REPO)) {
-    read(['merge', '-q', '--ff-only', commit], REPO)
+    try {
+      read(['merge', '-q', '--ff-only', commit], REPO)
+    } catch {
+      console.error('기본 체크아웃이 포크와 갈라져 있어 그대로 둠')
+    }
   }
   env.ORCA_CUSTOM_ROOT = join(REPO, 'custom')
   run(join(TREE, 'custom/server/bin/install-server'), [])
