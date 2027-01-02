@@ -85,6 +85,26 @@ export async function sendToWorker(
   return text(receipt.dispatchId) || dispatch
 }
 
+/** From a worker: only an escalation wakes the conductor, as Orca just notes a worker's status on its task. */
+export async function tellConductor(run: string, subject: string, body: string): Promise<void> {
+  await withBody(body, (file) =>
+    orca([
+      'orchestration',
+      'send',
+      '--run',
+      run,
+      '--to',
+      `run:${run}`,
+      '--type',
+      'escalation',
+      '--subject',
+      subject,
+      '--body-file',
+      file
+    ])
+  )
+}
+
 const WAITING = {
   person: ['사용자에게 묻는 중', '사용자에게 묻고 있다. 답이 오면 전한다. 그때까지 기다린다.'],
   second: ['답을 정하는 중', '답을 정하고 있다. 정해지면 전한다. 그때까지 기다린다.']
@@ -142,11 +162,19 @@ export async function workersOf(orcaRun: string): Promise<OrcaResult[]> {
   return found
 }
 
-export async function workerOutcome(dispatch: string): Promise<{ outcome: string; live: boolean }> {
+export async function workerOutcome(
+  dispatch: string
+): Promise<{ outcome: string; live: boolean; working: boolean }> {
   const shown = await orca(['orchestration', 'worker-show', '--dispatch', dispatch, '--full'])
   const projection = isRecord(shown.projection) ? shown.projection : {}
   const liveness = isRecord(projection.liveness) ? projection.liveness : {}
-  return { outcome: text(projection.outcome) || 'unknown', live: liveness.verdict === 'live' }
+  const stage = isRecord(projection.stage) ? projection.stage : {}
+  const live = liveness.verdict === 'live'
+  return {
+    outcome: text(projection.outcome) || 'unknown',
+    live,
+    working: live && stage.activity === 'working'
+  }
 }
 
 /** The worker's last written words, for one that stopped without asking or reporting. */

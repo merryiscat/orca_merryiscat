@@ -31,6 +31,8 @@ export type Launch = {
   placeArgs: string[]
   /** Set when another model must not be the stand-in, as for the second side of a debate. */
   standIn?: (rule: Assignment) => Assignment
+  /** Started by a worker: Orca makes it that worker's helper, which reports to it and not to the conductor. */
+  asHelper?: boolean
 }
 
 /** A failed start can still have left a worker behind; only an untouched Task proves it did not. */
@@ -40,6 +42,17 @@ async function isUntouched(run: string, orcaTask: string): Promise<boolean> {
     Array.isArray(reply?.tasks) &&
     reply.tasks.some((task) => isRecord(task) && task.id === orcaTask && task.status === 'ready')
   )
+}
+
+/** Orca says so itself when a refused command changed nothing. */
+function changedNothing(error: unknown): boolean {
+  try {
+    const reply: unknown = JSON.parse(error instanceof Error ? error.message : '')
+    const data = isRecord(reply) && isRecord(reply.error) ? reply.error.data : null
+    return isRecord(data) && data.effectsApplied === false
+  } catch {
+    return false
+  }
 }
 
 function used(receipt: OrcaResult, shown: OrcaResult | null): UsedAssignment {
@@ -78,18 +91,23 @@ export async function launchWorker(launch: Launch): Promise<Stamped & StartedEnt
   try {
     const file = join(folder, 'brief.md')
     await writeFile(file, launch.brief)
-    const created = await orca([
-      'orchestration',
-      'task-create',
-      ...HERE,
-      '--run',
-      orchestra.run,
-      '--task-title',
-      launch.title,
-      '--spec-file',
-      file
-    ])
-    const orcaTask = textField(created, 'taskId')
+    // Orca lets only the conductor make a Task ahead of its worker; a helper's comes with its start.
+    const orcaTask = launch.asHelper
+      ? ''
+      : textField(
+          await orca([
+            'orchestration',
+            'task-create',
+            ...HERE,
+            '--run',
+            orchestra.run,
+            '--task-title',
+            launch.title,
+            '--spec-file',
+            file
+          ]),
+          'taskId'
+        )
     const key = { orchestra: orchestra.id, task }
     const previous = lastOf(records, task, 'assign')
     // Written before the start, so no worker can exist without its decision.
@@ -114,8 +132,9 @@ export async function launchWorker(launch: Launch): Promise<Stamped & StartedEnt
         ...HERE,
         '--run',
         orchestra.run,
-        '--task',
-        orcaTask,
+        ...(launch.asHelper
+          ? ['--spec-file', file, '--task-title', launch.title]
+          : ['--task', orcaTask]),
         '--agent',
         rule.agent,
         '--model',
@@ -132,7 +151,9 @@ export async function launchWorker(launch: Launch): Promise<Stamped & StartedEnt
         ...key,
         of: assign.id,
         orcaTask,
-        nothingStarted: await isUntouched(orchestra.run, orcaTask),
+        nothingStarted: launch.asHelper
+          ? changedNothing(error)
+          : await isUntouched(orchestra.run, orcaTask),
         detail: detail.slice(0, 500)
       })
       throw error

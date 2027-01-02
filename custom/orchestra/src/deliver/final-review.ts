@@ -15,7 +15,8 @@ import {
   readReviews,
   reviewsOf,
   VERDICTS,
-  type ReviewOf
+  type ReviewOf,
+  type Verdict
 } from '../records/reviews.ts'
 import { git, headCommit } from '../run/git.ts'
 import { isIn, recordResult } from '../run/start-task.ts'
@@ -165,6 +166,16 @@ export async function passWithOnlyTask(
   )
 }
 
+/** What the final reviewer reports: what the conductor needs for its next command, and no more. */
+const FINAL_REPORTS: Record<Verdict, (reference: string) => string> = {
+  pass: () =>
+    'send worker_done with "pass" and, for each criterion, one line on whether it is met and why',
+  // Orca lets only the conductor give work to workers that have finished.
+  fix: (reference) =>
+    `send worker_done in one line: "fix: orchestra send-findings ${reference}". The findings are on record`,
+  user: () => 'send worker_done with "user" and, in one line, what the person has to decide'
+}
+
 /** `caller` is the review task that runs this. The conductor names whose verdict it writes down. */
 export async function finalReview(
   orchestra: Orchestra,
@@ -203,8 +214,10 @@ export async function finalReview(
     evidence: input.text('evidence'),
     commit
   })
-  if (caller !== null) {
-    recordResult(orchestra, caller, 'succeeded', null)
+  if (caller === null) {
+    return final
   }
-  return final
+  recordResult(orchestra, caller, 'succeeded', null)
+  const reference = unit === MAIN_UNIT ? orchestra.id : `${orchestra.id}/${unit}`
+  return { verdict, next: FINAL_REPORTS[verdict](reference) }
 }

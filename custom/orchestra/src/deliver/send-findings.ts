@@ -17,13 +17,15 @@ import {
   type ReviewRecord
 } from '../records/reviews.ts'
 import { headCommit } from '../run/git.ts'
+import { COMMAND } from '../run/worker-brief.ts'
 import { sendToWorker } from '../run/worker-mail.ts'
 import { finalsNow, MAIN_UNIT, unitTasks } from './final-review.ts'
 import { CHECKS, isFixedTooOften, isMadeReviewer, reviewersOf, type Findings } from './reviewer.ts'
 
-function findingsText({ must, later }: Findings): string {
+/** Also what a worker reads that was started before it could hand work in itself. */
+function findingsText(reference: string, { must, later }: Findings): string {
   return [
-    '검토에서 고칠 것이 나왔다. 고치고 확인 방법을 다시 돌린 뒤 보고한다. 지적이 틀렸다고 보면 고치지 말고 근거를 보고한다.',
+    `검토에서 고칠 것이 나왔다. 고치고 확인 방법을 다시 돌린 뒤(네 브랜치에서 일했으면 커밋까지 하고) \`${COMMAND} submit ${reference}\`를 부른다. 검토가 이어서 돌고, 답의 \`next\`대로 한다. worker_done은 통과했다고 나올 때 한 번만 보낸다. 지적이 틀렸다고 보면 고치지 말고 근거를 들어 \`ask\`로 묻는다.`,
     '## must: 고칠 것',
     ...must.map((finding) => `- ${finding}`),
     ...(later.length > 0
@@ -31,6 +33,9 @@ function findingsText({ must, later }: Findings): string {
       : [])
   ].join('\n')
 }
+
+/** The worker told what to change hands its work in again by itself. */
+export const AFTER_SENT = 'end your turn; each hands its work in again and reports once it passed'
 
 /** Recorded in a review before this, as the server lets only recorded findings through. */
 export async function sendBack(
@@ -46,7 +51,7 @@ export async function sendBack(
     orchestra.run,
     before,
     '검토: 고칠 것',
-    findingsText(findings)
+    findingsText(`${orchestra.id}/${task}`, findings)
   )
   appendDecision({
     kind: 'follow_up',
@@ -181,5 +186,5 @@ export async function sendFindings(orchestra: Orchestra, reference: string): Pro
   if (sent.length === 0) {
     throw new NotNowError('no findings are waiting to be sent')
   }
-  return { sent, next: 'end your turn; when one reports, start-review it again' }
+  return { sent, next: AFTER_SENT }
 }

@@ -3,6 +3,7 @@ import { isWriter, type PlanTask, type ReviewTarget } from '../plan/plan.ts'
 import {
   appendDecision,
   currentDispatch,
+  isHandedIn,
   isPassed,
   isStopped,
   lastOf,
@@ -18,6 +19,7 @@ import { readReviews, reviewsOf, type ReviewOf } from '../records/reviews.ts'
 import { TIERS, type Tier } from '../rules/assignment.ts'
 import { git, headCommit, isClean } from '../run/git.ts'
 import { startTask } from '../run/start-task.ts'
+import { COMMAND } from '../run/worker-brief.ts'
 import { sendToWorker, workerOutcome } from '../run/worker-mail.ts'
 import {
   isChecked,
@@ -28,13 +30,14 @@ import {
   unitWorkspace
 } from './final-review.ts'
 import {
+  decidedText,
   finalReviewAgain,
   finalReviewOf,
   taskReview,
   taskReviewAgain,
   type Place
 } from './review-brief.ts'
-import { reviewByChecks } from './review-task.ts'
+import { judgeByChecks, reviewByChecks, type Recorded } from './review-task.ts'
 import { reviewersOf } from './reviewer.ts'
 import { heldError, isHeld, unsentFindings } from './send-findings.ts'
 
@@ -51,11 +54,17 @@ type Ask = {
   tier: Tier
   /** What the reviewer is held to. null when the work is not committed. */
   commit: string | null
-  /** The whole brief, for one that has not judged this yet. */
-  first: string
+  /** The whole brief, for one that has not judged this yet; `seen` is what another reviewer found before it. */
+  first: (seen: Verdict | null) => string
   /** For the reviewer that judged this before. */
   again: (before: Verdict) => string
+  /** Whether an answer on record since then tells the reviewer something new. */
+  decided: (since: string) => boolean
+  /** The last verdict on this by anyone, for a reviewer that comes to it new. */
+  seen: Verdict | null
   note: string | null
+  /** The task whose own worker hands it in, null for the conductor. */
+  by: string | null
 }
 
 function tierOf(records: Records, task: string): Tier {
@@ -108,12 +117,28 @@ function verdictsBy(orchestra: string, reviewer: string): Verdict[] {
   )
 }
 
+/** Whether the worker now on `task` started this reviewer itself: Orca lets only the starter, or the conductor, write to it again. */
+function isHelperOf(records: Records, reviewer: string, task: string): boolean {
+  const started = lastOf(records, reviewer, 'started')
+  const worker = lastOf(records, task, 'started')
+  if (started && worker && started.at < worker.at) {
+    return false
+  }
+  const asked = ofTask(records, reviewer).findLast(
+    (one) => one.kind === 'review_asked' && started !== undefined && one.at <= started.at
+  )
+  return asked?.kind === 'review_asked' && asked.by === task
+}
+
 /** One reviewer stays with its work, and is written to every time after, until the work's tier rises. */
-async function askReviewer(orchestra: Orchestra, ask: Ask): Promise<unknown> {
+async function askReviewer(orchestra: Orchestra, ask: Ask): Promise<string> {
   const records = readDecisions(orchestra.id)
   const isHardEnough = ({ guess }: PlanTask): boolean =>
     TIERS.indexOf(guess) >= TIERS.indexOf(ask.tier)
-  const known = reviewersOf(orchestra.plan, ask.target).findLast(isHardEnough)
+  const latest = reviewersOf(orchestra.plan, ask.target).findLast(isHardEnough)
+  // A worker cannot write to a reviewer the conductor started, so it gets one of its own.
+  const known =
+    latest && (ask.by === null || isHelperOf(records, latest.id, ask.by)) ? latest : undefined
   const reviewer: PlanTask = {
     id: freeName(orchestra, records, ask.name),
     title: ask.title,
@@ -134,26 +159,42 @@ async function askReviewer(orchestra: Orchestra, ask: Ask): Promise<unknown> {
   const dispatch = currentDispatch(records, reviewer.id)
   const before = verdictsBy(orchestra.id, reviewer.id).at(-1)
   if (mail && !isOver && (await isAtWork(dispatch))) {
-    throw new NotNowError(`${reviewer.id} is still at it`)
-  }
-  if (isOver && ask.commit !== null && before?.commit === ask.commit && ask.note === null) {
     throw new NotNowError(
-      `nothing changed since ${reviewer.id} said ${before.verdict}; send-findings passes its findings on, and a note tells it what was decided since`
+      ask.by === null
+        ? `${reviewer.id} is still at it`
+        : `${reviewer.id} is still at it; end your turn and call this again when it reports`
+    )
+  }
+  const isSame = ask.commit !== null && before?.commit === ask.commit && ask.note === null
+  if (isOver && before && isSame && !ask.decided(before.at)) {
+    throw new NotNowError(
+      ask.by === null
+        ? `nothing changed since ${reviewer.id} said ${before.verdict}; send-findings passes its findings on, and a note tells it what was decided since`
+        : `nothing changed since ${reviewer.id} said ${before.verdict}: commit what you changed first, or if a finding is wrong ask the conductor and say why`
     )
   }
   if (!known) {
     appendDecision({ kind: 'tasks_added', orchestra: orchestra.id, tasks: [reviewer] })
   }
-  appendDecision({ kind: 'review_asked', ...key, commit: ask.commit })
+  if (ask.by !== null) {
+    appendDecision({ kind: 'handed_in', orchestra: orchestra.id, task: ask.by, commit: ask.commit })
+  }
+  appendDecision({
+    kind: 'review_asked',
+    ...key,
+    commit: ask.commit,
+    ...(ask.by !== null && { by: ask.by })
+  })
   if (!mail || !dispatch) {
     const { plan } = orchestra
     const tasks = known ? plan.tasks : [...plan.tasks, reviewer]
     await startTask(
       { ...orchestra, plan: { ...plan, tasks } },
-      { ...reviewer, guess: ask.tier, instructions: ask.first }
+      { ...reviewer, guess: ask.tier, instructions: ask.first(known ? null : ask.seen) },
+      ask.by !== null
     )
   } else {
-    const body = before ? ask.again(before) : ask.first
+    const body = before ? ask.again(before) : ask.first(null)
     const next = await sendToWorker(orchestra.run, dispatch, reviewer.title, body)
     appendDecision({
       kind: 'follow_up',
@@ -163,8 +204,10 @@ async function askReviewer(orchestra: Orchestra, ask: Ask): Promise<unknown> {
       why: 'review_again'
     })
   }
-  return { reviewer: reviewer.id, next: 'end your turn; its report tells the verdict' }
+  return reviewer.id
 }
+
+const AWAIT_REPORT = 'end your turn; its report tells the verdict'
 
 function requireRunning(orchestra: Orchestra): Records {
   const records = readDecisions(orchestra.id)
@@ -174,11 +217,18 @@ function requireRunning(orchestra: Orchestra): Records {
   return records
 }
 
-export async function startReview(
+/** What handing work in came to: a reviewer has it, or its own checks judged it on the spot. */
+export type HandedIn =
+  | { kind: 'reviewer'; reviewer: string }
+  | { kind: 'checks'; recorded: Recorded; away: boolean }
+
+/** `by` is the task when its own worker hands it in: that worker is open and is not told to wait for itself. */
+export async function handIn(
   orchestra: Orchestra,
   task: PlanTask,
-  note: string | null
-): Promise<unknown> {
+  note: string | null,
+  by: string | null
+): Promise<HandedIn> {
   if (!isWriter(task)) {
     throw new BadInputError(`${task.id} changes nothing; read its report and record its result`)
   }
@@ -196,13 +246,15 @@ export async function startReview(
         : `${task.id} ended without work to review; start it again`
     )
   }
-  if (unsentFindings(records, reviews, task.id)) {
+  if (by === null && unsentFindings(records, reviews, task.id)) {
     if (isHeld(records, reviews, task.id)) {
       throw heldError(orchestra.id, task.id)
     }
     throw new NotNowError(`send-findings first: ${task.id} was not told what to change`)
   }
-  if (await isAtWork(currentDispatch(records, task.id))) {
+  // One that handed its work in stays open until it passes, and only waits.
+  const rests = by !== null || isHandedIn(records, task.id)
+  if (!rests && (await isAtWork(currentDispatch(records, task.id)))) {
     throw new NotNowError(`${task.id} is still at work`)
   }
   const away = path !== orchestra.workspace
@@ -213,12 +265,18 @@ export async function startReview(
   const isCheckable = tier === 'easy' && task.checks?.length && !task.approved
   // A reviewer that has begun on it also sees its findings through.
   if (isCheckable && reviewersOf(orchestra.plan, { task: task.id }).length === 0) {
-    return reviewByChecks(orchestra, task, note)
+    if (by !== null) {
+      const commit = away ? await headCommit(path) : null
+      appendDecision({ kind: 'handed_in', orchestra: orchestra.id, task: task.id, commit })
+    }
+    return { kind: 'checks', recorded: await judgeByChecks(orchestra, task, note), away }
   }
   const place = away
     ? await placeOf(orchestra, records, task, path)
     : { path, base: null, commit: null }
-  return askReviewer(orchestra, {
+  // What the worker was last told to change, whoever found it.
+  const told = reviewsOf(reviews, 'review').findLast((one) => one.task === task.id) ?? null
+  const reviewer = await askReviewer(orchestra, {
     target: { task: task.id },
     name: `${task.id}-review`,
     title: `검토: ${task.title}`,
@@ -226,15 +284,58 @@ export async function startReview(
     verify: task.verify,
     tier,
     commit: place.commit,
-    first: taskReview(orchestra, task, place, note),
+    first: (seen) => taskReview(orchestra, task, place, note, seen),
     again: (before) => {
-      // What the worker was last told to change, whoever found it.
-      const told = reviewsOf(reviews, 'review').findLast((one) => one.task === task.id) ?? before
-      const earlier = { findings: told.findings, commit: before.commit, at: before.at }
+      const earlier = { findings: (told ?? before).findings, commit: before.commit, at: before.at }
       return taskReviewAgain(orchestra, task, place, earlier, note)
     },
-    note
+    decided: (since) => decidedText(orchestra.id, [task.id], since) !== '',
+    seen: told?.verdict === 'fix' ? told : null,
+    note,
+    by
   })
+  return { kind: 'reviewer', reviewer }
+}
+
+/** Whether a worker rests because its own reviewer went quiet, and the conductor was told. */
+function lostReviewer(records: Records, task: string): boolean {
+  return isHandedIn(records, task) && lastOf(records, task, 'conductor_told')?.why === 'reviewer'
+}
+
+export async function startReview(
+  orchestra: Orchestra,
+  task: PlanTask,
+  note: string | null
+): Promise<unknown> {
+  const records = requireRunning(orchestra)
+  const dispatch = currentDispatch(records, task.id)
+  // A reviewer the worker starts reports to it; one started here would wake the conductor for each fix.
+  if (note === null && dispatch && lostReviewer(records, task.id)) {
+    const reviewer = reviewersOf(orchestra.plan, { task: task.id }).at(-1)?.id ?? ''
+    const last = ofTask(records, reviewer).findLast(({ kind }) => PROGRESS.includes(kind))
+    if (last?.kind === 'started' || last?.kind === 'follow_up') {
+      throw new NotNowError(
+        `record how ${reviewer} ended first: result ${orchestra.id}/${reviewer} failed "<reason>"`
+      )
+    }
+    const again = `검토를 다시 맡긴다. \`${COMMAND} submit ${orchestra.id}/${task.id}\`를 다시 부르고 답의 \`next\`대로 한다.`
+    const next = await sendToWorker(orchestra.run, dispatch, '검토를 다시 맡긴다', again)
+    if (next !== dispatch) {
+      appendDecision({
+        kind: 'follow_up',
+        orchestra: orchestra.id,
+        task: task.id,
+        dispatch: next,
+        before: dispatch,
+        why: 'review_again'
+      })
+    }
+    return { told: task.id, next: 'end your turn; it hands its work in again' }
+  }
+  const handed = await handIn(orchestra, task, note, null)
+  return handed.kind === 'checks'
+    ? reviewByChecks(handed.recorded, handed.away)
+    : { reviewer: handed.reviewer, next: AWAIT_REPORT }
 }
 
 export async function startFinal(
@@ -258,13 +359,14 @@ export async function startFinal(
     return { verdict: passed.verdict, of: passed.of, next: 'pr' }
   }
   const tasks = unitTasks(orchestra, unit)
+  const ids = tasks.map(({ id }) => id)
   const [only] = tasks
   const place =
     unit === MAIN_UNIT || !only
       ? { path, base: await lastBefore(path, orchestra.at), commit }
       : await placeOf(orchestra, records, only, path)
   const reference = unit === MAIN_UNIT ? orchestra.id : `${orchestra.id}/${unit}`
-  return askReviewer(orchestra, {
+  const reviewer = await askReviewer(orchestra, {
     target: { unit },
     name: unit === MAIN_UNIT ? 'final-review' : `${unit}-final-review`,
     title: '마지막 검토',
@@ -273,8 +375,12 @@ export async function startFinal(
     // Each task was judged at its own tier; this looks only at how they fit together.
     tier: 'normal',
     commit,
-    first: finalReviewOf(orchestra, reference, tasks, place, note),
+    first: () => finalReviewOf(orchestra, reference, tasks, place, note),
     again: (before) => finalReviewAgain(orchestra, reference, tasks, place, before, note),
-    note
+    decided: (since) => decidedText(orchestra.id, ids, since) !== '',
+    seen: null,
+    note,
+    by: null
   })
+  return { reviewer, next: AWAIT_REPORT }
 }

@@ -31,6 +31,8 @@ export type AnswerRecord = Stamped &
     commit: string | null
     changes: string | null
     how: string | null
+    /** Paths this answer lets the task edit beyond its planned scope. */
+    widens?: string[]
   }
 export type AnswerBookRecord =
   | ScopeRecord
@@ -70,6 +72,23 @@ export function readAnswers(orchestra?: string): AnswerBookRecord[] {
   return readLines<AnswerBookRecord>('answers').filter(
     (record) => orchestra === undefined || record.orchestra === orchestra
   )
+}
+
+/** What a task may edit: its planned scope and every path an answer that reached it, and still stands, added. */
+export function scopeOf(
+  orchestra: string,
+  { id, scope }: { id: string; scope: string[] }
+): string[] {
+  const answers = readAnswers(orchestra)
+  const lost = new Set(
+    answers.flatMap((one) =>
+      one.kind === 'undelivered' ? one.of : one.kind === 'answer' && one.changes ? one.changes : []
+    )
+  )
+  const widened = answers.flatMap((one) =>
+    one.kind === 'answer' && one.task === id && !lost.has(one.id) ? (one.widens ?? []) : []
+  )
+  return [...new Set([...scope, ...widened])]
 }
 
 export function appendAsk<R extends Unstamped<AskRecord>>(entry: R): R & Stamped {

@@ -5,6 +5,7 @@ import { mergeChildren } from './deliver/merge-children.ts'
 import { openPullRequest } from './deliver/open-pull-request.ts'
 import { reviewTask } from './deliver/review-task.ts'
 import { sendFindings } from './deliver/send-findings.ts'
+import { submitWork } from './deliver/submit-work.ts'
 import { BadInputError, NotNowError, RefusedError } from './errors.ts'
 import { parseAssignRequest } from './input/assign-request.ts'
 import { Fields, readInput, readJson } from './input/read-input.ts'
@@ -122,11 +123,11 @@ const COMMANDS: Record<string, Command> = {
     }
   },
   answer: {
-    takes: '<judgement> [file: answer, reason, by, otherAnswer, otherBy, debate]',
+    takes: '<judgement> [file: answer, reason, by, otherAnswer, otherBy, debate, scope]',
     run: (scope, file) =>
       answerQuestion(
         scope ?? '',
-        fields(file, 'answer', 'reason', 'by', 'otherAnswer', 'otherBy', 'debate')
+        fields(file, 'answer', 'reason', 'by', 'otherAnswer', 'otherBy', 'debate', 'scope')
       )
   },
   ask: {
@@ -156,14 +157,22 @@ const COMMANDS: Record<string, Command> = {
     run: (ask, file) => tellAnswer(ask ?? '', readInput(file))
   },
   change: {
-    takes: '<answer> [file: answer, how, reason]',
-    run: (answer, file) => changeAnswer(answer ?? '', fields(file, 'answer', 'how', 'reason'))
+    takes: '<answer> [file: answer, how, reason, scope]',
+    run: (answer, file) =>
+      changeAnswer(answer ?? '', fields(file, 'answer', 'how', 'reason', 'scope'))
   },
   'start-review': {
     takes: '<orchestra>/<task> [what was decided since its last verdict]',
     run: (reference, note) => {
       const { orchestra, task } = findTask(reference)
       return startReview(orchestra, task, note?.trim() || null)
+    }
+  },
+  submit: {
+    takes: '<orchestra>/<task> [stuck]',
+    run: async (reference, word) => {
+      const { orchestra, task } = findTask(reference)
+      return submitWork(orchestra, task, await callerTask(orchestra), word?.trim() || null)
     }
   },
   'send-findings': {

@@ -2,6 +2,7 @@ import { assignTask, type AssignDecision } from '../assign-task.ts'
 import { NotNowError } from '../errors.ts'
 import { loadJevSettings } from '../judge/jev-settings.ts'
 import { isWriter, placementOf, type Placement, type PlanTask } from '../plan/plan.ts'
+import { scopeOf } from '../records/answers.ts'
 import {
   appendDecision,
   currentDispatch,
@@ -70,7 +71,9 @@ function requireStartable(orchestra: Orchestra, records: Records, task: PlanTask
     throw new NotNowError(`${task.id} was already started (${assign.id})`)
   }
   if (startFailed && !failure.nothingStarted) {
-    throw new NotNowError(`${task.id} may have a worker already; look at ${failure.orcaTask} first`)
+    throw new NotNowError(
+      `${task.id} may have a worker already; look at ${failure.orcaTask || 'worker-list'} first`
+    )
   }
   const waiting = task.after.filter((id) => !isIn(orchestra, records, id))
   if (waiting.length > 0) {
@@ -157,7 +160,12 @@ async function earlierAttempt(
     .join('\n')
 }
 
-export async function startTask(orchestra: Orchestra, task: PlanTask): Promise<DecisionRecord> {
+/** `asHelper` when a worker starts it: Orca then has it report to that worker, not to the conductor. */
+export async function startTask(
+  orchestra: Orchestra,
+  task: PlanTask,
+  asHelper = false
+): Promise<DecisionRecord> {
   const records = readDecisions(orchestra.id)
   const retry = requireStartable(orchestra, records, task)
   const { models } = loadSettings()
@@ -210,15 +218,22 @@ export async function startTask(orchestra: Orchestra, task: PlanTask): Promise<D
     task: task.id,
     title: task.title,
     summary: goal,
-    brief: workerBrief(orchestra.plan, task, {
-      ownWorkspace: where !== 'current' && where !== HERE_NAME,
-      sources,
-      // A review leaves nothing behind, and its instructions are written anew.
-      earlier: retry && !task.reviews ? await earlierAttempt(orchestra, records, task, where) : null
-    }),
+    brief: workerBrief(
+      orchestra.plan,
+      { ...task, scope: scopeOf(orchestra.id, task) },
+      {
+        reference: `${orchestra.id}/${task.id}`,
+        ownWorkspace: where !== 'current' && where !== HERE_NAME,
+        sources,
+        // A review leaves nothing behind, and its instructions are written anew.
+        earlier:
+          retry && !task.reviews ? await earlierAttempt(orchestra, records, task, where) : null
+      }
+    ),
     decision,
     where,
-    placeArgs: place
+    placeArgs: place,
+    asHelper
   })
 }
 
