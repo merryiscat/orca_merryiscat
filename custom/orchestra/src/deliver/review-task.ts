@@ -3,22 +3,35 @@ import { loadJevSettings } from '../judge/jev-settings.ts'
 import { judgeSameFinding, type SameJudgement } from '../mediate/scope-judgement.ts'
 import type { PlanTask } from '../plan/plan.ts'
 import { sharedScopes } from '../plan/scope-overlap.ts'
-import { currentDispatch, lastOf, readDecisions, workspacePath } from '../records/decisions.ts'
+import { scopeOf } from '../records/answers.ts'
+import {
+  currentDispatch,
+  isHandedIn,
+  lastOf,
+  readDecisions,
+  workspacePath
+} from '../records/decisions.ts'
 import type { Orchestra } from '../records/orchestras.ts'
 import { appendReview, readReviews, reviewsOf, VERDICTS, type Verdict } from '../records/reviews.ts'
 import { git, headCommit, isClean, rawGit } from '../run/git.ts'
 import { describeFailures, runChecks } from '../run/run-checks.ts'
 import { recordResult } from '../run/start-task.ts'
+import { sendToWorker } from '../run/worker-mail.ts'
 import { CHECKS, isMadeReviewer, readFindings, requireAsked, type Findings } from './reviewer.ts'
-import { heldError, isHeld, sendBack } from './send-findings.ts'
+import { AFTER_SENT, heldError, isHeld, sendBack } from './send-findings.ts'
 import { BadInputError, NotNowError } from '../errors.ts'
 
-async function changedOutside(task: PlanTask, workspace: string, child: string): Promise<string[]> {
+async function changedOutside(
+  { id, workspace }: Orchestra,
+  task: PlanTask,
+  child: string
+): Promise<string[]> {
+  const scope = scopeOf(id, task)
   const base = await git(child, 'merge-base', 'HEAD', await headCommit(workspace))
   // Without -z git writes names that are not ASCII as quoted octal.
   const diff = await rawGit(child, 'diff', '--name-only', '-z', base, 'HEAD')
   const files = diff.split('\0').filter(Boolean)
-  return files.filter((file) => sharedScopes(task.scope, [file]).length === 0)
+  return files.filter((file) => sharedScopes(scope, [file]).length === 0)
 }
 
 /** What a reviewer tells the conductor to do next. */
@@ -30,7 +43,7 @@ const REPORTS = {
 } as const
 
 type Given = { verdict: Verdict; findings: Findings; evidence: string; by: string }
-type Recorded = { verdict: Verdict; findings: string[]; isRepeated: boolean }
+export type Recorded = { verdict: Verdict; findings: string[]; isRepeated: boolean }
 
 function workOf(
   orchestra: Orchestra,
@@ -60,7 +73,7 @@ async function recordVerdict(
   const checks = asked === 'pass' ? await runChecks(task.checks ?? [], path) : []
   const outside =
     asked === 'pass' && away && task.repo === undefined
-      ? await changedOutside(task, orchestra.workspace, path)
+      ? await changedOutside(orchestra, task, path)
       : []
   const failures = describeFailures(checks)
   // What the commands say outranks what anyone wrote about them.
@@ -114,20 +127,46 @@ function afterPass(away: boolean): string {
   return away ? 'merge once the others alongside are done' : 'commit'
 }
 
+/** What a worker that handed its work in is told once it passed: only then does it report. */
+export function passedNext(task: string): string {
+  return `send worker_done once, with the subject "통과: ${task}"`
+}
+
+/** A worker that handed its work in rests until told; its own reviewer's report wakes it, nobody else's does. */
+async function tellPassed(orchestra: Orchestra, task: string): Promise<string | null> {
+  const dispatch = currentDispatch(readDecisions(orchestra.id), task)
+  if (!dispatch) {
+    return null
+  }
+  const body = `검토를 통과했다. 이제 worker_done을 한 번 보낸다. 제목은 \`통과: ${task}\`로 한다.`
+  // Never a follow_up on record: that would read as sent back after the pass.
+  return sendToWorker(orchestra.run, dispatch, '검토 통과', body).then(
+    () => null,
+    (error: unknown) =>
+      `${task} still waits and could not be told it passed: ${error instanceof Error ? error.message.slice(0, 300) : 'unknown'}`
+  )
+}
+
 /** Easy work that has checks: they decide, and no reviewer is started. */
-export async function reviewByChecks(
+export async function judgeByChecks(
   orchestra: Orchestra,
   task: PlanTask,
   note: string | null
-): Promise<unknown> {
-  const { away } = workOf(orchestra, task.id)
+): Promise<Recorded> {
   const evidence = ['검토자 없이 작업의 검사와 바뀐 범위로 판정했다.', note].filter(Boolean)
-  const { verdict, findings, isRepeated } = await recordVerdict(orchestra, task, {
+  return recordVerdict(orchestra, task, {
     verdict: 'pass',
     findings: { must: [], later: [] },
     evidence: evidence.join('\n'),
     by: CHECKS
   })
+}
+
+/** What the conductor reads of a verdict the checks gave. */
+export function reviewByChecks(
+  { verdict, findings, isRepeated }: Recorded,
+  away: boolean
+): unknown {
   if (verdict === 'pass') {
     return { verdict, by: CHECKS, next: afterPass(away) }
   }
@@ -152,7 +191,8 @@ export async function reviewTask(
   }
   await requireWanted()
   const by = caller ?? input.optional('by') ?? 'fable'
-  if (caller === null && isMadeReviewer(readDecisions(orchestra.id), by)) {
+  const before = readDecisions(orchestra.id)
+  if (caller === null && isMadeReviewer(before, by)) {
     throw new BadInputError(`by cannot be ${by}: that review task records its own verdict`)
   }
   const { verdict, findings, isRepeated } = await recordVerdict(
@@ -161,12 +201,25 @@ export async function reviewTask(
     { verdict: asked, findings: given, evidence, by },
     requireWanted
   )
+  // The worker that asked for this review is woken by its report, and then asks what it came to.
+  const isForWorker = caller !== null && lastOf(before, caller, 'review_asked')?.by === task.id
+  if (caller !== null && isForWorker) {
+    recordResult(orchestra, caller, 'succeeded', null)
+    return {
+      verdict,
+      findings,
+      next: `send worker_done in one line: "${verdict}: ${task.id}". Its worker takes it from there`
+    }
+  }
+  const warning =
+    verdict === 'pass' && isHandedIn(before, task.id) ? await tellPassed(orchestra, task.id) : null
+  const told = warning ? { warning } : {}
   if (caller !== null) {
     recordResult(orchestra, caller, 'succeeded', null)
-    return { verdict, findings, next: REPORTS[isRepeated ? 'again' : verdict] }
+    return { verdict, findings, ...told, next: REPORTS[isRepeated ? 'again' : verdict] }
   }
   if (verdict === 'pass') {
-    return { verdict, next: afterPass(away) }
+    return { verdict, ...told, next: afterPass(away) }
   }
   if (verdict === 'user') {
     return { verdict, findings, next: 'ask' }
@@ -178,5 +231,5 @@ export async function reviewTask(
     throw heldError(orchestra.id, task.id)
   }
   const sent = await sendBack(orchestra, task.id, { must: findings, later: given.later })
-  return { verdict, findings, sent, next: 'wait for its report, then review again' }
+  return { verdict, findings, sent, next: AFTER_SENT }
 }

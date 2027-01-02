@@ -1,13 +1,12 @@
-import { resolve } from 'node:path'
 import type { Plan, PlanTask } from '../plan/plan.ts'
-import { openAsks, readAnswers, readAsks } from '../records/answers.ts'
+import { openAsks, readAnswers, readAsks, scopeOf } from '../records/answers.ts'
 import { ofKind, readDecisions } from '../records/decisions.ts'
-
-const COMMAND = resolve(import.meta.dirname, '../../bin/orchestra')
+import { COMMAND } from '../run/worker-brief.ts'
 
 /** Where the work to judge lies. Without a commit of its own it is what is not committed yet. */
 export type Place = { path: string; base: string | null; commit: string | null }
 type Earlier = { findings: readonly string[]; commit: string | null; at: string }
+type Seen = { findings: readonly string[]; commit: string | null }
 
 function bullets(items: readonly string[]): string {
   return items.map((item) => `- ${item.replaceAll('\n', '\n  ')}`).join('\n')
@@ -28,7 +27,7 @@ function placeText({ path, base, commit }: Place): string {
 }
 
 /** What the conductor or the person decided while the work went on: no reviewer saw it. */
-function decidedText(orchestra: string, tasks: readonly string[], since = ''): string {
+export function decidedText(orchestra: string, tasks: readonly string[], since = ''): string {
   const answers = readAnswers(orchestra)
   const undone = new Set(
     answers.flatMap((one) =>
@@ -73,7 +72,7 @@ function verdictText(command: 'review' | 'final', reference: string, ownRule = '
     command === 'review'
       ? '- `pass`를 적으면 작업의 검사가 돌아 오래 걸릴 수 있다. 끝까지 기다린다. 검사가 실패하면 `fix`로 적히고, 답의 `verdict`가 기록된 판정이다.'
       : '',
-    `- 적은 다음 ${command === 'final' ? '판정과, 완료 기준마다 충족했는지와 근거를 한 줄씩' : '판정과 근거의 요약만 두세 문장으로'} 보고한다. 변경 내용과 지적은 보고에 옮겨 적지 않는다. 지휘자가 적힌 지적을 작업자에게 보낸다.`
+    '- 적은 다음 답의 `next`대로 보고한다. `next`가 한 줄로 보내라고 하면 그 한 줄만 보낸다. 변경 내용과 지적은 보고에 옮겨 적지 않는다. 적힌 지적은 작업자에게 그대로 간다.'
   ]
     .filter(Boolean)
     .join('\n')
@@ -98,18 +97,35 @@ function againText(what: string, place: Place, earlier: Earlier, decided: string
   )
 }
 
+/** What another reviewer found before this one took the work over. */
+function seenText({ path, commit }: Place, seen: Seen | null): string {
+  if (!seen) {
+    return ''
+  }
+  const since =
+    commit && seen.commit && commit !== seen.commit
+      ? ` 그 뒤에 바뀐 것: \`git -C ${path} diff ${seen.commit} ${commit}\`.`
+      : ''
+  return `다른 검토자가 먼저 보고 아래를 지적했다.${since} 이 지적이 고쳐졌는지와 그 뒤에 바뀐 것에서 새로 생긴 결함만 본다. 그 밖의 결함은 지적으로 적지 않는다.\n${bullets(seen.findings)}`
+}
+
 export function taskReview(
   orchestra: { id: string; plan: Plan },
   task: PlanTask,
   place: Place,
-  note: string | null
+  note: string | null,
+  seen: Seen | null = null
 ): string {
   return join(
     `작업 \`${task.id}\`(${task.title})의 결과가 지시와 완료 기준에 맞는지 판정한다.`,
     section('볼 곳', placeText(place)),
+    section('앞 검토', seenText(place, seen)),
     section('작업의 목적', task.goal),
     section('작업이 받은 지시', task.instructions),
-    section('작업이 고칠 수 있던 곳', bullets(task.scope.map((path) => path || '저장소 전체'))),
+    section(
+      '작업이 고칠 수 있던 곳',
+      bullets(scopeOf(orchestra.id, task).map((path) => path || '저장소 전체'))
+    ),
     section('사용자가 직접 적은 것', task.approved ?? ''),
     section(
       '요청 전체의 완료 기준',

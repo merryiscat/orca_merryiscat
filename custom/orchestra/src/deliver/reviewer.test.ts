@@ -6,7 +6,9 @@ import { join } from 'node:path'
 import { after, beforeEach, test } from 'node:test'
 import { BadInputError, NotNowError, RefusedError } from '../errors.ts'
 import { Fields } from '../input/read-input.ts'
+import { answerQuestion } from '../mediate/answer-worker.ts'
 import { parsePlan, type PlanTask } from '../plan/plan.ts'
+import { appendAnswer } from '../records/answers.ts'
 import { isPassed, lastOf, readDecisions, workspacePath } from '../records/decisions.ts'
 import { findOrchestra, saveOrchestra, type Orchestra } from '../records/orchestras.ts'
 import { readReviews, reviewsOf } from '../records/reviews.ts'
@@ -19,12 +21,14 @@ import { mergeChildren } from './merge-children.ts'
 import { openPullRequest } from './open-pull-request.ts'
 import { reviewTask } from './review-task.ts'
 import { sendFindings } from './send-findings.ts'
+import { submitWork } from './submit-work.ts'
 
 // Real git and a stand-in Orca that gives each worker its own terminal and keeps what it is sent.
 const root = mkdtempSync(join(tmpdir(), 'orchestra-reviewer-'))
 const workers = join(root, 'workers')
 const mail = join(root, 'mail')
 const calls = join(root, 'calls')
+const woken = join(root, 'woken')
 const fake = join(root, 'orca')
 writeFileSync(
   fake,
@@ -42,6 +46,7 @@ const add = (row) => {
 }
 if (args[1] === 'task-create') { fs.copyFileSync(flag('--spec-file'), ${JSON.stringify(mail)}); ok({ taskId: 'task_' + rows.length }) }
 else if (args[1] === 'worker-start') {
+  if (args.includes('--spec-file')) fs.copyFileSync(flag('--spec-file'), ${JSON.stringify(mail)})
   let path = flag('--worktree').replace('path:', '')
   if (path === 'new-child') {
     const from = flag('--repo').replace('path:', '')
@@ -50,6 +55,7 @@ else if (args[1] === 'worker-start') {
   }
   add({ taskId: flag('--task'), terminal: 'term_' + rows.length, workspace: 'repo::' + path, agent: flag('--agent'), model: flag('--model'), effort: flag('--effort') })
 }
+else if (args[1] === 'send' && flag('--to') === 'run:run_1') { fs.appendFileSync(${JSON.stringify(woken)}, flag('--type') + ' ' + flag('--subject') + '\\n'); ok({}) }
 else if (args[1] === 'send') {
   fs.copyFileSync(flag('--body-file'), ${JSON.stringify(mail)})
   add(rows.find((row) => 'dispatch:' + row.dispatchId === flag('--to')))
@@ -118,6 +124,9 @@ const judge = (name: string, by: string, input: Fields) =>
   as(by, (caller) => reviewTask(now(), task(name), input, caller))
 const conclude = (by: string, input: Fields) =>
   as(by, (caller) => finalReview(now(), MAIN_UNIT, input, caller))
+const submit = (name: string, word: string | null = null): Promise<string> =>
+  as(name, async (caller) => JSON.stringify(await submitWork(now(), task(name), caller, word)))
+const wakes = (): string[] => readFileSync(woken, 'utf8').split('\n').filter(Boolean)
 function planFor(...tasks: object[]): void {
   const { workspace } = now()
   const plan = parsePlan({ goal: '목적', criteria: ['사용자의 말'], checks: ['true'], tasks })
@@ -128,6 +137,7 @@ function planFor(...tasks: object[]): void {
 beforeEach(() => {
   round += 1
   writeFileSync(workers, '[]')
+  writeFileSync(woken, '')
   writeFileSync(calls, '')
   process.env.ORCA_CUSTOM_HOME = join(root, `home-${round}`)
   const workspace = join(root, `app-${round}`)
@@ -396,4 +406,88 @@ test('a resolved conflict has the lone task looked at again', async () => {
   await startFinal(now(), MAIN_UNIT, null)
   assert.match(readFileSync(mail, 'utf8'), /## 충돌을 푼 곳\n- `a`: a/)
   assert.ok(now().plan.tasks.some((one) => one.id === 'final-review'))
+})
+
+test('a worker takes its work through review by itself, and the conductor is not woken', async () => {
+  await startTask(now(), task('b'))
+  commit('b', 'one')
+  await assert.rejects(submitWork(now(), task('b'), null, null), RefusedError)
+  assert.match(await submit('b'), /"b-review"/)
+  const told = JSON.stringify(await judge('b', 'b-review', verdict('fix', '빈 값에서 멈춘다')))
+  assert.match(told, /send worker_done in one line/)
+  assert.match(await submit('b'), /빈 값에서 멈춘다/)
+  await assert.rejects(submit('b'), /nothing changed since b-review said fix/)
+  commit('b', 'two')
+  assert.match(await submit('b'), /"b-review"/)
+  await judge('b', 'b-review', verdict('pass'))
+  assert.match(await submit('b'), /통과: b/)
+  assert.ok(isPassed(records(), 'b'))
+  assert.deepEqual(wakes(), [])
+})
+
+test('the conductor is woken once when a worker is stuck or sent back too often', async () => {
+  await startTask(now(), task('b'))
+  for (const text of ['one', 'two', 'three']) {
+    commit('b', text)
+    await submit('b')
+    await judge('b', 'b-review', verdict('fix', `지적 ${text}`))
+    await submit('b')
+  }
+  await submit('b')
+  assert.deepEqual(wakes(), ['escalation 정할 차례: b'])
+  await reviewTask(now(), task('b'), verdict('fix', '이것만 고친다'))
+  commit('b', 'four')
+  await submit('b')
+  await submit('b', 'stuck')
+  await submit('b', 'stuck')
+  assert.deepEqual(wakes().slice(1), ['escalation 검토자가 멈춤: b'])
+  recordResult(now(), 'b-review', 'failed', 'limit')
+  await startReview(now(), task('b'), null)
+  assert.match(readFileSync(mail, 'utf8'), /submit \S+\/b`/)
+  // Started by the worker again, so it is the worker that hears the verdict.
+  assert.match(await submit('b'), /"b-review"/)
+  const told = JSON.stringify(await judge('b', 'b-review', verdict('pass')))
+  assert.match(told, /Its worker takes it from there/)
+})
+
+test('a worker started again gets a reviewer of its own: Orca keeps the earlier one from it', async () => {
+  await startTask(now(), task('b'))
+  commit('b', 'one')
+  await submit('b')
+  recordResult(now(), 'b', 'failed', 'limit')
+  await startTask(now(), task('b'))
+  commit('b', 'two')
+  assert.match(await submit('b'), /"b-review-2"/)
+  await assert.rejects(judge('b', 'b-review', verdict('pass')), RefusedError)
+  // A reviewer that reports twice without a verdict is the conductor's to replace.
+  await submit('b')
+  assert.deepEqual(wakes(), [])
+  await submit('b')
+  assert.deepEqual(wakes(), ['escalation 검토자가 멈춤: b'])
+})
+
+test('a path an answer allowed counts as in scope, unless work alongside may edit it', async () => {
+  await startTask(now(), task('b'))
+  const { id: asked } = appendAnswer({
+    kind: 'scope',
+    orchestra: id,
+    task: 'b',
+    message: null,
+    dispatch: lastOf(records(), 'b', 'started')!.dispatch,
+    question: '더 고쳐도 되나요?',
+    design: false,
+    inside: true,
+    touches: [],
+    judge: null
+  })
+  const FIELDS = ['answer', 'reason', 'by', 'otherAnswer', 'otherBy', 'debate', 'scope']
+  const answer = (path: string): Promise<unknown> =>
+    answerQuestion(asked, new Fields({ answer: '고친다', reason: '필요', scope: [path] }, FIELDS))
+  await assert.rejects(answer('a'), /a runs alongside b/)
+  await answer('extra')
+  assert.match(readFileSync(mail, 'utf8'), /- extra/)
+  writeFileSync(join(workspacePath(records(), 'b')!, 'extra'), 'x')
+  commit('b', 'one')
+  await reviewTask(now(), task('b'), verdict('pass'))
+  assert.ok(isPassed(records(), 'b'))
 })

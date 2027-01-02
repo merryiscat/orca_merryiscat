@@ -1,9 +1,12 @@
 import { BadInputError, NotNowError, RefusedError } from '../errors.ts'
 import type { Fields } from '../input/read-input.ts'
 import { loadJevSettings } from '../judge/jev-settings.ts'
+import { concurrentPairs, isWriter } from '../plan/plan.ts'
+import { normalizeScope, sharedScopes } from '../plan/scope-overlap.ts'
 import {
   appendAnswer,
   readAnswers,
+  scopeOf,
   type AnswerRecord,
   type ScopeRecord,
   type SideAnswer
@@ -11,6 +14,7 @@ import {
 import {
   appendDecision,
   currentDispatch,
+  isMerged,
   isPassed,
   lastOf,
   readDecisions,
@@ -178,6 +182,47 @@ async function deliver(
   return saved
 }
 
+/** Paths an answer adds to what its task may edit; none that work running alongside may edit too. */
+function widenedScope({ id, plan }: Orchestra, taskId: string, asked: readonly string[]): string[] {
+  const paths = asked.map((entry) => {
+    const path = normalizeScope(entry)
+    if (path === null) {
+      throw new BadInputError(`scope: ${entry} is not a path inside the repository`)
+    }
+    return path
+  })
+  const task = plan.tasks.find((one) => one.id === taskId)
+  if (paths.length === 0 || !task) {
+    return []
+  }
+  if (!isWriter(task)) {
+    throw new BadInputError(`scope: ${taskId} edits nothing`)
+  }
+  const records = readDecisions(id)
+  for (const pair of concurrentPairs(plan.tasks)) {
+    const other = pair.find((one) => one.id !== taskId)
+    const isRival = task.rival !== undefined && task.rival === other?.rival
+    if (!other || !pair.includes(task) || !isWriter(other) || other.repo !== task.repo || isRival) {
+      continue
+    }
+    if (isMerged(records, other.id)) {
+      continue
+    }
+    const shared = sharedScopes(paths, scopeOf(id, other))
+    if (shared.length > 0) {
+      throw new RefusedError(
+        `scope: ${other.id} runs alongside ${taskId} and may edit ${shared.join(', ')}; let one of them wait for the other, or leave that path to ${other.id}`
+      )
+    }
+  }
+  return [...new Set(paths)]
+}
+
+function widenedText(paths: readonly string[]): string {
+  const listed = paths.map((path) => `- ${path || '저장소 전체'}`).join('\n')
+  return `\n\n이 답으로 아래도 고칠 수 있는 곳에 든다.\n${listed}`
+}
+
 export async function answerQuestion(scopeId: string, input: Fields): Promise<unknown> {
   const scope = findScope(scopeId)
   const block = (why: string): never => {
@@ -199,6 +244,7 @@ export async function answerQuestion(scopeId: string, input: Fields): Promise<un
   const reason = input.text('reason')
   const by = input.optional('by') ?? 'fable'
   const debate = input.optional('debate')
+  const widens = widenedScope(findOrchestra(scope.orchestra), scope.task, input.list('scope'))
   const second = input.optional('otherAnswer')
   const other: SideAnswer | null = second
     ? { by: input.optional('otherBy') ?? otherClaude(by), answer: second }
@@ -224,13 +270,15 @@ export async function answerQuestion(scopeId: string, input: Fields): Promise<un
       scope: scope.id,
       message,
       question,
-      answer,
+      // In the text itself, so the worker and the reviewer read the same words as the record.
+      answer: widens.length > 0 ? answer + widenedText(widens) : answer,
       reason,
       by,
       other,
       agreement,
       debate,
-      how: null
+      how: null,
+      ...(widens.length > 0 && { widens })
     },
     { dispatch, message },
     null
@@ -255,6 +303,8 @@ export async function changeAnswer(answerId: string, input: Fields): Promise<unk
   }
   const { task, question } = before
   const answer = input.text('answer')
+  const widens = widenedScope(orchestra, before.task, input.list('scope'))
+  const text = `앞서 준 답을 바꾼다.\n\n질문: ${question}\n앞의 답: ${before.answer}\n새 답: ${answer}\n\n이 답과 무관한 것은 그대로 둔다.`
   const saved = await deliver(
     orchestra,
     {
@@ -263,13 +313,14 @@ export async function changeAnswer(answerId: string, input: Fields): Promise<unk
       scope: null,
       message: null,
       question,
-      answer: `앞서 준 답을 바꾼다.\n\n질문: ${question}\n앞의 답: ${before.answer}\n새 답: ${answer}\n\n이 답과 무관한 것은 그대로 둔다.`,
+      answer: widens.length > 0 ? text + widenedText(widens) : text,
       reason: input.optional('reason') ?? '사용자가 바꿈',
       by: 'person',
       other: null,
       agreement: null,
       debate: null,
-      how: input.text('how')
+      how: input.text('how'),
+      ...(widens.length > 0 && { widens })
     },
     { dispatch: dispatchOfTask(records, task), message: null },
     before.id

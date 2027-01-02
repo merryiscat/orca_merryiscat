@@ -46,7 +46,16 @@ export type DecisionRecord = Stamped &
         seconds: number
       })
     /** `task` is the reviewer. Its verdict counts only while the work still stands at this commit. */
-    | (OfTask & { kind: 'review_asked'; commit: string | null })
+    | (OfTask & {
+        kind: 'review_asked'
+        commit: string | null
+        /** The task whose own worker asked, and so is told the verdict; absent when the conductor did. */
+        by?: string
+      })
+    /** The worker called its work done and waits, still open, for the verdict. */
+    | (OfTask & { kind: 'handed_in'; commit: string | null })
+    /** The conductor was woken for this task; never twice for the same thing. */
+    | (OfTask & { kind: 'conductor_told'; why: string })
     | (OfTask & { kind: 'unplanned'; dispatch: string; workspace: string | null })
     | (OfTask & { kind: 'picked'; reason: string })
     | (OfTask & { kind: 'dropped'; reason: string })
@@ -150,6 +159,14 @@ export function workspacePath(records: readonly DecisionRecord[], task: string):
   const workspace = lastOf(records, task, 'started')?.used.workspace
   // Orca names a workspace "<repo id>::<path>".
   return workspace ? (workspace.split('::').at(-1) ?? null) : null
+}
+
+/** Whether the task's worker handed its work in and was told nothing since: it rests, still open. */
+export function isHandedIn(records: readonly DecisionRecord[], task: string): boolean {
+  const last = ofTask(records, task).findLast(
+    ({ kind }) => PROGRESS.includes(kind) || kind === 'handed_in'
+  )
+  return last?.kind === 'handed_in'
 }
 
 export function isStopped(records: readonly DecisionRecord[]): boolean {

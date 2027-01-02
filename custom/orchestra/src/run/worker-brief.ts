@@ -1,16 +1,36 @@
+import { resolve } from 'node:path'
 import type { Plan, PlanTask } from '../plan/plan.ts'
 
+/** Given whole to workers, whose shell does not know the command by name. */
+export const COMMAND = resolve(import.meta.dirname, '../../bin/orchestra')
+
 export type BriefContext = {
+  /** `<orchestra>/<task>`, as the worker names its own work to the dispatcher. */
+  reference: string
   ownWorkspace: boolean
   /** Where the results to read are, for work that only reads. */
   sources: { id: string; path: string }[]
   earlier: string | null
 }
 
+/** Orca's own preamble asks for one worker_done; this says when, so the two do not pull apart. */
+function handInText(reference: string, ownWorkspace: boolean): string {
+  const submit = `\`${COMMAND} submit ${reference}\``
+  return [
+    '## 끝내는 법',
+    `- 일을 마치고 확인했으면 ${ownWorkspace ? '커밋한 뒤 ' : ''}${submit}를 부른다. 검토가 이어서 돈다. 검사가 돌면 오래 걸릴 수 있으니 끝까지 기다린다.`,
+    '- 이때 worker_done은 보내지 않는다. 검토를 기다리는 동안 보내지 않는다는 이 지시가 앞머리의 규칙보다 앞선다.',
+    '- 답의 `next`대로 한다. 검토자가 보는 중이면 차례를 끝내고, 검토자의 보고가 오면 같은 명령을 다시 부른다.',
+    '- 고칠 것이 나오면 고치고 확인한 뒤 다시 부른다. 지적이 틀렸다고 보면 고치지 말고 근거를 들어 `ask`로 묻는다.',
+    `- 검토자가 실패했거나, 한도에 걸렸거나, 판정 없이 멈췄다는 글이 오면, 또는 검토를 시작하지 못한 까닭이 네가 고칠 수 있는 것이 아니면 \`${COMMAND} submit ${reference} stuck\`을 부르고 차례를 끝낸다.`,
+    '- worker_done은 통과했다고 나올 때 한 번만 보낸다. 본문에는 스스로 정한 것, 확인하지 못한 것, 남은 일만 세 문장 안으로 적는다. 바꾼 파일과 검사 출력은 기록에 있으니 옮기지 않는다.'
+  ].join('\n')
+}
+
 export function workerBrief(
   plan: Plan,
   task: PlanTask,
-  { ownWorkspace, sources, earlier }: BriefContext
+  { reference, ownWorkspace, sources, earlier }: BriefContext
 ): string {
   const edits = task.kind === 'work' || task.kind === 'integrate'
   return [
@@ -37,7 +57,8 @@ export function workerBrief(
         ? '- 끝나면 이 브랜치에 커밋한다. 지휘자가 가져간다.'
         : '- 커밋하지 않는다. 지휘자가 확인한 뒤 커밋한다.'
     ].join('\n'),
-    task.reviews
+    edits ? handInText(reference, ownWorkspace) : '',
+    task.reviews || edits
       ? ''
       : '## 보고\n바꾼 파일, 돌린 확인 명령과 그 결과, 스스로 정한 것, 남은 일을 적는다. 확인하지 못한 것은 못 했다고 적는다.'
   ]
