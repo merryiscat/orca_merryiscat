@@ -38935,5 +38935,63 @@
     "notLinked": "Este {{review}} no está vinculado a este espacio de trabajo.",
     "openedAt": "Abierto el {{date}}",
     "refreshing": "Actualizando…"
+  },
+  "custom": {
+    "omapi": {
+      "projects": "Proyectos",
+      "close": "Cerrar",
+      "readFailed": "No se pudieron leer los registros.",
+      "retry": "Reintentar",
+      "empty": "Sin registros",
+      "dashboard": "Panel",
+      "weekly": "Informe semanal",
+      "board": "Tablón",
+      "lab": "Laboratorio",
+      "audit": "Auditoría",
+      "architecture": "Creador de arquitectura",
+      "ports": "Puertos"
+    },
+    "orchestra": {
+      "openFailed": "No se pudo abrir la orquesta",
+      "new": "Nueva orquesta",
+      "tab": "Orquesta",
+      "state": {
+        "asks": "Necesita respuesta",
+        "working": "En curso",
+        "waiting": "En espera",
+        "done": "Hecho",
+        "stopped": "Detenido",
+        "failed": "Falló"
+      },
+      "tasks": "Tareas",
+      "settings": "Ajustes de la orquesta",
+      "alreadyAnswered": "Ya se respondió",
+      "answerFailed": "No se pudo enviar la respuesta",
+      "stopFailed": "No se pudieron detener todas las tareas",
+      "report": {
+        "unfinished": "Sin terminar",
+        "left": "Pendiente",
+        "pullRequests": "Pull requests",
+        "decided": "Decidido por ti",
+        "checked": "Comprobado"
+      },
+      "ask": {
+        "delete": "Eliminar",
+        "deploy": "Desplegar",
+        "payment": "Pagos",
+        "secret": "Secretos"
+      },
+      "tier": {
+        "easy": "Tareas sencillas",
+        "normal": "Tareas normales",
+        "hard": "Tareas difíciles"
+      },
+      "reportAlert": "Informe final de la orquesta",
+      "reportAlertDescription": "Todo lo encargado a una orquesta ha terminado.",
+      "askTitle": "Preguntarme sobre",
+      "modelsTitle": "Modelos",
+      "settingsFailed": "No se pudo guardar el ajuste",
+      "settingsReadFailed": "No se pudieron leer los ajustes de la orquesta"
+    }
   }
 }

@@ -1468,6 +1468,11 @@ body[data-modal-overlay-open]
   }
 }
 
+/* sleeping-card.css finds unread titles by this class. */
+@utility worktree-card-unread-title {
+  font-weight: var(--font-weight-semibold);
+}
+
 /* Tailwind must generate this utility; a plain class silently emits no scrollbar-none CSS. */
 @utility scrollbar-none {
   -ms-overflow-style: none;

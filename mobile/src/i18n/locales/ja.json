@@ -11057,5 +11057,18 @@
       "snoozeBody": "選んだ時刻に戻ってきます。確認が必要なときは早めに戻ります。",
       "open": "スレッドを開く"
     }
+  },
+  "custom": {
+    "orchestra": {
+      "alreadyAnswered": "回答済みです",
+      "answerFailed": "回答を送信できませんでした",
+      "report": {
+        "unfinished": "未完了",
+        "done": "完了",
+        "left": "残りの作業",
+        "pullRequests": "プルリクエスト",
+        "decided": "代わりに決めたこと"
+      }
+    }
   }
 }

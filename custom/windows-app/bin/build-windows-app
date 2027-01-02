@@ -1,0 +1,85 @@
+#!/usr/bin/env node
+import { execFileSync } from 'node:child_process'
+import { mkdirSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join, resolve } from 'node:path'
+
+const ROOT = resolve(import.meta.dirname, '../../..')
+const WORKFLOW = '.github/workflows/custom-windows-app.yml'
+const run = (file, args) =>
+  execFileSync(file, args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }).trim()
+const stop = (why, code) => {
+  console.error(why)
+  process.exit(code)
+}
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
+
+const url = run('git', ['remote', 'get-url', '--push', 'origin'])
+const repo = url.match(/github\.com[:/]([^/]+\/[^/]+?)(?:\.git)?$/)?.[1]
+if (!repo || repo.toLowerCase() === 'stablyai/orca') {
+  stop(`내 포크가 아님: ${url}`, 5)
+}
+const api = (path, ...args) => run('gh', ['api', `repos/${repo}/${path}`, ...args])
+
+if (!JSON.parse(api('actions/permissions')).enabled) {
+  stop('이 포크의 GitHub Actions가 꺼져 있음', 3)
+}
+run('git', ['fetch', '--no-tags', 'origin', 'merryiscat'])
+const commit = run('git', ['rev-parse', 'FETCH_HEAD'])
+
+const { version } = JSON.parse(run('git', ['show', `${commit}:src/shared/custom/merry-app.json`]))
+const released = JSON.parse(api('releases?per_page=100', '--jq', '[.[].tag_name]'))
+if (released.includes(`orca-merry-${version}`)) {
+  stop(`${version}은 이미 냈음. src/shared/custom/merry-app.json의 버전을 올린다`, 4)
+}
+
+// The original's own automation would run on every push to the fork.
+const turnOffOthers = () => {
+  const listed = api(
+    'actions/workflows?per_page=100',
+    '--paginate',
+    '--jq',
+    '.workflows[] | [.id, .path, .state] | @tsv'
+  )
+  for (const line of listed.split('\n').filter(Boolean)) {
+    const [id, path, state] = line.split('\t')
+    if (path !== WORKFLOW && path.startsWith('.github/workflows/') && state === 'active') {
+      api(`actions/workflows/${id}/disable`, '-X', 'PUT')
+      console.error(`끔: ${path}`)
+    }
+  }
+}
+turnOffOthers()
+
+const tag = `custom-app-${new Date().toISOString().slice(0, 16).replaceAll(/\D/g, '')}`
+run('git', ['push', 'origin', `${commit}:refs/tags/${tag}`])
+let found = null
+for (let i = 0; i < 40 && !found; i++) {
+  await sleep(5000)
+  const runs = JSON.parse(api(`actions/runs?head_sha=${commit}&event=push&per_page=100`))
+  found = runs.workflow_runs.find((one) => one.path === WORKFLOW && one.head_branch === tag)
+}
+if (!found) {
+  stop(`${tag}의 빌드가 시작되지 않음`, 1)
+}
+turnOffOthers()
+console.error(`빌드 중: ${found.html_url}`)
+let state = found
+while (state.status !== 'completed') {
+  await sleep(30_000)
+  state = JSON.parse(api(`actions/runs/${found.id}`))
+}
+const folder = join(homedir(), '.local/share/orca-custom/windows-app', tag)
+mkdirSync(folder, { recursive: true })
+try {
+  run('gh', ['run', 'download', String(found.id), '--repo', repo, '--dir', folder])
+} catch (error) {
+  if (state.conclusion === 'success') {
+    throw error
+  }
+}
+// A failed check beside the original still leaves an installer.
+if (state.conclusion !== 'success') {
+  stop(`빌드 실패(${state.conclusion}): ${found.html_url}`, 1)
+}
+console.log(JSON.stringify({ tag, commit, folder, url: found.html_url }, null, 2))

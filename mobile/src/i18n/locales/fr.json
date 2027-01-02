@@ -11283,5 +11283,18 @@
       "snoozeBody": "Elle revient à l’heure choisie, ou plus tôt si elle a besoin de vous.",
       "open": "Ouvrir Discussions"
     }
+  },
+  "custom": {
+    "orchestra": {
+      "alreadyAnswered": "Déjà répondu",
+      "answerFailed": "Impossible d'envoyer la réponse",
+      "report": {
+        "unfinished": "Non terminé",
+        "done": "Terminé",
+        "left": "Reste à faire",
+        "pullRequests": "Pull requests",
+        "decided": "Décidé pour vous"
+      }
+    }
   }
 }

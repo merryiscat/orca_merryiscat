@@ -6,6 +6,8 @@ import { MobileQueuedMessageComposerContext } from './input/queued-messages/mobi
 import { MobileMarkdownSlackPeopleContext } from '../../components/markdown/parsing/mobile-markdown-mentions'
 import { useCallback, useContext, useLayoutEffect, useMemo, useRef } from 'react'
 import { StyleSheet, View } from 'react-native'
+import { MobileOrchestraChatContext } from '../../custom/orchestra/mobile-orchestra-chat-context'
+import { useMobileOrchestraChat } from '../../custom/orchestra/use-mobile-orchestra-chat'
 import { MobileNativeChatView, type MobileNativeChatInputLockReason } from './MobileNativeChatView'
 import { useMobileNativeChatProjection } from './transcript/projection/use-mobile-native-chat-projection'
 import { useMobileNativeChatStartFailure } from './status/use-mobile-native-chat-start-failure'
@@ -160,6 +162,7 @@ export function MobileNativeChatOverlayContent({
   const visuals = useMobileNativeChatVisualRenderer(controller.nativeChatVisualSource)
   const replyReveals = useMobileNativeChatReplyReveals(folded, streaming !== null, sendSurfaceId)
   const itemSource = controller.nativeChatItemSource
+  const orchestra = useMobileOrchestraChat(itemSource?.client ?? null, connState, sessionId)
   const detailSource = useMobileNativeChatDetailSource(itemSource, fullContent.detail)
   const { mentionFiles, markdownLinks, openFile } = useMobileNativeChatFiles({
     controller,
@@ -418,7 +421,7 @@ export function MobileNativeChatOverlayContent({
     <MobileMarkdownSlackPeopleContext.Provider value={slackPeople}>
       <MobileNativeChatLiveSheetProvider>
         <MobileNativeChatLaunchedTasksProvider rows={session.messages}>
-          {chat}
+          <MobileOrchestraChatContext value={orchestra}>{chat}</MobileOrchestraChatContext>
         </MobileNativeChatLaunchedTasksProvider>
       </MobileNativeChatLiveSheetProvider>
       {accounts.sheets}

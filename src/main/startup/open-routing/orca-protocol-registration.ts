@@ -1,4 +1,5 @@
 import type { App } from 'electron'
+import { isMerryApp } from '#shared/custom/merry-app'
 
 /**
  * Registers `orca://` with Windows, which NSIS installs leave unregistered; macOS reads it from
@@ -9,6 +10,10 @@ export function registerOrcaProtocolClient(
   app: Pick<App, 'isPackaged' | 'isDefaultProtocolClient' | 'setAsDefaultProtocolClient'>,
   options: { platform: NodeJS.Platform; desktopLaunch: boolean }
 ): boolean {
+  // orca:// links stay with the original Orca installed beside this app.
+  if (isMerryApp(options.platform)) {
+    return false
+  }
   if (options.platform !== 'win32' || !app.isPackaged || !options.desktopLaunch) {
     return false
   }

@@ -11,6 +11,7 @@ import {
 } from '@/components/notifications/mac-notification-permission-card'
 import { getUnreadBadgeLabel } from './local-notifications-search'
 import { NotificationSettingToggle } from './NotificationSettingToggle'
+import { OrchestraReportToggle } from './OrchestraReportToggle'
 import { NotificationHostToggles } from './NotificationHostToggles'
 import { NotificationSoundSection } from './NotificationSoundSection'
 import { PerfNoticeToggles } from './PerfNoticeToggles'
@@ -151,6 +152,11 @@ export function NotificationsPane({
               agentTaskComplete: !notificationSettings.agentTaskComplete
             })
           }
+        />
+
+        <OrchestraReportToggle
+          settings={notificationSettings}
+          onChange={(updates) => void updateNotificationSettings(updates)}
         />
 
         <NotificationSettingToggle

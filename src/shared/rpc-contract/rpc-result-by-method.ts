@@ -1,3 +1,4 @@
+import type { CustomRpcResults } from '../custom/custom-rpc-results'
 import type { AccountRpcResults } from './accounts/account-rpc-results'
 import type { AgentHookRpcResults } from './accounts/agent-hook-rpc-results'
 import type { OrcaAccountRpcResults } from './accounts/orca-account-rpc-results'
@@ -77,6 +78,7 @@ export type RpcResultByMethod = AccountRpcResults &
   BitbucketRpcResults &
   BotRpcResults &
   BrowserRpcResults &
+  CustomRpcResults &
   ClientSettingsRpcResults &
   ClientUiRpcResults &
   ClipboardRpcResults &

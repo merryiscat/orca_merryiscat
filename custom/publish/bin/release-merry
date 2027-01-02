@@ -1,0 +1,97 @@
+#!/usr/bin/env node
+// Releases what is on merryiscat: the app on the fork, then the server on this machine.
+import { execFileSync } from 'node:child_process'
+import { appendFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { homedir } from 'node:os'
+import { join, resolve } from 'node:path'
+
+const REPO = resolve(import.meta.dirname, '../../..')
+const HOME = process.env.ORCA_CUSTOM_HOME ?? join(homedir(), '.local/share/orca-custom')
+const FOLDER = join(HOME, 'release')
+const TREE = join(FOLDER, 'worktree')
+const LOG = join(FOLDER, 'releases.jsonl')
+const VERSION_FILE = 'src/shared/custom/merry-app.json'
+const RUST = join(FOLDER, 'rust')
+
+const env = {
+  ...process.env,
+  ORCA_BACKGROUND_LAUNCH: '1',
+  RUSTUP_HOME: join(RUST, 'rustup'),
+  CARGO_HOME: join(RUST, 'cargo'),
+  PATH: `${join(RUST, 'cargo/bin')}:${process.env.PATH}`
+}
+const run = (file, args, cwd = TREE) => execFileSync(file, args, { cwd, env, stdio: 'inherit' })
+const read = (args, cwd = TREE) => execFileSync('git', args, { cwd, encoding: 'utf8' }).trim()
+
+const lines = existsSync(LOG) ? readFileSync(LOG, 'utf8').trim().split('\n').filter(Boolean) : []
+const history = lines.map((line) => JSON.parse(line))
+if (process.argv[2] === '--last-failed') {
+  // For a schedule's precheck: 0 wakes an agent.
+  process.exit(history.at(-1)?.status === 'failed' ? 0 : 10)
+}
+
+mkdirSync(FOLDER, { recursive: true })
+const record = (entry) =>
+  appendFileSync(LOG, `${JSON.stringify({ at: new Date().toISOString(), ...entry })}\n`)
+
+let step = 'fetch'
+let version = null
+try {
+  read(['fetch', '--no-tags', 'origin', 'merryiscat'], REPO)
+  const head = read(['rev-parse', 'FETCH_HEAD'], REPO)
+  const last = history.findLast((one) => one.status === 'released')
+  if (last?.commit === head) {
+    console.log('새로 낼 것이 없음')
+    process.exit(0)
+  }
+  if (!existsSync(TREE)) {
+    read(['worktree', 'add', '--detach', TREE, head], REPO)
+  }
+  read(['reset', '--hard', '-q'])
+  read(['checkout', '-q', '--detach', head])
+
+  step = 'version'
+  const app = JSON.parse(readFileSync(join(TREE, VERSION_FILE), 'utf8'))
+  const taken = JSON.parse(
+    execFileSync('gh', ['api', `repos/${app.repo}/releases?per_page=100`, '--jq', '[.[].tag_name]'], {
+      encoding: 'utf8'
+    })
+  )
+  const parts = app.version.split('.').map(Number)
+  while (taken.includes(`${app.name}-${parts.join('.')}`)) {
+    parts[2] += 1
+  }
+  version = parts.join('.')
+  step = 'install'
+  run('pnpm', ['install', '--frozen-lockfile'])
+  run('pnpm', ['-C', 'mobile', 'install', '--frozen-lockfile'])
+  if (version !== app.version) {
+    writeFileSync(join(TREE, VERSION_FILE), `${JSON.stringify({ ...app, version }, null, 2)}\n`)
+    read(['commit', '-qm', `chore(custom): orca-merry ${version}`, '--', VERSION_FILE])
+    read(['push', '-q', 'origin', 'HEAD:merryiscat'])
+  }
+  const commit = read(['rev-parse', 'HEAD'])
+
+  step = 'app'
+  run(join(TREE, 'custom/windows-app/bin/build-windows-app'), [])
+
+  step = 'server'
+  // Helpers left from an older source would be packed as they are.
+  rmSync(join(TREE, 'out'), { recursive: true, force: true })
+  // Agents read the custom files from the person's checkout, so it moves along when nothing is in the way.
+  if (read(['branch', '--show-current'], REPO) === 'merryiscat' && !read(['status', '--porcelain'], REPO)) {
+    try {
+      read(['merge', '-q', '--ff-only', commit], REPO)
+    } catch {
+      console.error('기본 체크아웃이 포크와 갈라져 있어 그대로 둠')
+    }
+  }
+  env.ORCA_CUSTOM_ROOT = join(REPO, 'custom')
+  run(join(TREE, 'custom/server/bin/install-server'), [])
+
+  record({ status: 'released', version, commit })
+  console.log(`${version} 냄`)
+} catch (error) {
+  record({ status: 'failed', step, version, reason: String(error?.message ?? error).slice(0, 500) })
+  throw error
+}

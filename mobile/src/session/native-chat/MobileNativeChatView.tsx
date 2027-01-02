@@ -37,7 +37,6 @@ import { mobileNativeChatComposerPlaceholder } from './composer/field/use-mobile
 import { MobileNativeChatFloatingControls } from './lower-region/MobileNativeChatFloatingControls'
 import { MobileNativeChatDraftComposer } from './composer/MobileNativeChatDraftComposer'
 import { MobileNativeChatComposerSlot } from './composer/MobileNativeChatComposerSlot'
-import { MobileNativeChatPromptCard } from './input/prompts/MobileNativeChatPromptCard'
 import {
   MobileWorkerApprovalReceiptsContext,
   useMobileWorkerApprovalReceiptPlacement
@@ -61,6 +60,7 @@ import { MobileNativeChatQueueAbovePromptContext } from './lower-region/mobile-n
 import { MobileNativeChatPromptStrip } from './input/prompts/MobileNativeChatPromptStrip'
 import { useMobileNativeChatPromptSlot } from './input/prompts/use-mobile-native-chat-prompt-slot'
 import { MobileNativeChatOfflineQueue } from './input/queued-messages/MobileNativeChatOfflineQueue'
+import { MobileOrchestraPromptCard } from '../../custom/orchestra/MobileOrchestraPromptCard'
 import { useMobileNativeChatOfflineQueue } from './composer/delivery/use-mobile-native-chat-offline-sends'
 import { useMobileNativeChatUnderlay } from './lower-region/mobile-native-chat-underlay'
 import { useThemedStyles } from '../../theme/themed-styles'
@@ -399,8 +399,8 @@ export function MobileNativeChatView({
         <MobileNativeChatOfflineQueue queue={offlineQueue} agent={agent} sessionId={sessionId} />
       </MobileNativeChatQueueAbovePromptContext>
       {workerApproval.card}
-      <MobileNativeChatPromptCard
-        key={promptKey ?? undefined}
+      <MobileOrchestraPromptCard
+        promptKey={promptKey}
         answering={promptOwnsInput && keyboardInset > 0}
         {...{ askPending, askSendSource, ask, askKey, onDismissAsk, onAnswerAsk }}
         {...{ sendSurfaceId, sessionId, askWait, onCancelAsk, onCancelPrompt, onCollapseAsk }}

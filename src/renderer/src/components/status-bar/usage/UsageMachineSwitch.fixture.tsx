@@ -149,3 +149,16 @@ export const waitingDetailed = switchFixture('verbose', pickBuildServer)
 const PICKED = { usageMachine: toRuntimeExecutionHostId('env-build-server') }
 export const firstOpening = switchFixture('compact', openUsage, PICKED)
 export const firstOpeningDetailed = switchFixture('verbose', openUsage, PICKED)
+
+// No statusBarUsageMode seeded: shows the default.
+export const defaultMode = defineFixture({
+  width: 1200,
+  store: {
+    rateLimits: LAPTOP_USAGE,
+    detectedAgentIds: AGENTS,
+    ensureDetectedAgents: async () => AGENTS,
+    settings: getDefaultSettings('/tmp')
+  },
+  render: () => <Harness />,
+  interact: () => wait(250)
+})

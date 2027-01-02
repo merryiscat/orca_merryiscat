@@ -11057,5 +11057,18 @@
       "snoozeBody": "선택한 시간에 돌아오고, 확인이 필요하면 더 일찍 돌아옵니다.",
       "open": "스레드 열기"
     }
+  },
+  "custom": {
+    "orchestra": {
+      "alreadyAnswered": "이미 답한 질문입니다",
+      "answerFailed": "답을 보내지 못했습니다",
+      "report": {
+        "unfinished": "끝내지 못함",
+        "done": "완료",
+        "left": "남은 일",
+        "pullRequests": "PR",
+        "decided": "대신 정한 것"
+      }
+    }
   }
 }

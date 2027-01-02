@@ -38935,5 +38935,63 @@
     "notLinked": "Cette {{review}} n’est pas liée à cet espace de travail.",
     "openedAt": "Ouverte le {{date}}",
     "refreshing": "Actualisation…"
+  },
+  "custom": {
+    "omapi": {
+      "projects": "Projets",
+      "close": "Fermer",
+      "readFailed": "Impossible de lire les enregistrements.",
+      "retry": "Réessayer",
+      "empty": "Aucun enregistrement",
+      "dashboard": "Tableau de bord",
+      "weekly": "Rapport hebdomadaire",
+      "board": "Forum",
+      "lab": "Labo",
+      "audit": "Audit",
+      "architecture": "Créateur d’architecture",
+      "ports": "Ports"
+    },
+    "orchestra": {
+      "openFailed": "Impossible d’ouvrir l’orchestre",
+      "new": "Nouvel orchestre",
+      "tab": "Orchestre",
+      "state": {
+        "asks": "Réponse requise",
+        "working": "En cours",
+        "waiting": "En attente",
+        "done": "Terminé",
+        "stopped": "Arrêté",
+        "failed": "Échec"
+      },
+      "tasks": "Tâches",
+      "settings": "Réglages de l'orchestre",
+      "alreadyAnswered": "Déjà répondu",
+      "answerFailed": "Impossible d'envoyer la réponse",
+      "stopFailed": "Impossible d'arrêter toutes les tâches",
+      "report": {
+        "unfinished": "Non terminé",
+        "left": "Reste à faire",
+        "pullRequests": "Pull requests",
+        "decided": "Décidé pour vous",
+        "checked": "Vérifié"
+      },
+      "ask": {
+        "delete": "Suppression",
+        "deploy": "Déploiement",
+        "payment": "Paiements",
+        "secret": "Secrets"
+      },
+      "tier": {
+        "easy": "Tâches simples",
+        "normal": "Tâches normales",
+        "hard": "Tâches difficiles"
+      },
+      "reportAlert": "Rapport final de l'orchestre",
+      "reportAlertDescription": "Tout ce qui a été confié à un orchestre est terminé.",
+      "askTitle": "Me demander pour",
+      "modelsTitle": "Modèles",
+      "settingsFailed": "Impossible d'enregistrer le réglage",
+      "settingsReadFailed": "Impossible de lire les réglages de l'orchestre"
+    }
   }
 }

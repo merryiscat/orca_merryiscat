@@ -27,6 +27,20 @@ const TEST_FILE_NAME = /\.(?:test|spec|e2e|bench)\.[cm]?[jt]sx?$/
 // Mirror literals must appear in runner sources; list manual rows each run so their lack of CI remains visible.
 const NON_UNIT_TEST_RUNNERS = [
   {
+    name: 'orchestra command (npm test in custom/orchestra)',
+    manual: true,
+    include: ['custom/orchestra/src/**/*.test.ts'],
+    sources: ['custom/orchestra/package.json'],
+    mirrors: ['src/**/*.test.ts']
+  },
+  {
+    name: 'sync-upstream command (npm test in custom/sync)',
+    manual: true,
+    include: ['custom/sync/src/**/*.test.ts'],
+    sources: ['custom/sync/package.json'],
+    mirrors: ['src/**/*.test.ts']
+  },
+  {
     name: 'Playwright e2e',
     include: ['tests/e2e/**/*.spec.ts'],
     sources: ['tests/playwright.config.ts'],

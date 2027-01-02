@@ -22,6 +22,7 @@ import {
   mobileMarkdownCardPlaceholderIndex,
   mobileMarkdownVisualPlaceholderIndex
 } from './mobile-markdown-visual-lines'
+import { withMobileOrchestraReport } from '../../../custom/orchestra/MobileOrchestraReport'
 import { MobileMarkdownBotCard } from './MobileMarkdownBotCard'
 import type { NativeChatDirectiveBotCard } from '#shared/native-chat/bot-cards/native-chat-bot-card-kind'
 import {
@@ -94,7 +95,12 @@ export type ParagraphText = { style: StyleProp<TextStyle>; selectable: boolean }
 function renderCode(node: Code, key: number, ctx: MarkdownBlockContext): ReactNode {
   const closed = codeFenceClosed(node)
   if (!isMobileMermaidLanguage(node.lang ?? undefined)) {
-    return renderCodeBlock(node, key, ctx, closed)
+    return withMobileOrchestraReport(
+      closed ? node.lang : null,
+      node.value,
+      key,
+      renderCodeBlock(node, key, ctx, closed)
+    )
   }
   const draw = closed && !ctx.growing
   let blockKey: number | string = key

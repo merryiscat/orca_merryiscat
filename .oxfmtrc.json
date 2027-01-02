@@ -5,6 +5,7 @@
   "printWidth": 100,
   "trailingComma": "none",
   "ignorePatterns": [
+    "custom/omapi/canvas/vendor/**",
     "cloud/apps/relay-edge/src/index.ts",
     "cloud/apps/relay-edge/src/object-store-schema.generated.ts",
     "cloud/apps/relay-edge/src/splice-relay.ts",

@@ -58,6 +58,7 @@ export function normalizeNotificationSettings(value: unknown): NotificationSetti
     enabled: booleanOr(candidate.enabled, defaults.enabled),
     agentTaskComplete: booleanOr(candidate.agentTaskComplete, defaults.agentTaskComplete),
     // Upgrades inherit the old shared toggle so turning completions off never starts new alerts.
+    orchestraReports: booleanOr(candidate.orchestraReports, defaults.orchestraReports),
     agentNeedsInput: booleanOr(
       candidate.agentNeedsInput,
       booleanOr(candidate.agentTaskComplete, defaults.agentNeedsInput)

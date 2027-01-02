@@ -7,7 +7,6 @@ import type {
   UpdateStatus
 } from '#shared/updater/update-status-types'
 import { isDelayedUpdatePending } from '#shared/updater/update-delay'
-import { getReleaseNotesUrlForVersion } from '#shared/updater/release-channel'
 import { UpdateErrorCardContent, type UpdateErrorCardModel } from './UpdateErrorCardContent'
 import { LinuxPackageInstallRecoveryCard } from './LinuxPackageInstallRecoveryCard'
 import { formatUpdateDelayDate } from '../../settings/updates/update-delay-copy'
@@ -16,6 +15,7 @@ import { UpdateCheckFeedback } from './UpdateCheckFeedback'
 import { UpdateAvailableContent } from './UpdateAvailableCardContent'
 import { UpdateDownloadingContent, UpdateReadyToInstallContent } from './UpdateDownloadCardContent'
 import { RequiredUpdateRestartContent } from './RequiredUpdateRestartContent'
+import { getReleaseNotesUrlForVersion } from '#shared/custom/merry-release'
 
 function DelayedUpdateFeedback({
   delayedUpdate

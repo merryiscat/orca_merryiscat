@@ -11063,5 +11063,18 @@
       "snoozeBody": "It comes back at the time you pick, or sooner if it needs you.",
       "open": "Open Threads"
     }
+  },
+  "custom": {
+    "orchestra": {
+      "alreadyAnswered": "Already answered",
+      "answerFailed": "Couldn't send the answer",
+      "report": {
+        "unfinished": "Not finished",
+        "done": "Done",
+        "left": "Left to do",
+        "pullRequests": "Pull requests",
+        "decided": "Decided for you"
+      }
+    }
   }
 }

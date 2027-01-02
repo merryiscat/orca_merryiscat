@@ -5,6 +5,7 @@ import { NoticeCloseButton } from '../../ui/notice-close-button'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { shownAppVersion } from '#shared/custom/merry-release'
 
 function isAnimatedGif(url: string | undefined): boolean {
   return typeof url === 'string' && url.toLowerCase().endsWith('.gif')
@@ -122,7 +123,7 @@ export function UpdateAvailableContent({
         <>
           <p className="mt-2.5 text-sm text-muted-foreground">
             {t('auto.components.UpdateCard.05ad78a6d1', 'Orca v{{value0}} is ready.', {
-              value0: version
+              value0: shownAppVersion(version)
             })}
           </p>
           {externallyManaged ? (

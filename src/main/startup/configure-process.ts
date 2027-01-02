@@ -27,6 +27,7 @@ import {
   readPersistedHttp1CompatibilityMode
 } from './network-compatibility/http1-compatibility-profile-state'
 import { declineBackgroundClientCertificates } from './network-compatibility/background-client-certificate-guard'
+import { isMerryApp, MERRY_APP } from '#shared/custom/merry-app'
 
 const DEV_PARENT_SHUTDOWN_GRACE_MS = 3000
 const HTTP1_COMPATIBILITY_ENV_VAR = 'ORCA_DISABLE_HTTP2'
@@ -235,6 +236,10 @@ export function configureDevUserDataPath(isDev: boolean): void {
   }
 
   if (!isDev) {
+    if (isMerryApp()) {
+      // Pinned: Electron derives this from a name that changes during startup.
+      app.setPath('userData', join(app.getPath('appData'), MERRY_APP.name))
+    }
     return
   }
   const overrideUserDataPath = process.env.ORCA_DEV_USER_DATA_PATH

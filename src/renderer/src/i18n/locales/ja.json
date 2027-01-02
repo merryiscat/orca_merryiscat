@@ -38192,5 +38192,63 @@
     "notLinked": "この {{review}} はこのワークスペースにリンクされていません。",
     "openedAt": "{{date}} にオープン",
     "refreshing": "更新中…"
+  },
+  "custom": {
+    "omapi": {
+      "projects": "プロジェクト",
+      "close": "閉じる",
+      "readFailed": "記録を読み込めませんでした。",
+      "retry": "再試行",
+      "empty": "記録なし",
+      "dashboard": "ダッシュボード",
+      "weekly": "週報",
+      "board": "掲示板",
+      "lab": "ラボ",
+      "audit": "監査",
+      "architecture": "アーキテクチャメーカー",
+      "ports": "ポート"
+    },
+    "orchestra": {
+      "openFailed": "オーケストラを開けませんでした",
+      "new": "新しいオーケストラ",
+      "tab": "オーケストラ",
+      "state": {
+        "asks": "回答待ち",
+        "working": "進行中",
+        "waiting": "待機中",
+        "done": "完了",
+        "stopped": "停止",
+        "failed": "失敗"
+      },
+      "tasks": "依頼した作業",
+      "settings": "オーケストラの設定",
+      "alreadyAnswered": "回答済みです",
+      "answerFailed": "回答を送信できませんでした",
+      "stopFailed": "停止できなかった作業があります",
+      "report": {
+        "unfinished": "未完了",
+        "left": "残りの作業",
+        "pullRequests": "プルリクエスト",
+        "decided": "代わりに決めたこと",
+        "checked": "確認したこと"
+      },
+      "ask": {
+        "delete": "削除",
+        "deploy": "デプロイ",
+        "payment": "支払い",
+        "secret": "機密情報"
+      },
+      "tier": {
+        "easy": "簡単な作業",
+        "normal": "普通の作業",
+        "hard": "難しい作業"
+      },
+      "reportAlert": "オーケストラの最終報告",
+      "reportAlertDescription": "任せた作業がすべて終わったとき。",
+      "askTitle": "確認が必要なこと",
+      "modelsTitle": "モデルの割り当て",
+      "settingsFailed": "設定を保存できませんでした",
+      "settingsReadFailed": "オーケストラの設定を読み込めませんでした"
+    }
   }
 }

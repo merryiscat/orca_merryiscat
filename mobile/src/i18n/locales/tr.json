@@ -11067,5 +11067,18 @@
       "snoozeBody": "Seçtiğiniz saatte, size ihtiyaç duyarsa daha erken döner.",
       "open": "İleti dizilerini aç"
     }
+  },
+  "custom": {
+    "orchestra": {
+      "alreadyAnswered": "Zaten yanıtlandı",
+      "answerFailed": "Yanıt gönderilemedi",
+      "report": {
+        "unfinished": "Tamamlanmadı",
+        "done": "Bitti",
+        "left": "Kalanlar",
+        "pullRequests": "Pull request'ler",
+        "decided": "Sizin yerinize karar verilenler"
+      }
+    }
   }
 }

@@ -38951,5 +38951,63 @@
     "notLinked": "Este {{review}} não está vinculado a este espaço de trabalho.",
     "openedAt": "Aberto em {{date}}",
     "refreshing": "Atualizando…"
+  },
+  "custom": {
+    "omapi": {
+      "projects": "Projetos",
+      "close": "Fechar",
+      "readFailed": "Não foi possível ler os registros.",
+      "retry": "Tentar novamente",
+      "empty": "Sem registros",
+      "dashboard": "Painel",
+      "weekly": "Relatório semanal",
+      "board": "Mural",
+      "lab": "Laboratório",
+      "audit": "Auditoria",
+      "architecture": "Criador de arquitetura",
+      "ports": "Portas"
+    },
+    "orchestra": {
+      "openFailed": "Não foi possível abrir a orquestra",
+      "new": "Nova orquestra",
+      "tab": "Orquestra",
+      "state": {
+        "asks": "Precisa de resposta",
+        "working": "Em andamento",
+        "waiting": "Aguardando",
+        "done": "Concluído",
+        "stopped": "Parado",
+        "failed": "Falhou"
+      },
+      "tasks": "Tarefas",
+      "settings": "Configurações da orquestra",
+      "alreadyAnswered": "Já respondida",
+      "answerFailed": "Não foi possível enviar a resposta",
+      "stopFailed": "Não foi possível parar todas as tarefas",
+      "report": {
+        "unfinished": "Não concluído",
+        "left": "O que falta",
+        "pullRequests": "Pull requests",
+        "decided": "Decidido por você",
+        "checked": "Verificado"
+      },
+      "ask": {
+        "delete": "Exclusão",
+        "deploy": "Implantação",
+        "payment": "Pagamentos",
+        "secret": "Segredos"
+      },
+      "tier": {
+        "easy": "Tarefas simples",
+        "normal": "Tarefas normais",
+        "hard": "Tarefas difíceis"
+      },
+      "reportAlert": "Relatório final da orquestra",
+      "reportAlertDescription": "Tudo o que foi entregue a uma orquestra terminou.",
+      "askTitle": "Perguntar para mim sobre",
+      "modelsTitle": "Modelos",
+      "settingsFailed": "Não foi possível salvar a configuração",
+      "settingsReadFailed": "Não foi possível ler as configurações da orquestra"
+    }
   }
 }

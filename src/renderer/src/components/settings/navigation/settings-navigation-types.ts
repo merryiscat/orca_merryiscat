@@ -42,6 +42,7 @@ const SETTINGS_NAV_TARGETS = [
   'agents',
   'mcp-servers',
   'orchestration',
+  'omapi',
   'artifacts',
   'session-history',
   'share-skills',

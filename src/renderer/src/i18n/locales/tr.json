@@ -38235,5 +38235,63 @@
     "notLinked": "Bu {{review}} bu çalışma alanına bağlı değil.",
     "openedAt": "Açıldı: {{date}}",
     "refreshing": "Yenileniyor…"
+  },
+  "custom": {
+    "omapi": {
+      "projects": "Projeler",
+      "close": "Kapat",
+      "readFailed": "Kayıtlar okunamadı.",
+      "retry": "Yeniden dene",
+      "empty": "Kayıt yok",
+      "dashboard": "Pano",
+      "weekly": "Haftalık rapor",
+      "board": "İlan panosu",
+      "lab": "Laboratuvar",
+      "audit": "Denetim",
+      "architecture": "Mimari oluşturucu",
+      "ports": "Portlar"
+    },
+    "orchestra": {
+      "openFailed": "Orkestra açılamadı",
+      "new": "Yeni orkestra",
+      "tab": "Orkestra",
+      "state": {
+        "asks": "Yanıt gerekiyor",
+        "working": "Sürüyor",
+        "waiting": "Bekliyor",
+        "done": "Bitti",
+        "stopped": "Durduruldu",
+        "failed": "Başarısız"
+      },
+      "tasks": "Görevler",
+      "settings": "Orkestra ayarları",
+      "alreadyAnswered": "Zaten yanıtlandı",
+      "answerFailed": "Yanıt gönderilemedi",
+      "stopFailed": "Bazı görevler durdurulamadı",
+      "report": {
+        "unfinished": "Tamamlanmadı",
+        "left": "Kalanlar",
+        "pullRequests": "Pull request'ler",
+        "decided": "Sizin yerinize karar verilenler",
+        "checked": "Kontrol edilenler"
+      },
+      "ask": {
+        "delete": "Silme",
+        "deploy": "Dağıtım",
+        "payment": "Ödemeler",
+        "secret": "Gizli bilgiler"
+      },
+      "tier": {
+        "easy": "Basit görevler",
+        "normal": "Normal görevler",
+        "hard": "Zor görevler"
+      },
+      "reportAlert": "Orkestranın son raporu",
+      "reportAlertDescription": "Bir orkestraya verilen her iş bitti.",
+      "askTitle": "Bana sorulacaklar",
+      "modelsTitle": "Modeller",
+      "settingsFailed": "Ayar kaydedilemedi",
+      "settingsReadFailed": "Orkestra ayarları okunamadı"
+    }
   }
 }

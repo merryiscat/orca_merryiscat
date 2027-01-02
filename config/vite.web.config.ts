@@ -9,6 +9,7 @@ import { createKatexWoff2OnlyPlugin } from './build-plugins/katex-woff2-only.ts'
 import { createRendererCssSupportedFallbacksPlugin } from './build-plugins/renderer-css-supported-fallbacks.ts'
 import { createMinifyLocaleJsonPlugin } from './build-plugins/minify-locale-json.ts'
 import { createPdfjsViewerAssetsPlugin } from './build-plugins/pdfjs-viewer-assets.ts'
+import { createCustomCanvasAssetsPlugin } from './build-plugins/custom-canvas-assets.ts'
 import { createInlinedWasmAssetsPlugin } from './build-plugins/inlined-wasm-assets.ts'
 import { createPierreHighlightsCoreAliasPlugin } from './build-plugins/pierre-highlights-core-alias.ts'
 import { createPierreDiffsShikiStubPlugin } from './build-plugins/pierre-diffs-shiki-stub.ts'
@@ -42,6 +43,7 @@ export default defineConfig({
     createKatexWoff2OnlyPlugin(),
     createMinifyLocaleJsonPlugin(),
     createPdfjsViewerAssetsPlugin(),
+    createCustomCanvasAssetsPlugin(),
     // The 6.5 KB emitter stays inlined: a .wasm loader needs a top-level await, which splits every renderer chunk.
     createInlinedWasmAssetsPlugin({ keepInlined: ['pierre-highlights-emitter'] }),
     createPierreHighlightsCoreAliasPlugin(),

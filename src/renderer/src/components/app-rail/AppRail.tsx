@@ -17,6 +17,7 @@ import { useHelpMenuController } from '@/components/sidebar/chrome/help-menu-con
 import { useSetupGuideProgressSnapshot } from '@/components/setup-guide/setup-guide-progress-snapshot'
 import { nextAppRailFocusIndex } from './app-rail-roving-focus'
 import { WORKSPACE_LIST_REGION_ID, selectAppRailAutoHide } from './app-rail-layout'
+import { OmapiRailButtons, useOmapiRail } from './OmapiRailButtons'
 import { AppRailFrame } from './AppRailFrame'
 import { trackAppRailAutoHideToggled } from './app-rail-telemetry'
 import { activateListRailItem, navigateFromRail } from './app-rail-navigation'
@@ -135,11 +136,12 @@ export function AppRail({
   const revealCurrentShown = workspacesActive && listVisible
   // The board is a drawer off the Workspaces list, so its toggle shows under the same condition.
   const workspaceBoardShown = revealCurrentShown && workspaceBoardAvailable
+  const omapiRail = useOmapiRail(capacity)
   const fixedExtraSlots =
     (activityInbox ? 1 : 0) + (revealCurrentShown ? 1 : 0) + (workspaceBoardShown ? 1 : 0)
   const partition = partitionAppRail(
     shownDestinations.length,
-    Math.max(0, capacity - fixedExtraSlots)
+    Math.max(0, capacity - fixedExtraSlots - omapiRail.slots)
   )
   const railDestinations = shownDestinations.slice(0, partition.shownDestinations)
   const foldedDestinations = shownDestinations.slice(partition.shownDestinations)
@@ -149,7 +151,7 @@ export function AppRail({
     'workspaces',
     ...(activityInbox ? (['activity'] as const) : []),
     ...railDestinations,
-    partition.more ? 'more' : 'customize',
+    ...omapiRail.itemsAfter(partition.more ? 'more' : 'customize'),
     ...(revealCurrentShown ? (['revealCurrent'] as const) : []),
     ...(workspaceBoardShown ? (['workspaceBoard'] as const) : []),
     'account'
@@ -166,7 +168,7 @@ export function AppRail({
           : 'more'
         : settingsActive
           ? 'account'
-          : null
+          : omapiRail.active
   const [lastFocusedItem, setLastFocusedItem] = useState<AppRailItemId | null>(null)
   const tabStopItem =
     lastFocusedItem && renderedItems.includes(lastFocusedItem)
@@ -233,8 +235,6 @@ export function AppRail({
   }, [])
 
   const navigationLabel = t('appRail.navigationLabel', 'App navigation')
-  // The toolbar inside the landmark gets its own name so screen readers don't hear "App navigation" twice.
-  const toolsLabel = t('appRail.toolsLabel', 'App tools')
   const workspacesLabel = t('appRail.workspaces', 'Workspaces')
   // The list rows' labels and icons, so the rail reads the same.
   const destinationLabel = (id: AppRailDestinationId): string => {
@@ -297,7 +297,6 @@ export function AppRail({
       appStoreActions.updateAppRailPreferences({ appRailAutoHide: !autoHide })
     }
   })
-  const openSettings = (): void => useAppStore.getState().openSettingsPage()
 
   const handleKeyDown = (event: React.KeyboardEvent<HTMLDivElement>): void => {
     const items = Array.from(
@@ -347,7 +346,8 @@ export function AppRail({
         ref={attachToolbar}
         role="toolbar"
         aria-orientation="vertical"
-        aria-label={toolsLabel}
+        // Its own name, so screen readers don't hear "App navigation" twice.
+        aria-label={t('appRail.toolsLabel', 'App tools')}
         className="flex min-h-0 flex-1 flex-col items-center justify-between overflow-hidden pt-2 pb-1"
         onKeyDownCapture={handleKeyDown}
         onFocus={handleFocus}
@@ -416,6 +416,7 @@ export function AppRail({
           ) : (
             <AppRailCustomizeMenu rows={customizeRows} tabStop={tabStopItem === 'customize'} />
           )}
+          <OmapiRailButtons rail={omapiRail} tabStopItem={tabStopItem} />
         </div>
         <div className="flex flex-col items-center gap-3.5">
           {revealCurrentShown ? (
@@ -428,7 +429,7 @@ export function AppRail({
             help={help}
             milestones={milestones}
             settingsActive={settingsActive}
-            onOpenSettings={openSettings}
+            onOpenSettings={() => useAppStore.getState().openSettingsPage()}
             tabStop={tabStopItem === 'account'}
           />
         </div>

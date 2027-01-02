@@ -18,6 +18,8 @@ export type NotificationSettings = {
   /** An agent finished its turn; permission and question prompts use agentNeedsInput. */
   agentTaskComplete: boolean
   agentNeedsInput: boolean
+  /** A conductor reported that everything handed to it is over. */
+  orchestraReports: boolean
   terminalBell: boolean
   suppressWhenFocused: boolean
   customSoundId:
@@ -50,7 +52,8 @@ export type NotificationSourceId = ExecutionHostId
 export type HostNotificationSettings = Pick<
   NotificationSettings,
   'enabled' | 'agentTaskComplete' | 'agentNeedsInput' | 'terminalBell'
->
+> &
+  Partial<Pick<NotificationSettings, 'orchestraReports'>>
 
 export function usesCustomNotificationSound(soundId: string | null | undefined): boolean {
   return !!soundId && soundId !== 'system' && soundId !== 'none'
@@ -65,7 +68,11 @@ export function getEffectiveNotificationSoundId(
 /** Main asks the trusted renderer to play a sound it muted a banner for. */
 export { NOTIFICATION_PLAY_SOUND_REQUESTED_CHANNEL } from './notification-channels'
 
-export type NotificationEventSource = 'agent-task-complete' | 'terminal-bell' | 'test'
+export type NotificationEventSource =
+  | 'agent-task-complete'
+  | 'orchestra-report'
+  | 'terminal-bell'
+  | 'test'
 
 export type StructuredNotificationRead = StructuredAttentionRead & {
   paneKey: string

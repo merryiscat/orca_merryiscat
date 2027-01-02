@@ -1,0 +1,148 @@
+name: Custom Windows App
+
+# Builds this fork's desktop app and releases it on this fork, where installed apps look for updates.
+
+# A tag starts it because GitHub only offers the button for files on the default branch.
+on:
+  workflow_dispatch:
+  push:
+    tags: ['custom-app-*']
+
+permissions:
+  contents: write
+
+concurrency:
+  group: custom-windows-app
+  cancel-in-progress: false
+
+jobs:
+  build-win:
+    if: github.repository != 'stablyai/orca'
+    runs-on: windows-2022
+    timeout-minutes: 90
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      JOBS: max
+      NODE_OPTIONS: --max-old-space-size=4096
+
+    steps:
+      - name: Enable parallel checkout
+        shell: bash
+        run: |
+          git config --global checkout.workers 0
+          echo 'TrackFileAccess=false' >> "$GITHUB_ENV"
+
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      # The -custom. part marks it as ours, and our own version comes last.
+      - name: Name this build
+        shell: bash
+        run: |
+          base="$(node -p "require('./package.json').version.split('-')[0]")"
+          merry="$(node -p "require('./src/shared/custom/merry-app.json').version")"
+          echo "ORCA_LOCAL_BUILD_VERSION=$base-custom.$(date -u +%Y%m%d%H%M).$merry" >> "$GITHUB_ENV"
+          echo "MERRY_TAG=orca-merry-$merry" >> "$GITHUB_ENV"
+
+      - name: Setup pnpm
+        uses: pnpm/setup@v2
+        with:
+          install: false
+
+      - name: Setup Node.js
+        id: setup-node
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: package.json
+          package-manager-cache: false
+
+      - name: Build desktop Rust helpers
+        shell: bash
+        run: |
+          set -euo pipefail
+          for helper in windows/build-windows-cli-launcher windows/build-windows-agent-hook build-orca-terminal-host build-orca-sidecar; do
+            node "config/scripts/native-build/$helper.mjs"
+          done
+
+      - name: Install dependencies
+        shell: bash
+        run: |
+          pnpm install --frozen-lockfile --ignore-scripts
+          pnpm rebuild bun
+          pnpm run --if-present build:packages
+
+      - name: Prepare Windows Electron native runtime
+        uses: ./.github/actions/prepare-native-runtime
+        with:
+          native-runtime: electron
+          node-version: ${{ steps.setup-node.outputs.node-version }}
+          persist-native-cache: 'false'
+
+      - uses: ./.github/actions/install-mobile-dependencies
+
+      - name: Build app
+        shell: bash
+        run: pnpm build:release
+
+      - name: Build Bun AOT runtime asset
+        uses: ./.github/actions/build-bun-aot-runtime-asset
+
+      - name: Package
+        shell: bash
+        env:
+          ORCA_BUILD_COMMIT: ${{ github.sha }}
+          ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
+          ORCA_BUNDLED_BUN_AOT_RUNTIME: .build/bun-aot-runtime/orca-runtime-win32-x64.exe
+          ORCA_REQUIRE_BUNDLED_BUN_AOT_RUNTIME: '1'
+        run: |
+          set -euo pipefail
+          node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron
+          pnpm exec electron-builder --config config/electron-builder.orca-merry.config.cjs --win --publish never
+          ls dist/orca-merry_ver*.exe dist/orca-merry_ver*.exe.blockmap dist/stable.yml
+          cat dist/stable.yml
+
+      - name: Keep the installer
+        uses: actions/upload-artifact@v7
+        with:
+          name: orca-custom-windows
+          path: dist/orca-merry_ver*.exe
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
+
+      # After the upload, so a failed check still leaves the installer to look at.
+      - name: Check it beside the original
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --repo stablyai/orca --pattern orca-windows-setup.exe --dir original
+          $merry = (Get-ChildItem dist/orca-merry_ver*.exe).FullName
+          ./custom/windows-app/check-side-by-side.ps1 -Original (Resolve-Path original/orca-windows-setup.exe) -Merry $merry
+
+      - name: Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download --repo "$GITHUB_REPOSITORY" --pattern 'orca-merry_ver*.exe' --dir before || echo 'no release before this one'
+          gh release create "$MERRY_TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest \
+            --title "orca-merry ${MERRY_TAG#orca-merry-}" --notes '' \
+            dist/orca-merry_ver*.exe dist/orca-merry_ver*.exe.blockmap dist/stable.yml
+
+      - name: Update the release before to this one
+        shell: pwsh
+        run: |
+          $before = Get-ChildItem before/orca-merry_ver*.exe -ErrorAction SilentlyContinue
+          if ($before) { ./custom/windows-app/check-update.ps1 -Before $before.FullName }
+
+      # Installed apps then keep getting the release before this one.
+      - name: Take back a release that does not update
+        if: failure()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit "$MERRY_TAG" --repo "$GITHUB_REPOSITORY" --prerelease || true

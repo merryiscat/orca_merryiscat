@@ -1,5 +1,6 @@
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { routeAppViewToMainWindow } from '@/lib/workspace/ownership/route-app-view-to-main-window'
+import { createOmapiViewState } from './omapi-view-state'
 import type { UISlice } from './ui-slice-contract'
 import { rewindHistoryIndexPastView } from './workspace-navigation-history'
 import { isAutomationsHistoryEntry } from './automations-page-location'
@@ -8,6 +9,7 @@ import type { AppStoreGet, AppStoreSet } from '../../types'
 
 export function createUiViewActions(set: AppStoreSet, get: AppStoreGet): Partial<UISlice> {
   return {
+    ...createOmapiViewState(set, get),
     openActivityPage: () => {
       if (!isMainWindow()) {
         routeAppViewToMainWindow({ view: 'activity' })

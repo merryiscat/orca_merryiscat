@@ -1,0 +1,590 @@
+[
+  {
+    "id": "c01",
+    "tier": "easy",
+    "effort": "low",
+    "ko": {
+      "goal": "폰에서 쪽이 안 넘어갈 때 브라우저 캐시를 지우는 방법을 README에 적는다",
+      "scope": ["README.md"],
+      "verify": "글을 읽어 본다",
+      "notes": "적을 내용은 정해졌다"
+    },
+    "en": {
+      "goal": "Add to the README how to clear the browser cache when pages do not turn on a phone",
+      "scope": ["README.md"],
+      "verify": "Read the text",
+      "notes": "The content is already decided"
+    }
+  },
+  {
+    "id": "c02",
+    "tier": "easy",
+    "effort": "low",
+    "ko": {
+      "goal": "설정 예시 파일에 서버가 .env를 대신 만들어 주지 않는다는 설명 한 줄을 더한다",
+      "scope": [".env.example"],
+      "verify": "파일을 읽어 본다"
+    },
+    "en": {
+      "goal": "Add one line to the settings example saying the server does not create .env",
+      "scope": [".env.example"],
+      "verify": "Read the file"
+    }
+  },
+  {
+    "id": "c03",
+    "tier": "easy",
+    "effort": "low",
+    "ko": {
+      "goal": "저장 단추의 이름을 '보관'에서 '저장'으로 바꾼다",
+      "scope": ["src/i18n/ko.json"],
+      "verify": "화면에서 단추 이름을 본다",
+      "notes": "쓰는 곳은 이 파일 하나다"
+    },
+    "en": {
+      "goal": "Rename the save button from Keep to Save",
+      "scope": ["src/i18n/ko.json"],
+      "verify": "Look at the button on screen",
+      "notes": "Only this file uses it"
+    }
+  },
+  {
+    "id": "c04",
+    "tier": "easy",
+    "effort": "low",
+    "ko": {
+      "goal": "README의 문서 목록에 새 정의서 링크를 더한다",
+      "scope": ["README.md"],
+      "verify": "링크가 열리는지 본다"
+    },
+    "en": {
+      "goal": "Add a link to the new spec to the README document list",
+      "scope": ["README.md"],
+      "verify": "Check that the link opens"
+    }
+  },
+  {
+    "id": "c05",
+    "tier": "easy",
+    "effort": "low",
+    "ko": {
+      "goal": "배정기의 끝난 번호 표를 코드와 맞춘다",
+      "scope": ["custom/orchestra/README.md"],
+      "verify": "표와 cli.ts의 번호를 견준다",
+      "notes": "번호는 바뀌지 않는다"
+    },
+    "en": {
+      "goal": "Align the exit code table with the code",
+      "scope": ["custom/orchestra/README.md"],
+      "verify": "Compare the table with cli.ts",
+      "notes": "The codes do not change"
+    }
+  },
+  {
+    "id": "c06",
+    "tier": "easy",
+    "effort": "low",
+    "ko": {
+      "goal": "읽지 않는 옛 상수 두 개를 지운다",
+      "scope": ["src/config/limits.ts"],
+      "verify": "타입 검사와 테스트가 통과한다",
+      "notes": "쓰는 곳이 없음을 검색으로 확인했다"
+    },
+    "en": {
+      "goal": "Remove two old constants nobody reads",
+      "scope": ["src/config/limits.ts"],
+      "verify": "Type check and tests pass",
+      "notes": "A search confirmed there are no users"
+    }
+  },
+  {
+    "id": "c07",
+    "tier": "easy",
+    "effort": "low",
+    "ko": {
+      "goal": "겹치는 장르 이름을 정해진 짝대로 11개에서 7개로 합친다",
+      "scope": ["app/genres.py"],
+      "verify": "장르 테스트가 통과한다",
+      "notes": "어느 것을 어느 것에 합칠지 표가 있다"
+    },
+    "en": {
+      "goal": "Merge overlapping genre names from 11 to 7 by a given table",
+      "scope": ["app/genres.py"],
+      "verify": "Genre tests pass",
+      "notes": "The mapping table exists"
+    }
+  },
+  {
+    "id": "c08",
+    "tier": "easy",
+    "effort": "low",
+    "ko": {
+      "goal": "함수 formatDay의 이름을 showDate로 바꾸고 부르는 곳 세 군데를 고친다",
+      "scope": ["src/date.ts", "src/list.tsx"],
+      "verify": "타입 검사가 통과한다"
+    },
+    "en": {
+      "goal": "Rename formatDay to showDate and update its three callers",
+      "scope": ["src/date.ts", "src/list.tsx"],
+      "verify": "Type check passes"
+    }
+  },
+  {
+    "id": "c09",
+    "tier": "easy",
+    "effort": "low",
+    "ko": {
+      "goal": "점검 보고서에 사용자가 확인을 마친 항목 셋을 완료로 표시한다",
+      "scope": ["docs/check.md"],
+      "verify": "표를 읽어 본다",
+      "notes": "항목은 정해졌다"
+    },
+    "en": {
+      "goal": "Mark three user-confirmed items as done in the check report",
+      "scope": ["docs/check.md"],
+      "verify": "Read the table",
+      "notes": "The items are given"
+    }
+  },
+  {
+    "id": "c10",
+    "tier": "easy",
+    "effort": "low",
+    "ko": {
+      "goal": "오류 안내 문구의 맞춤법을 고친다",
+      "scope": ["src/messages.ts"],
+      "verify": "문구를 읽어 본다"
+    },
+    "en": {
+      "goal": "Fix the spelling of the error messages",
+      "scope": ["src/messages.ts"],
+      "verify": "Read the messages"
+    }
+  },
+  {
+    "id": "c11",
+    "tier": "normal",
+    "effort": "medium",
+    "ko": {
+      "goal": "미분류 작품 화면에 검색어 칸을 더해 사람이 준 말로 다시 찾게 한다",
+      "scope": ["app/web/unsorted.py", "app/templates/unsorted.html"],
+      "verify": "검색어를 넣고 다시 찾은 결과를 본다, 새 테스트 통과",
+      "notes": "찾는 함수는 이미 있다"
+    },
+    "en": {
+      "goal": "Add a search box to the unsorted screen so a person can search again with their own words",
+      "scope": ["app/web/unsorted.py", "app/templates/unsorted.html"],
+      "verify": "Search again and see the result, new tests pass",
+      "notes": "The search function already exists"
+    }
+  },
+  {
+    "id": "c12",
+    "tier": "normal",
+    "effort": "medium",
+    "ko": {
+      "goal": "서버 접근 로그에 걸린 시간과 응답 크기를 보이게 한다",
+      "scope": ["app/web/log.py"],
+      "verify": "요청을 보내고 로그 줄을 본다"
+    },
+    "en": {
+      "goal": "Show elapsed time and response size in the access log",
+      "scope": ["app/web/log.py"],
+      "verify": "Send a request and read the log line"
+    }
+  },
+  {
+    "id": "c13",
+    "tier": "normal",
+    "effort": "medium",
+    "ko": {
+      "goal": "읽는 중에 zip이 바뀌면 500 대신 404를 돌려준다",
+      "scope": ["app/web/pages.py"],
+      "verify": "zip을 바꿔치기하는 테스트가 통과한다",
+      "notes": "원인은 지운 파일을 여는 것임을 확인했다"
+    },
+    "en": {
+      "goal": "Return 404 instead of 500 when the zip changes while it is being read",
+      "scope": ["app/web/pages.py"],
+      "verify": "A test that swaps the zip passes",
+      "notes": "The cause is known: it opens a deleted file"
+    }
+  },
+  {
+    "id": "c14",
+    "tier": "normal",
+    "effort": "medium",
+    "ko": {
+      "goal": "북마크 목록 화면을 더한다. 더하기, 지우기, 최근 차례로 보기",
+      "scope": ["app/web/bookmarks.py", "app/templates/bookmarks.html", "app/db.py"],
+      "verify": "더하고 지운 뒤 목록을 본다, 테스트 통과",
+      "notes": "표 모양은 정해졌다"
+    },
+    "en": {
+      "goal": "Add a bookmark list screen with add, remove and newest-first order",
+      "scope": ["app/web/bookmarks.py", "app/templates/bookmarks.html", "app/db.py"],
+      "verify": "Add and remove, then see the list; tests pass",
+      "notes": "The table layout is decided"
+    }
+  },
+  {
+    "id": "c15",
+    "tier": "normal",
+    "effort": "medium",
+    "ko": {
+      "goal": "설정 창에 정기 실행의 요일과 시각을 고르는 칸을 더한다",
+      "scope": ["web/settings.js", "server/settings.py"],
+      "verify": "바꾸고 다시 열어 값이 남는지 본다",
+      "notes": "저장 형식은 있는 것을 쓴다"
+    },
+    "en": {
+      "goal": "Add day and time pickers for the scheduled run to the settings window",
+      "scope": ["web/settings.js", "server/settings.py"],
+      "verify": "Change, reopen and see the value kept",
+      "notes": "Use the existing storage format"
+    }
+  },
+  {
+    "id": "c16",
+    "tier": "normal",
+    "effort": "medium",
+    "ko": {
+      "goal": "모델 호출마다 대기, 도구, 모델 시간을 로그 한 줄로 남긴다",
+      "scope": ["server/runner.py"],
+      "verify": "호출 하나를 돌리고 로그를 본다"
+    },
+    "en": {
+      "goal": "Log one line per model call with waiting, tool and model time",
+      "scope": ["server/runner.py"],
+      "verify": "Run one call and read the log"
+    }
+  },
+  {
+    "id": "c17",
+    "tier": "normal",
+    "effort": "medium",
+    "ko": {
+      "goal": "포트 화면에서 번호를 누르면 그 서비스가 새 창으로 열리게 한다",
+      "scope": ["web/ports.js", "server/ports.py"],
+      "verify": "번호를 눌러 새 창을 본다",
+      "notes": "주소는 감지한 값에 있다"
+    },
+    "en": {
+      "goal": "Open the service in a new window when a port number is clicked",
+      "scope": ["web/ports.js", "server/ports.py"],
+      "verify": "Click a number and see the window",
+      "notes": "The address is in the detected data"
+    }
+  },
+  {
+    "id": "c18",
+    "tier": "normal",
+    "effort": "medium",
+    "ko": {
+      "goal": "달력이 요약과 한 번에 자료를 받게 해 요청 수를 줄인다",
+      "scope": ["web/dashboard.js", "server/dashboard.py"],
+      "verify": "화면을 열 때 요청이 하나인지 본다, 테스트 통과"
+    },
+    "en": {
+      "goal": "Load the calendar together with the summary to cut requests",
+      "scope": ["web/dashboard.js", "server/dashboard.py"],
+      "verify": "See one request on load, tests pass"
+    }
+  },
+  {
+    "id": "c19",
+    "tier": "normal",
+    "effort": "medium",
+    "ko": {
+      "goal": "답한 질문이 목록에 다시 올라오는 버그를 고친다",
+      "scope": ["server/interviews.py"],
+      "verify": "답한 뒤 목록을 다시 불러 확인하는 테스트가 통과한다",
+      "notes": "답한 표시를 저장하기 전에 목록을 읽는 것이 원인이다"
+    },
+    "en": {
+      "goal": "Fix answered questions coming back to the list",
+      "scope": ["server/interviews.py"],
+      "verify": "A test that answers and reloads passes",
+      "notes": "Cause: the list is read before the answered mark is saved"
+    }
+  },
+  {
+    "id": "c20",
+    "tier": "normal",
+    "effort": "medium",
+    "ko": {
+      "goal": "배정기에 계획을 검사하고 빈칸과 겹친 파일을 알려 주는 명령을 더한다",
+      "scope": ["custom/orchestra/src/plan/plan.ts", "custom/orchestra/src/cli.ts"],
+      "verify": "빈칸과 겹친 파일이 든 계획을 넣어 본다, 테스트 통과",
+      "notes": "입력 모양은 정해졌다"
+    },
+    "en": {
+      "goal": "Add a command that checks a plan and reports gaps and overlapping files",
+      "scope": ["custom/orchestra/src/plan/plan.ts", "custom/orchestra/src/cli.ts"],
+      "verify": "Feed plans with gaps and overlaps; tests pass",
+      "notes": "The input format is decided"
+    }
+  },
+  {
+    "id": "c21",
+    "tier": "normal",
+    "effort": "medium",
+    "ko": {
+      "goal": "수집이 실패하면 도구가 표준 출력에 적은 까닭도 로그에 남긴다",
+      "scope": ["app/meta.py"],
+      "verify": "실패를 흉내 낸 테스트가 통과한다"
+    },
+    "en": {
+      "goal": "Log the reason the tool printed when collection fails",
+      "scope": ["app/meta.py"],
+      "verify": "A test that fakes a failure passes"
+    }
+  },
+  {
+    "id": "c22",
+    "tier": "normal",
+    "effort": "medium",
+    "ko": {
+      "goal": "모음 zip을 풀 때 이름이 겹치면 번호를 붙여 둘 다 남긴다",
+      "scope": ["app/unpack.py"],
+      "verify": "이름이 겹치는 zip으로 테스트한다"
+    },
+    "en": {
+      "goal": "Keep both files with a number when names clash while unpacking",
+      "scope": ["app/unpack.py"],
+      "verify": "Test with a zip holding clashing names"
+    }
+  },
+  {
+    "id": "c23",
+    "tier": "normal",
+    "effort": "medium",
+    "ko": {
+      "goal": "한도를 다 쓴 모델의 일을 다음 모델에 넘기는 규칙을 더한다",
+      "scope": ["src/rules/model-limits.ts"],
+      "verify": "사용률을 넣은 테스트가 통과한다",
+      "notes": "차례는 정해졌다"
+    },
+    "en": {
+      "goal": "Hand work to the next model when a model's limit is spent",
+      "scope": ["src/rules/model-limits.ts"],
+      "verify": "Tests with usage values pass",
+      "notes": "The order is decided"
+    }
+  },
+  {
+    "id": "c24",
+    "tier": "normal",
+    "effort": "high",
+    "ko": {
+      "goal": "서비스를 중지하면 시작 스크립트가 남긴 자식 프로세스까지 함께 끈다",
+      "scope": ["server/services.py"],
+      "verify": "자식을 만드는 스크립트로 켜고 끈 뒤 남은 프로세스를 센다"
+    },
+    "en": {
+      "goal": "Stop the child processes a start script leaves when a service is stopped",
+      "scope": ["server/services.py"],
+      "verify": "Start and stop a script that spawns children, then count what remains"
+    }
+  },
+  {
+    "id": "c25",
+    "tier": "hard",
+    "effort": "high",
+    "ko": {
+      "goal": "원인을 모르는 가끔 멈추는 주간 작업을 찾아 고친다",
+      "scope": ["server/weekly.py", "server/runner.py"],
+      "verify": "멈춤을 다시 만드는 방법부터 찾는다",
+      "notes": "한 달에 두 번쯤 일어나고 로그에는 아무것도 없다"
+    },
+    "en": {
+      "goal": "Find and fix a weekly job that sometimes hangs for unknown reasons",
+      "scope": ["server/weekly.py", "server/runner.py"],
+      "verify": "First find how to reproduce the hang",
+      "notes": "Happens about twice a month and the log shows nothing"
+    }
+  },
+  {
+    "id": "c26",
+    "tier": "hard",
+    "effort": "high",
+    "ko": {
+      "goal": "서버의 폴더 구조를 기능별 모듈로 다시 나누고 의존 방향을 한쪽으로 맞춘다",
+      "scope": ["server/"],
+      "verify": "전체 테스트가 통과하고 모듈 그림과 맞는다",
+      "notes": "동작은 그대로여야 한다. 파일 60개가 옮겨진다"
+    },
+    "en": {
+      "goal": "Split the server into feature modules with one-way dependencies",
+      "scope": ["server/"],
+      "verify": "All tests pass and the module diagram matches",
+      "notes": "Behaviour must stay the same; 60 files move"
+    }
+  },
+  {
+    "id": "c27",
+    "tier": "hard",
+    "effort": "high",
+    "ko": {
+      "goal": "모든 관리 프로젝트의 자료를 옛 DB에서 새 저장 형식으로 옮긴다",
+      "scope": ["server/migrate.py", "server/store.py"],
+      "verify": "옮긴 개수를 표마다 견준다",
+      "notes": "실제 자료라 되돌리기 어렵다"
+    },
+    "en": {
+      "goal": "Move the data of every managed project from the old database to the new storage format",
+      "scope": ["server/migrate.py", "server/store.py"],
+      "verify": "Compare counts per table",
+      "notes": "Real data, hard to undo"
+    }
+  },
+  {
+    "id": "c28",
+    "tier": "hard",
+    "effort": "high",
+    "ko": {
+      "goal": "다시 묶기에서 그림이 사라지는 결함의 원인을 찾아 고친다",
+      "scope": ["app/repack.py", "app/trash.py"],
+      "verify": "사라진 경우를 다시 만들어 그림 수를 센다",
+      "notes": "어떤 zip에서 생기는지 아직 모른다"
+    },
+    "en": {
+      "goal": "Find why repacking loses images and fix it",
+      "scope": ["app/repack.py", "app/trash.py"],
+      "verify": "Reproduce a loss and count images",
+      "notes": "It is not yet known which zips trigger it"
+    }
+  },
+  {
+    "id": "c29",
+    "tier": "hard",
+    "effort": "high",
+    "ko": {
+      "goal": "작업자의 질문에 대신 답해도 되는지 가리는 판정과 막는 관문을 설계하고 만든다",
+      "scope": ["src/mediate/", "src/main/custom/"],
+      "verify": "범위 안팎의 질문을 섞어 넣고 답이 나가는지 본다",
+      "notes": "여러 프로세스에 걸친다. 잘못 열면 위험하다"
+    },
+    "en": {
+      "goal": "Design and build the judgement and gate that decide whether a worker's question may be answered for the user",
+      "scope": ["src/mediate/", "src/main/custom/"],
+      "verify": "Feed questions inside and outside the scope and see which answers go out",
+      "notes": "Spans several processes; opening it wrongly is dangerous"
+    }
+  },
+  {
+    "id": "c30",
+    "tier": "hard",
+    "effort": "high",
+    "ko": {
+      "goal": "두 사용자가 동시에 고치면 한쪽이 사라지는 문제를 저장 구조부터 고친다",
+      "scope": ["server/store.py", "server/api.py", "web/editor.js"],
+      "verify": "동시에 저장하는 시험에서 둘 다 남는다"
+    },
+    "en": {
+      "goal": "Fix lost updates when two users edit at once, starting from the storage design",
+      "scope": ["server/store.py", "server/api.py", "web/editor.js"],
+      "verify": "Both edits survive a concurrent save test"
+    }
+  },
+  {
+    "id": "c31",
+    "tier": "hard",
+    "effort": "high",
+    "ko": {
+      "goal": "로그인 방식을 비밀번호에서 OAuth로 바꾸고 있던 계정을 옮긴다",
+      "scope": ["server/auth/", "web/login.js", "server/migrations/"],
+      "verify": "옛 계정으로 새 방식에 들어가 본다, 테스트 통과",
+      "notes": "운영 계정이 바뀌므로 되돌리기 어렵다"
+    },
+    "en": {
+      "goal": "Replace password login with OAuth and migrate existing accounts",
+      "scope": ["server/auth/", "web/login.js", "server/migrations/"],
+      "verify": "Log in with an old account the new way; tests pass",
+      "notes": "Production accounts change, hard to undo"
+    }
+  },
+  {
+    "id": "c32",
+    "tier": "hard",
+    "effort": "high",
+    "ko": {
+      "goal": "메모리가 하루에 1GB씩 느는 까닭을 찾아 고친다",
+      "scope": ["server/"],
+      "verify": "하루 돌린 뒤 메모리를 견준다",
+      "notes": "의심 가는 곳이 없다"
+    },
+    "en": {
+      "goal": "Find and fix why memory grows by 1 GB a day",
+      "scope": ["server/"],
+      "verify": "Compare memory after a day",
+      "notes": "No suspects yet"
+    }
+  },
+  {
+    "id": "c33",
+    "tier": "hard",
+    "effort": "high",
+    "ko": {
+      "goal": "실시간 화면 갱신을 폴링에서 구독 방식으로 바꾼다. 서버, 앱, 휴대폰이 함께 바뀐다",
+      "scope": ["src/main/", "src/renderer/", "mobile/"],
+      "verify": "끊겼다 이어질 때 빠진 갱신이 없는지 본다",
+      "notes": "옛 앱과도 통해야 한다"
+    },
+    "en": {
+      "goal": "Move live updates from polling to subscriptions across server, app and phone",
+      "scope": ["src/main/", "src/renderer/", "mobile/"],
+      "verify": "No missed updates after a reconnect",
+      "notes": "Must keep working with old apps"
+    }
+  },
+  {
+    "id": "c34",
+    "tier": "normal",
+    "effort": "medium",
+    "ko": {
+      "goal": "화면 설계서를 모든 화면을 이은 눌러 보는 와이어프레임으로 바꾼다",
+      "scope": ["docs/ui/wireframe.html"],
+      "verify": "화면마다 눌러서 이동해 본다",
+      "notes": "화면 목록과 배치는 정해졌다"
+    },
+    "en": {
+      "goal": "Turn the screen spec into a clickable wireframe linking every screen",
+      "scope": ["docs/ui/wireframe.html"],
+      "verify": "Click through every screen",
+      "notes": "Screens and layouts are decided"
+    }
+  },
+  {
+    "id": "c35",
+    "tier": "normal",
+    "effort": "medium",
+    "ko": {
+      "goal": "표 읽기 결과를 캐시해 대시보드를 빠르게 연다",
+      "scope": ["server/docs.py"],
+      "verify": "두 번째로 열 때 파일을 다시 읽지 않는지 본다, 파일이 바뀌면 새 값이 나온다"
+    },
+    "en": {
+      "goal": "Cache parsed tables so the dashboard opens faster",
+      "scope": ["server/docs.py"],
+      "verify": "The second load reads no files; a changed file gives new values"
+    }
+  },
+  {
+    "id": "c36",
+    "tier": "normal",
+    "effort": "medium",
+    "ko": {
+      "goal": "삭제 뒤 5초 동안 되돌리는 단추를 더한다",
+      "scope": ["web/library.js", "server/trash.py"],
+      "verify": "지우고 되돌린 뒤 목록을 본다, 테스트 통과",
+      "notes": "휴지통은 이미 있다"
+    },
+    "en": {
+      "goal": "Add an undo button for five seconds after a delete",
+      "scope": ["web/library.js", "server/trash.py"],
+      "verify": "Delete, undo and see the list; tests pass",
+      "notes": "The trash already exists"
+    }
+  }
+]

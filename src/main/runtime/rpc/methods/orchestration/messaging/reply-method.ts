@@ -55,6 +55,7 @@ import {
 } from './legacy-attachment-recipient-refusal'
 import { supersededReplyWarning } from './superseded-reply-warning'
 import { withDeliveryHoldWarning } from './send-delivery-hold'
+import { requireJudgedReply } from '../../../../custom/orchestra/require-judged-answer'
 import { continueUnreadWorkerMail } from './settled-worker-follow-through'
 
 export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
@@ -159,6 +160,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
     }
     if (access.kind === 'addressee') {
       const { question, addressee } = access
+      await requireJudgedReply(runtime, original, question, params.body)
       const answered = db.questions.answerQuestion({
         onAccepted: joinReader,
         messageId: question.message_id,
@@ -176,6 +178,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
     }
     if (access.kind === 'run') {
       const { question, run } = access
+      await requireJudgedReply(runtime, original, question, params.body)
       const answered = db.questions.answerQuestion({
         onAccepted: joinReader,
         messageId: question.message_id,

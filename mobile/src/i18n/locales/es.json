@@ -11283,5 +11283,18 @@
       "snoozeBody": "Vuelve a la hora que elijas, o antes si te necesita.",
       "open": "Abrir Hilos"
     }
+  },
+  "custom": {
+    "orchestra": {
+      "alreadyAnswered": "Ya se respondió",
+      "answerFailed": "No se pudo enviar la respuesta",
+      "report": {
+        "unfinished": "Sin terminar",
+        "done": "Hecho",
+        "left": "Pendiente",
+        "pullRequests": "Pull requests",
+        "decided": "Decidido por ti"
+      }
+    }
   }
 }

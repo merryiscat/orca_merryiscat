@@ -36,6 +36,7 @@ import {
   RightSidebarLazyHost,
   SharedBotPendingPageHost
 } from './AppWorkspaceShellLazyHosts'
+import { OrchestraNotifier } from '@/components/native-chat/session/attention/OrchestraNotifier'
 import { TitlebarLeftControls } from './chrome/TitlebarLeftControls'
 import { AppShellLeftColumn } from './chrome/AppShellLeftColumn'
 import { useHiddenPanelFocusReturn } from '@/components/tab-group/use-hidden-panel-focus-return'
@@ -66,6 +67,7 @@ const ArtifactsPage = lazy(() => import('../components/artifacts/ArtifactsPage')
 const WorkspaceSpacePage = lazy(() => import('../components/workspace-space/WorkspaceSpacePage'))
 const MobilePage = lazy(() => import('../components/mobile/MobilePage'))
 const PluginsPage = lazy(() => import('../components/plugins/PluginsPage'))
+const OmapiPage = lazy(() => import('../custom/omapi/OmapiPage'))
 const Terminal = lazy(withTerminalWebglPrime(loadTerminalWorkbench))
 
 type WorktreeSidebarScrollRefs = {
@@ -189,6 +191,8 @@ function ActivePage({
       {activeView === 'space' ? <WorkspaceSpacePage /> : null}
       {activeView === 'mobile' ? <MobilePage /> : null}
       {activeView === 'plugins' ? <PluginsPage /> : null}
+      {activeView === 'omapi' ? <OmapiPage /> : null}
+      <OrchestraNotifier />
       <BotDialogMounts />
       {windowUsesUnifiedSidebar(unifiedSidebar) && startPageShown ? <StartPageSidebarTour /> : null}
       {startPages.map((page) =>

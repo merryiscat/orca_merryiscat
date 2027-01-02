@@ -12,6 +12,7 @@ import {
   type TabBarStaticCreateMenuActions
 } from './tab-bar-static-create-menu'
 import { EMPTY_MENU_OPTIONS } from '../create-entry/tab-create-entry-empty-options'
+import { OrchestraCreateMenuRow } from '@/custom/orchestra/OrchestraCreateMenuRow'
 import { NewTabMenuContent } from '../menu-fit/NewTabMenuContent'
 import {
   botHomeOffers,
@@ -165,6 +166,8 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
 
   const botOffers = bot ? botHomeOffers(bot, agentMenu, sharedBot) : null
   const workspaceTabs = botOffers?.workspaceTabs ?? 'all'
+  const showAgentRows =
+    showStaticCreateMenuItems && showAgentLaunchItems && !botGroup && workspaceTabs === 'all'
 
   return (
     <>
@@ -244,9 +247,15 @@ const TabBarNewTabMenuBody = React.memo(function TabBarNewTabMenuBody({
           }
         />
       ) : null}
-      {showStaticCreateMenuItems && showAgentLaunchItems && !botGroup && workspaceTabs === 'all' ? (
+      {showStaticCreateMenuItems && workspaceTabs !== 'none' ? (
+        <OrchestraCreateMenuRow
+          groupId={resolvedGroupId}
+          offered={!terminalOnly && newTabMenuSurface === 'tab-bar'}
+          leadsAgentRows={showAgentRows}
+        />
+      ) : null}
+      {showAgentRows ? (
         <>
-          <DropdownMenuSeparator />
           {bot ? (
             <OpenAgentSettingsMenuItem variant="create" />
           ) : (

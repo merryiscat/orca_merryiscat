@@ -1,3 +1,4 @@
+import type { OmapiViewState } from './omapi-view-state'
 import type { PromptForAgent } from '@/lib/agent-session/messaging/notes-send-agent-targets'
 import type {
   AgentSubjectRead,
@@ -110,6 +111,7 @@ export type UiViewHistory =
   | 'plugins'
   | 'artifacts'
   | 'mobile'
+  | 'omapi'
 
 type DiffNotesSendMenuOpenRequest = {
   worktreeId: string
@@ -119,7 +121,7 @@ type DiffNotesSendMenuOpenRequest = {
   issuedAt: number
 }
 
-export type UISliceCore = {
+export type UISliceCore = OmapiViewState & {
   sidebarOpen: boolean
   sidebarWidth: number
   toggleSidebar: () => void

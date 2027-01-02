@@ -1,0 +1,68 @@
+#!/usr/bin/env bash
+# Builds this checkout's server and runs it as the user service orca-merry, beside an installed Orca.
+set -euo pipefail
+
+repo="$(cd "$(dirname "$(readlink -f "$0")")/../../.." && pwd)"
+# Agents read custom/ and .env from here, so it must outlive the checkout that was built.
+files="${ORCA_CUSTOM_ROOT:-$repo/custom}"
+home="$HOME/.local/share/orca-merry"
+port="${ORCA_MERRY_PORT:-6868}"
+address="${ORCA_MERRY_ADDRESS:-$(tailscale ip -4 | head -1)}"
+unit="$HOME/.config/systemd/user/orca-merry.service"
+
+[ -f "$files/skills/conductor/SKILL.md" ] || { echo "no custom files in $files" >&2; exit 1; }
+[ -n "$address" ] || { echo "no address to serve on" >&2; exit 1; }
+
+cd "$repo"
+if [ "${1:-}" != --built ]; then
+  pnpm -s build:cli
+  pnpm -s exec electron-vite build
+  pnpm -s build:web-from-renderer
+  pnpm -s build:mobile-web
+  pnpm -s build:orcad
+fi
+
+node="$(basename "$(ls -d out/runtimes/node-*)")"
+version="$("out/runtimes/$node/bin/node" out/orcad/orcad.js --version)"
+release="$home/releases/$version"
+if [ ! -d "$release" ]; then
+  mkdir -p "$home/releases"
+  rm -rf "$release.part"
+  mkdir "$release.part"
+  cp -a out/orcad out/runtimes out/web "$release.part/"
+  mv "$release.part" "$release"
+fi
+before="$(readlink "$home/current" || true)"
+ln -sfn "releases/$version" "$home/current"
+
+mkdir -p "$(dirname "$unit")"
+cat > "$unit" <<UNIT
+[Unit]
+Description=orca-merry server
+StartLimitIntervalSec=0
+
+[Service]
+ExecStart=$home/current/runtimes/$node/bin/node $home/current/orcad/orcad.js --bind $address --port $port --web-client-root $home/current/web
+WorkingDirectory=$HOME
+Environment=PATH=$HOME/.local/bin:$HOME/.local/share/pnpm/bin:$HOME/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin
+Environment=ORCA_USER_DATA=$HOME/.config/orca-merry
+Environment=ORCA_CUSTOM_ROOT=$files
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
+UNIT
+systemctl --user daemon-reload
+systemctl --user enable -q orca-merry
+systemctl --user restart orca-merry
+
+for _ in $(seq 30); do
+  if [ -n "$(ss -ltnH "src $address and sport = :$port")" ]; then
+    echo "orca-merry $version on $address:$port${before:+ (before: ${before#releases/})}"
+    exit 0
+  fi
+  sleep 1
+done
+echo "orca-merry did not start; see: journalctl --user -u orca-merry" >&2
+exit 1

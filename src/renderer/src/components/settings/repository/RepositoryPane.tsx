@@ -15,6 +15,7 @@ import { RepositoryMcpSection } from './mcp/RepositoryMcpSection'
 import { WorktreeSymlinksSection } from './worktrees/WorktreeSymlinksSection'
 import { SparsePresetSettingsSection } from './worktrees/SparsePresetSettingsSection'
 import { RepositorySourceControlAiSection } from './source-control/RepositorySourceControlAiSection'
+import { OmapiProjectSettings } from './OmapiProjectSettings'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { RepositorySidebarVisibilitySection } from './RepositorySidebarVisibilitySection'
 import { RepositoryRemoveProjectSection } from './RepositoryRemoveProjectSection'
@@ -327,7 +328,12 @@ export function RepositoryPane({
             hooksSupported={hooksSupported}
             isLocalWindowsProject={isLocalWindowsProject}
             onOpenSubpage={setActiveSubpage}
-            removeSection={removeSection}
+            removeSection={
+              <>
+                <OmapiProjectSettings repo={repo} />
+                {removeSection}
+              </>
+            }
           />
         </div>
       )

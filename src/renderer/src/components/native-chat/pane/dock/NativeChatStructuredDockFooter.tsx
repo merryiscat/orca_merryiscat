@@ -7,6 +7,8 @@ import { NativeChatInstallSlot } from '../../host-access/NativeChatInstallSlot'
 import type { NativeChatStructuredViewProps } from '../../native-chat-view-types'
 import { useUsageLimitHoldsQueue } from '../../queue/use-usage-limit-holds-queue'
 import { NativeChatDockStandaloneJoinedCardSlot } from './native-chat-dock-joined-card'
+import { OrchestraAskCard } from '../../../../custom/orchestra/OrchestraAskCard'
+import { useConductorStop } from '../../../../custom/orchestra/use-conductor-stop'
 
 type ComposerProps = Parameters<typeof NativeChatComposer>[0]
 
@@ -42,6 +44,7 @@ export function NativeChatStructuredDockFooter({
   messages: NonNullable<ComposerProps['recallSource']>['messages']
 }): React.JSX.Element {
   const limitHeld = useUsageLimitHoldsQueue()
+  const stopControls = useConductorStop(pane.target, pane.sessionId, composerStopControls)
   return (
     <>
       <NativeChatDockStandaloneJoinedCardSlot />
@@ -55,6 +58,7 @@ export function NativeChatStructuredDockFooter({
           <NativeChatInstallSlot install={install} inCard={setupFailedInCard} />
         </RecoverableRenderErrorBoundary>
       )}
+      <OrchestraAskCard target={pane.target} sessionId={pane.sessionId} />
       {composerShown ? (
         <NativeChatComposer
           ref={composerRef}
@@ -63,7 +67,7 @@ export function NativeChatStructuredDockFooter({
           draftScopeKey={structuredAgentSessionDraftScopeKey(pane.sessionId)}
           targetPtyId={null}
           agent={pane.agent}
-          {...composerStopControls}
+          {...stopControls}
           unavailableHint={install.unavailableHint}
           steerHead={limitHeld ? undefined : steerHead}
           editNewestQueued={editNewestQueued}

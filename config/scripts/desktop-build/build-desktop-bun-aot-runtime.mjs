@@ -166,12 +166,30 @@ const bunBuildConfig = {
   }
 }
 
+/** Windows can hold an exe for a moment after the smoke run ends. */
+function renameWhenReleased(sourcePath, targetPath) {
+  const deadline = Date.now() + 30_000
+  for (;;) {
+    try {
+      renameSync(sourcePath, targetPath)
+      return
+    } catch (error) {
+      const held =
+        process.platform === 'win32' && ['EBUSY', 'EPERM', 'EACCES'].includes(error?.code)
+      if (!held || Date.now() >= deadline) {
+        throw error
+      }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250)
+    }
+  }
+}
+
 function promoteBinary(sourcePath, targetPath) {
   if (sourcePath === targetPath) {
     return
   }
   try {
-    renameSync(sourcePath, targetPath)
+    renameWhenReleased(sourcePath, targetPath)
   } catch (error) {
     if (error && typeof error === 'object' && error.code === 'EXDEV') {
       copyFileSync(sourcePath, targetPath)

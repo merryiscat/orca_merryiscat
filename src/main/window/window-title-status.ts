@@ -14,6 +14,7 @@ import {
   classifyAgentPayloadTitleStatus,
   shouldInvalidateWindowBaseTitles
 } from './window-title-status-coordinator'
+import { appDisplayName } from '#shared/custom/merry-app'
 
 export { WindowTitleStatusCoordinator }
 
@@ -50,7 +51,7 @@ export const clearWindowTitleAgentStatus = (paneKey: string): void =>
 
 const formatFullWindowBaseTitle = (windowKey: string, ownedTitle: string): string =>
   windowKey === MAIN_WINDOW_KEY || !ownedTitle || ownedTitle === windowKey
-    ? 'Orca'
+    ? appDisplayName()
     : translateMain('menu.windowTitleFormat', '{{title}} — Orca', { title: ownedTitle })
 
 export type WindowTitleSource = {

@@ -1,0 +1,11 @@
+{
+  "name": "orca-sync",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test \"src/**/*.test.ts\""
+  },
+  "engines": {
+    "node": ">=24"
+  }
+}
