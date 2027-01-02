@@ -27,7 +27,7 @@
 
 - 넣는 것: JSON `{ "goal", "criteria": [글], "checks": [명령], "tasks": [작업] }`. 넷 다 비울 수 없다. `checks`는 합친 결과에 돌릴 명령이다. `request`(첫 글의 요청 번호)는 안 적어도 된다. 오르카 워크스페이스 안에서 실행한다. 작업의 칸은 다음과 같고, 다른 칸이 있으면 거절한다.
   - 필수: `id`(소문자·숫자·`-`, `-`로 시작할 수 없고 31자까지), `title`, `goal`, `instructions`, `verify`, `scope`(저장소 안 경로 목록, `review`·`judge`만 비워도 됨), `after`(먼저 끝나야 할 작업의 `id` 목록), `guess`(`easy`·`normal`·`hard`)
-  - 선택: `kind`(`work`가 기본, `integrate`·`review`·`judge`), `notes`, `seniorModel`(`sonnet`·`opus`·`fable`·`gpt-6.3-astra`, `work`에는 못 씀. 안 적으면 `review`·`judge`는 `opus`, `integrate`는 등급에 맞는 모델), `repo`, `workspace`, `product`(따로 받아들일 일의 묶음 이름), `tryWith`(같은 일을 시도할 모델 둘 이상, `work`에만 씀), `checks`(그 작업만 볼 때 돌릴 명령), `approved`(`request`의 글에서 그대로 옮긴 허락 문장). `gpt-6.3-astra`는 `tryWith`나 `seniorModel`, 설정의 `models`에 적었을 때만 쓴다. 배정기가 스스로 고르지 않는다.
+  - 선택: `kind`(`work`가 기본, `integrate`·`review`·`judge`), `reviewVerify`(검토자가 할 넓은 확인. 검토자 지시의 확인 방법에 `verify`와 함께 나오고 작업자 지시에는 나오지 않는다. `review`·`judge`에는 못 씀), `notes`, `seniorModel`(`sonnet`·`opus`·`fable`·`gpt-6.3-astra`, `work`에는 못 씀. 안 적으면 `review`·`judge`는 `opus`, `integrate`는 등급에 맞는 모델), `repo`, `workspace`, `product`(따로 받아들일 일의 묶음 이름), `tryWith`(같은 일을 시도할 모델 둘 이상, `work`에만 씀), `checks`(그 작업만 볼 때 돌릴 명령), `approved`(`request`의 글에서 그대로 옮긴 허락 문장). `gpt-6.3-astra`는 `tryWith`나 `seniorModel`, 설정의 `models`에 적었을 때만 쓴다. 배정기가 스스로 고르지 않는다.
 - 나오는 것: `orchestra`(오케스트라 번호), `run`(오르카 Run 번호), `tasks`. 작업마다 `start`(`start`에 넣을 값), `where`(`new-child`는 새로 만들어 지휘자 워크스페이스에 합치는 것, `new-top-level`은 새로 만들어 합치지 않고 따로 PR을 여는 것, `current`는 지휘자 워크스페이스, 또는 적은 `workspace`. 파일을 고치는 `work`와 `integrate`는 혼자 돌아도 새로 만들고, 고치지 않는 `review`와 `judge`만 `current`다. 지휘자의 폴더가 git 저장소가 아니면 새로 만들 수 없어, `repo`도 `tryWith`도 없는 작업은 `start`가 `current`로 띄운다), `after`, `alongside`(동시에 돌 수 있는 작업)가 있다.
 - 끝난 번호: 1 워크스페이스를 찾지 못했거나 Run을 만들지 못함. 2 읽지 못했거나, JSON이 아니거나, 계획에 문제가 있음(한 줄에 하나씩 나온다. 동시에 돌 수 있고 `repo`가 같은(둘 다 안 적은 것 포함) 작업끼리 `scope`가 겹치거나, 비밀 값이 든 것도 문제다). 4 계획을 저장하지 못함.
 
@@ -57,8 +57,8 @@
 ## `orchestra start-review <오케스트라>/<작업> [그 뒤에 정해진 것]` - 작업의 검토를 맡긴다
 
 - 지휘자가 부른다. 작업자가 `submit`을 쓰지 않고 보고했거나 검토자가 멈췄을 때 쓴다. 검토자가 멈춰 작업자가 쉬고 있으면 그 작업자에게 `submit`을 다시 부르라고 알리고(`told`), 그 밖에는 검토자를 직접 띄운다. 직접 띄운 검토자는 지휘자에게 보고한다. 통과하면 검토를 기다리던 작업자에게 알려, 그 작업자가 통과를 보고한다.
-- 검토 작업을 만들어 띄운다. 이름은 `<작업>-review`다(있는 이름이면 번호가 붙는다). 지시는 배정기가 쓴다: 검토받는 작업의 `goal`·`instructions`·`verify`, 계획의 `criteria`, 일하는 동안 오간 답, 볼 워크스페이스와 커밋.
-- 등급이 쉬움이고 `checks`가 있으며 `approved`가 없고 배정의 `review`가 `false`인 작업은 검토자를 띄우지 않는다. 그 작업의 검사와 바뀐 범위를 확인해 판정을 바로 적는다(`by`는 `checks`). 실패하면 검사 출력의 끝부분이 `must` 지적인 `fix`다. 이미 검토자가 있는 작업은 그 검토자가 계속 본다.
+- 검토 작업을 만들어 띄운다. 이름은 `<작업>-review`다(있는 이름이면 번호가 붙는다). 지시는 배정기가 쓴다: 검토받는 작업의 `goal`·`instructions`·`verify`·`reviewVerify`, 계획의 `criteria`, 일하는 동안 오간 답, 볼 워크스페이스와 커밋.
+- 등급이 쉬움이고 `checks`가 있으며 `approved`와 `reviewVerify`가 없고 배정의 `review`가 `false`인 작업은 검토자를 띄우지 않는다. 그 작업의 검사와 바뀐 범위를 확인해 판정을 바로 적는다(`by`는 `checks`). 실패하면 검사 출력의 끝부분이 `must` 지적인 `fix`다. 이미 검토자가 있는 작업은 그 검토자가 계속 본다.
 - 모델은 검토받는 작업이 배정받은 등급의 `models` 값이고(어려움이면 보통 등급의 값), 강도는 쉬움 `low`, 보통 `medium`, 어려움 `high`다. 등급이 없으면 보통이다. 검토자가 실패해 다시 띄울 때도 등급을 올리지 않고 검토받는 작업의 지금 등급을 따른다. 사용 한도는 `start`와 같다. `log`의 `assign` 기록에 `why`가 `tier_of_reviewed`로 남는다.
 - 검토자가 이미 있으면 새로 띄우지 않고 그 검토자에게 앞 지적과 그 뒤에 바뀐 것만 다시 보게 한다. 작업이 실패해 등급이 올랐으면 그 등급의 검토자를 새로 띄우고, 앞 검토자의 판정은 더 받지 않는다. 바뀐 커밋이 없으면 `그 뒤에 정해진 것`을 적어야 한다.
 - 검토자는 `review`를 직접 불러 판정을 적는다. 누가 불렀는지는 오르카의 작업자 목록과, 이 실행을 맡은 지휘자가 누구인지로 안다. 작업자가 불렀으면 그 검토를 맡은 작업자여야 하고, 맡긴 커밋 그대로여야 하며, `by`는 그 검토 작업의 이름이 된다. 판정을 적으면 검토 작업도 끝난다.
@@ -170,7 +170,7 @@
 | `pick <오케스트라>/<시도> <까닭>`                | 같은 일을 한 시도 가운데 하나를 고른다. 견주는 작업이 끝난 뒤 |
 | `merge <오케스트라>`                             | 통과한 자식을 모두 합치고 검사를 돌린다. 일하는 작업은 기다림 |
 | `pr <오케스트라>[/<독립 작업>]`                  | 내 포크에 올려 PR을 연다. 워크스페이스는 지우지 않는다        |
-| `debate`, `debate-next`, `debate-end`            | `fable`과 `opus`의 첫 입장, 반박 2회, 결론                    |
+| `debate`, `debate-next`, `debate-end`            | `opus`와 `sonnet`의 첫 입장, 반박 2회, 결론                   |
 | `tidy <오케스트라>`                              | `done`이 남긴 것을 치운다. 작업자가 끝나거나 PR이 병합된 뒤에 |
 | `stop`, `resume <오케스트라>`                    | 도는 작업자를 멈추고 새 시작을 막는다. 다시 푼다              |
 | `handover <오케스트라> [opus 또는 fable]`        | 새 채팅의 지휘자가 기록을 읽고 이어받는다. 위의 `handover`    |

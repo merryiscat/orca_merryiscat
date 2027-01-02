@@ -13,6 +13,8 @@ export type PlanTask = {
   instructions: string
   scope: string[]
   verify: string
+  /** Broad checking left to the reviewer; the worker is not shown it. */
+  reviewVerify?: string
   /** Commands run on the result itself before it may pass a review. */
   checks?: string[]
   after: string[]

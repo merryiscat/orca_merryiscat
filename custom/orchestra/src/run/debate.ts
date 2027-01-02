@@ -55,7 +55,7 @@ export async function startDebate(orchestra: Orchestra, input: Fields): Promise<
     sides: []
   })
   const sides: DebateSide[] = []
-  for (const model of ['fable', 'opus'] as const) {
+  for (const model of ['opus', 'sonnet'] as const) {
     const [first] = sides
     const task = `${debate.id}-${sides.length + 1}`
     const started = await launchWorker({
