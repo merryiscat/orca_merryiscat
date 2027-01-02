@@ -11,6 +11,7 @@ const TASK_FIELDS = new Set([
   'instructions',
   'scope',
   'verify',
+  'reviewVerify',
   'after',
   'guess',
   'notes',
@@ -69,6 +70,9 @@ function readTask(value: unknown, position: number, problems: string[]): PlanTas
   if (raw.seniorModel !== undefined && (!seniorModel || kind === 'work')) {
     problem(`seniorModel is only for integrate, review and judge: ${MODELS.join(', ')}`)
   }
+  if (raw.reviewVerify !== undefined && (kind === 'review' || kind === 'judge')) {
+    problem('reviewVerify is only for work and integrate: nobody reviews the others')
+  }
   const entries = list('scope')
   // Reviews and judgements change nothing, so only they may leave the scope empty.
   if (entries.length === 0 && (kind === 'work' || kind === 'integrate')) {
@@ -89,6 +93,7 @@ function readTask(value: unknown, position: number, problems: string[]): PlanTas
     instructions: text('instructions'),
     scope,
     verify: text('verify'),
+    reviewVerify: optional('reviewVerify'),
     after: list('after'),
     guess: guess ?? 'normal',
     notes: optional('notes'),

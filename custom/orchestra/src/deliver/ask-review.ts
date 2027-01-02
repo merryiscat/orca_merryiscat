@@ -26,6 +26,7 @@ import {
   decidedText,
   finalReviewAgain,
   finalReviewOf,
+  reviewerChecks,
   taskReview,
   taskReviewAgain,
   type Place
@@ -257,7 +258,8 @@ export async function handIn(
   }
   const tier = tierOf(records, task.id)
   const mustReview = lastOf(records, task.id, 'assign')?.rule.review === true
-  const isCheckable = tier === 'easy' && task.checks?.length && !task.approved && !mustReview
+  const needsReviewer = mustReview || task.approved || task.reviewVerify
+  const isCheckable = tier === 'easy' && task.checks?.length && !needsReviewer
   // A reviewer that has begun on it also sees its findings through.
   if (isCheckable && reviewersOf(orchestra.plan, { task: task.id }).length === 0) {
     if (by !== null) {
@@ -276,7 +278,7 @@ export async function handIn(
     name: `${task.id}-review`,
     title: `검토: ${task.title}`,
     goal: `${task.title}의 결과를 완료 기준에 대조해 판정한다`,
-    verify: task.verify,
+    verify: reviewerChecks(task),
     tier,
     commit: place.commit,
     first: (seen) => taskReview(orchestra, task, place, note, seen),

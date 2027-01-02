@@ -109,6 +109,11 @@ function seenText({ path, commit }: Place, seen: Seen | null): string {
   return `다른 검토자가 먼저 보고 아래를 지적했다.${since} 이 지적이 고쳐졌는지와 그 뒤에 바뀐 것에서 새로 생긴 결함만 본다. 그 밖의 결함은 지적으로 적지 않는다.\n${bullets(seen.findings)}`
 }
 
+/** What the reviewer of a task checks: what its worker did, and the broad checking left for it. */
+export function reviewerChecks({ verify, reviewVerify }: PlanTask): string {
+  return join(verify, reviewVerify ?? '')
+}
+
 export function taskReview(
   orchestra: { id: string; plan: Plan },
   task: PlanTask,
@@ -150,7 +155,7 @@ export function taskReviewAgain(
       earlier,
       join(decidedText(orchestra.id, [task.id], earlier.at), note ?? '')
     ),
-    section('확인 방법', task.verify),
+    section('확인 방법', reviewerChecks(task)),
     section('판정', verdictText('review', `${orchestra.id}/${task.id}`))
   )
 }
