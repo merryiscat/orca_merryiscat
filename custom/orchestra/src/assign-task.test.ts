@@ -89,12 +89,22 @@ test('a secret in the summary sends nothing', async () => {
   assert.equal(decision.rule.model, 'opus')
 })
 
-test('integration, review and judging skip Jev and run senior at high', async () => {
-  for (const kind of ['integrate', 'review', 'judge'] as const) {
+test('review and judging skip Jev and run senior at high', async () => {
+  for (const kind of ['review', 'judge'] as const) {
     const { decision, bodies } = await against(json(reply), { ...request, kind })
     assert.equal(bodies.length, 0)
-    assert.equal(`${decision.rule.model} ${decision.rule.effort}`, 'fable high')
+    assert.equal(`${decision.rule.model} ${decision.rule.effort}`, 'opus high')
+    assert.equal(decision.rule.tier, null)
   }
+})
+
+test('integration is graded like other work, on the model the plan named if any', async () => {
+  const input = { ...request, kind: 'integrate' } as const
+  const { decision, bodies } = await against(json(reply), input)
+  assert.equal(bodies.length, 1)
+  assert.equal(`${decision.rule.tier} ${decision.rule.model}`, 'easy sonnet')
+  const named = await against(json(reply), { ...input, seniorModel: 'fable' })
+  assert.equal(`${named.decision.rule.tier} ${named.decision.rule.model}`, 'easy fable')
 })
 
 test('a key is only paired with the host that issued it', () => {

@@ -32,8 +32,9 @@ export type Assignment = {
   agent: 'claude' | 'codex'
   model: Model
   effort: Effort
-  /** null for work that is never graded (integration, judging, a review the plan wrote). */
+  /** null for work that is never graded (judging, a review the plan wrote). */
   tier: Tier | null
+  /** A reviewer has to look, even at easy work its own checks would settle. */
   review: boolean
   why: string[]
 }
@@ -46,8 +47,10 @@ const EFFORT_WITHOUT_JUDGEMENT: Record<Tier, Effort> = {
   hard: 'high'
 }
 
-/** Below these the lowest / middle option is not trusted; the highest option needs no threshold. */
+/** Below these the lowest / middle option is not trusted. */
 const TRUSTED_FROM = [0.85, 0.6] as const
+/** Below this hard work stays on the normal tier: its model is the scarce one. */
+const HARD_FROM = 0.7
 const SIGNAL_CLEAR = 0.3
 const SIGNAL_HIT = 0.7
 
@@ -88,24 +91,33 @@ export function assignFromJudgement(
   let raiseEffort = false
   const between = (value: number): boolean => value > SIGNAL_CLEAR && value < SIGNAL_HIT
 
-  for (const [name, value] of [
-    ['needs_investigation', judgement.needsInvestigation],
-    ['irreversible', judgement.irreversible]
-  ] as const) {
-    if (value >= SIGNAL_HIT) {
-      tier = 'hard'
-      why.push(name)
-    } else if (between(value)) {
+  if (judgement.needsInvestigation >= SIGNAL_HIT) {
+    tier = 'hard'
+    why.push('needs_investigation')
+  } else {
+    if (tier === 'hard' && judgement.difficulty[2] < HARD_FROM) {
+      tier = 'normal'
       raiseEffort = true
-      why.push(`${name}_unsure`)
+      why.push('hard_unsure')
+    }
+    if (between(judgement.needsInvestigation)) {
+      raiseEffort = true
+      why.push('needs_investigation_unsure')
     }
   }
 
-  const review = judgement.verifiable <= SIGNAL_CLEAR
-  if (review || between(judgement.verifiable)) {
+  const irreversible = judgement.irreversible >= SIGNAL_HIT
+  if (irreversible || between(judgement.irreversible)) {
     raiseEffort = true
-    why.push(review ? 'not_verifiable' : 'verifiable_unsure')
+    why.push(irreversible ? 'irreversible' : 'irreversible_unsure')
   }
+
+  const notVerifiable = judgement.verifiable <= SIGNAL_CLEAR
+  if (notVerifiable || between(judgement.verifiable)) {
+    raiseEffort = true
+    why.push(notVerifiable ? 'not_verifiable' : 'verifiable_unsure')
+  }
+  const review = irreversible || notVerifiable
 
   // One step however many signals fire: they overlap, and stacking would put easy work on max.
   const step = effort.index + (raiseEffort ? 1 : 0)
@@ -125,12 +137,18 @@ export function assignFromGuess(guess: Tier, models: TierModels = DEFAULT_MODELS
   }
 }
 
-/** A review is as hard as the work it looks at. */
+/** A review is as hard as the work it looks at, but never takes the model kept for hard work. */
 export function assignReview(tier: Tier, models: TierModels = DEFAULT_MODELS): Assignment {
-  return { ...assignFromGuess(tier, models), why: ['tier_of_reviewed'] }
+  const model = models[tier === 'hard' ? 'normal' : tier]
+  return {
+    ...assignFromGuess(tier, models),
+    agent: agentFor(model),
+    model,
+    why: ['tier_of_reviewed']
+  }
 }
 
-export function assignSenior(model: Model = 'fable'): Assignment {
+export function assignSenior(model: Model = 'opus'): Assignment {
   return {
     agent: agentFor(model),
     model,

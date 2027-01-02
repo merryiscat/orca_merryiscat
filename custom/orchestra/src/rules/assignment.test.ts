@@ -27,7 +27,9 @@ test('an answer below its threshold moves to the higher of the top two', () => {
   assert.equal(pick({ difficulty: [0.84, 0.16, 0] }), 'opus low')
   assert.equal(pick({ difficulty: [0.85, 0.15, 0] }), 'sonnet low')
   assert.equal(pick({ difficulty: [0.86, 0.14, 0] }), 'sonnet low')
-  assert.equal(pick({ difficulty: [0, 0.59, 0.41] }), 'fable low')
+  assert.equal(pick({ difficulty: [0, 0.59, 0.41] }), 'opus medium')
+  assert.equal(pick({ difficulty: [0, 0.31, 0.69] }), 'opus medium')
+  assert.equal(pick({ difficulty: [0, 0.3, 0.7] }), 'fable low')
   assert.equal(pick({ difficulty: [0, 0.6, 0.4] }), 'opus low')
   assert.equal(pick({ difficulty: [0, 0.61, 0.39] }), 'opus low')
   assert.equal(pick({ difficulty: [0.41, 0.59, 0] }), 'opus low')
@@ -38,14 +40,26 @@ test('an answer below its threshold moves to the higher of the top two', () => {
 })
 
 test('risk signals at, between and beyond 0.3 and 0.7', () => {
-  for (const name of ['needsInvestigation', 'irreversible'] as const) {
+  for (const [name, hit] of [
+    ['needsInvestigation', 'fable low'],
+    ['irreversible', 'sonnet medium review']
+  ] as const) {
     assert.equal(pick({ [name]: 0.29 }), 'sonnet low')
     assert.equal(pick({ [name]: 0.3 }), 'sonnet low')
     assert.equal(pick({ [name]: 0.31 }), 'sonnet medium')
     assert.equal(pick({ [name]: 0.69 }), 'sonnet medium')
-    assert.equal(pick({ [name]: 0.7 }), 'fable low')
-    assert.equal(pick({ [name]: 0.71 }), 'fable low')
+    assert.equal(pick({ [name]: 0.7 }), hit)
+    assert.equal(pick({ [name]: 0.71 }), hit)
   }
+  // One step up however many fire, and doubt about hard work ends once it needs investigation.
+  const doubtful = { difficulty: [0, 0.4, 0.6], irreversible: 0.9, verifiable: 0.5 } as const
+  assert.equal(pick(doubtful), 'opus medium review')
+  assert.deepEqual(assignFromJudgement({ ...calm, ...doubtful }).why, [
+    'hard_unsure',
+    'irreversible',
+    'verifiable_unsure'
+  ])
+  assert.equal(pick({ difficulty: [0, 0.4, 0.6], needsInvestigation: 0.7 }), 'fable low')
   assert.equal(pick({ verifiable: 0.29 }), 'sonnet medium review')
   assert.equal(pick({ verifiable: 0.3 }), 'sonnet medium review')
   assert.equal(pick({ verifiable: 0.31 }), 'sonnet medium')
