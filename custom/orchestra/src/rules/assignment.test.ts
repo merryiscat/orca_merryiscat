@@ -42,7 +42,7 @@ test('an answer below its threshold moves to the higher of the top two', () => {
 test('risk signals at, between and beyond 0.3 and 0.7', () => {
   for (const [name, hit] of [
     ['needsInvestigation', 'fable low'],
-    ['irreversible', 'sonnet medium review']
+    ['irreversible', 'opus medium review']
   ] as const) {
     assert.equal(pick({ [name]: 0.29 }), 'sonnet low')
     assert.equal(pick({ [name]: 0.3 }), 'sonnet low')
@@ -60,6 +60,7 @@ test('risk signals at, between and beyond 0.3 and 0.7', () => {
     'verifiable_unsure'
   ])
   assert.equal(pick({ difficulty: [0, 0.4, 0.6], needsInvestigation: 0.7 }), 'fable low')
+  assert.equal(pick({ difficulty: [0, 1, 0], irreversible: 0.7 }), 'opus medium review')
   assert.equal(pick({ verifiable: 0.29 }), 'sonnet medium review')
   assert.equal(pick({ verifiable: 0.3 }), 'sonnet medium review')
   assert.equal(pick({ verifiable: 0.31 }), 'sonnet medium')

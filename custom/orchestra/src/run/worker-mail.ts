@@ -42,6 +42,23 @@ export async function readMail(run: string): Promise<Mail[]> {
     }))
 }
 
+/** Questions whose worker still waits for the answer: Orca has not told it to decide alone. */
+export async function heldQuestions(run: string): Promise<string[]> {
+  const { messages } = await orca([
+    'orchestration',
+    'inbox',
+    '--run',
+    run,
+    '--pending-questions',
+    '--limit',
+    '500'
+  ])
+  return (Array.isArray(messages) ? messages : [])
+    .filter(isRecord)
+    .filter(({ askerTold }) => !askerTold)
+    .map(({ id }) => text(id))
+}
+
 export async function findQuestion(run: string, id: string): Promise<Mail & { dispatch: string }> {
   const mail = (await readMail(run)).find((item) => item.id === id && item.type === 'question')
   if (!mail?.dispatch) {
@@ -105,7 +122,8 @@ export async function tellConductor(run: string, subject: string, body: string):
   )
 }
 
-const WAITING = {
+/** The server lets exactly these through to a waiting worker without a judgement. */
+export const WAITING = {
   person: ['사용자에게 묻는 중', '사용자에게 묻고 있다. 답이 오면 전한다. 그때까지 기다린다.'],
   second: ['답을 정하는 중', '답을 정하고 있다. 정해지면 전한다. 그때까지 기다린다.']
 } as const

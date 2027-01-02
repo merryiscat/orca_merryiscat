@@ -16,7 +16,8 @@ export async function openConductor(
   request: string,
   model?: 'fable' | 'opus'
 ): Promise<OrcaResult> {
-  const id = saveRequest(workspace, request)
+  const chosen = model ?? (await openModel())
+  const id = saveRequest(workspace, request, chosen)
   const prompt = [
     `너는 이 요청의 지휘자다. 먼저 ${resolve(ROOT, 'skills/conductor/SKILL.md')} 를 읽고 그대로 따른다.`,
     `배정기 명령은 ${resolve(ROOT, 'orchestra/bin/orchestra')} 이다.`,
@@ -28,7 +29,7 @@ export async function openConductor(
     '--agent',
     'claude',
     '--model',
-    model ?? (await openModel()),
+    chosen,
     '--effort',
     'high',
     '--surface',

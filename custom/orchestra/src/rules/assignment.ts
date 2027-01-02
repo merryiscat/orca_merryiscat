@@ -111,6 +111,10 @@ export function assignFromJudgement(
     raiseEffort = true
     why.push(irreversible ? 'irreversible' : 'irreversible_unsure')
   }
+  // A review cannot undo a deletion or a deploy, so the lowest model never does one.
+  if (irreversible && tier === 'easy') {
+    tier = 'normal'
+  }
 
   const notVerifiable = judgement.verifiable <= SIGNAL_CLEAR
   if (notVerifiable || between(judgement.verifiable)) {
