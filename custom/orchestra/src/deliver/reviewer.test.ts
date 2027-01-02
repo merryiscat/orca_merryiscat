@@ -163,7 +163,7 @@ test('only the reviewer asked for it can judge a task, once, and the commit it w
     commit(name, 'one')
     await startReview(now(), task(name), null)
   }
-  assert.deepEqual([ruleOf('a-review'), ruleOf('b-review')], ['sonnet low', 'opus high'])
+  assert.deepEqual([ruleOf('a-review'), ruleOf('b-review')], ['sonnet low', 'opus medium'])
   await assert.rejects(judge('a', 'a', verdict('pass')), RefusedError)
   await assert.rejects(judge('a', 'b-review', verdict('pass')), RefusedError)
   commit('a', 'two')

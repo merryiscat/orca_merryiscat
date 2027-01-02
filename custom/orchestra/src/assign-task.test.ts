@@ -3,6 +3,7 @@ import { createServer, type RequestListener } from 'node:http'
 import { test } from 'node:test'
 import { assignTask, type AssignDecision, type AssignRequest } from './assign-task.ts'
 import { resolveEndpoint } from './judge/jev-settings.ts'
+import { raiseAssignment } from './rules/assignment.ts'
 
 const KEY = 'fake-key-for-tests'
 const request: AssignRequest = { kind: 'work', summary: { goal: '문구를 고친다' }, guess: 'normal' }
@@ -74,6 +75,19 @@ test('every kind of failure falls back to the guess and never reads as "no"', as
     assert.equal('irreversible' in decision.judge, false)
     assert.doesNotMatch(JSON.stringify(decision), new RegExp(KEY))
   }
+})
+
+test('without a judgement work guessed hard starts on Opus and reaches Fable only by failing', async () => {
+  const settings = { ok: false, reason: 'settings', detail: '' } as const
+  for (const kind of ['work', 'integrate'] as const) {
+    const { rule } = await assignTask({ ...request, kind, guess: 'hard' }, settings)
+    assert.equal(`${rule.tier} ${rule.model} ${rule.effort}`, 'normal opus high')
+    const raised = raiseAssignment(rule)
+    assert.equal(`${raised.tier} ${raised.model} ${raised.effort}`, 'hard fable high')
+  }
+  const review = { ...request, kind: 'review', guess: 'hard', followsGuess: true } as const
+  const { rule } = await assignTask(review, settings)
+  assert.equal(`${rule.tier} ${rule.model} ${rule.effort}`, 'hard opus high')
 })
 
 test('another model version in the reply is visible in the decision', async () => {
