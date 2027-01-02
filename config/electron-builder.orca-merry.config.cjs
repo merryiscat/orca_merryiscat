@@ -12,6 +12,24 @@ const replaceAll = (text, from, to, file) => {
   return text.replaceAll(from, to)
 }
 
+// The stock removal tries each file once, and Windows can still hold the exe just after the app is stopped.
+const DELETE_APP_EXE = `!macro MERRY_DELETE_APP_EXE
+  \${ifNot} \${isUpdated}
+    Push $0
+    \${For} $0 1 120
+      Delete "$INSTDIR\\\${APP_EXECUTABLE_FILENAME}"
+      \${ifNot} \${FileExists} "$INSTDIR\\\${APP_EXECUTABLE_FILENAME}"
+        \${ExitFor}
+      \${endIf}
+      Sleep 250
+    \${Next}
+    ClearErrors
+    Pop $0
+  \${endIf}
+!macroend
+
+`
+
 // The original's installer script names folders, processes and registry keys that a second app must not touch.
 function writeInstallerHooks() {
   const sourceDir = join(__dirname, 'nsis')
@@ -42,6 +60,18 @@ function writeInstallerHooks() {
         text,
         '!macro customInstall\n',
         `!macro customInstall\n  WriteRegStr SHELL_CONTEXT "\${UNINSTALL_REGISTRY_KEY}" "DisplayVersion" "${version}"\n`,
+        file
+      )
+      text = replaceAll(
+        text,
+        '!macro customUnInstall\n',
+        `${DELETE_APP_EXE}!macro customUnInstall\n`,
+        file
+      )
+      text = replaceAll(
+        text,
+        '  !insertmacro ORCA_DELETE_APP_DATA\n',
+        '  !insertmacro ORCA_DELETE_APP_DATA\n  !insertmacro MERRY_DELETE_APP_EXE\n',
         file
       )
     }

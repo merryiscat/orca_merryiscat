@@ -53,6 +53,10 @@ $uninstaller = (Get-ChildItem $merryDir -Filter 'Uninstall*.exe').FullName
 Start-Process $uninstaller -ArgumentList '/S' -Wait
 for ($i = 0; $i -lt 60 -and (Test-Path "$merryDir\orca-merry.exe"); $i++) { Start-Sleep 2 }
 Check 'orca-merry is removed' (-not (Test-Path "$merryDir\orca-merry.exe"))
+if (Test-Path $merryDir) {
+  Get-ChildItem $merryDir -Recurse -File | Select-Object -First 40 -ExpandProperty FullName | Write-Host
+  Get-Process | Where-Object { $_.Path -like "$merryDir\*" } | ForEach-Object { Write-Host "     $($_.Id) $($_.Path)" }
+}
 Check 'the original stays installed after the removal' (Test-Path "$originalDir\Orca.exe")
 Check 'the original keeps running during the removal' (Running $originalDir)
 
