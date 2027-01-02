@@ -1,4 +1,4 @@
-import { BadInputError, NotNowError } from '../errors.ts'
+import { NotNowError } from '../errors.ts'
 import {
   appendDecision,
   currentDispatch,
@@ -19,8 +19,9 @@ import {
 import { headCommit } from '../run/git.ts'
 import { COMMAND } from '../run/worker-brief.ts'
 import { sendToWorker } from '../run/worker-mail.ts'
-import { finalsNow, MAIN_UNIT, unitTasks } from './final-review.ts'
+import { finalsNow } from './final-review.ts'
 import { CHECKS, isFixedTooOften, isMadeReviewer, reviewersOf, type Findings } from './reviewer.ts'
+import { findingsByTask, MAIN_UNIT } from './unit-tasks.ts'
 
 /** Also what a worker reads that was started before it could hand work in itself. */
 function findingsText(reference: string, { must, later }: Findings): string {
@@ -98,30 +99,6 @@ export function heldError(orchestra: string, task: string): NotNowError {
   return new NotNowError(
     `${task} was sent back too often, so this is not sent: you decide. Read only what is in dispute, then run review ${reference} yourself with pass (what is left as later) or fix (sent once more), or start it again after result ${reference} failed "<reason>"`
   )
-}
-
-/** Findings of a final review by the task that has to act on them, named in front of each. */
-export function findingsByTask(
-  orchestra: Orchestra,
-  unit: string,
-  findings: readonly string[]
-): Map<string, string[]> {
-  const ids = unitTasks(orchestra, unit).map(({ id }) => id)
-  const [only] = ids
-  if (only && ids.length === 1) {
-    return new Map([[only, [...findings]]])
-  }
-  const byTask = new Map<string, string[]>()
-  for (const finding of findings) {
-    const [, id = '', text = ''] = /^([a-z0-9-]+):\s*(\S.*)$/s.exec(finding) ?? []
-    if (!ids.includes(id)) {
-      throw new BadInputError(
-        `each finding begins with the task that has to act on it, as "<id>: ...", one of ${ids.join(', ')}: ${finding.slice(0, 80)}`
-      )
-    }
-    byTask.set(id, [...(byTask.get(id) ?? []), text])
-  }
-  return byTask
 }
 
 /** Turns a final review's findings into a review of each task that must act on them, once. */

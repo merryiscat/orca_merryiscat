@@ -1,7 +1,7 @@
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import {
-  sealStructuredSessionChildAsync,
+  sealStructuredSessionChild,
   STRUCTURED_CHILD_ENV_TO_DELETE
 } from '../../agent-session/environment/structured-session-child-env'
 import { requireCustomRoot } from '../custom-root'
@@ -26,7 +26,7 @@ export async function runDispatcher(
   args: readonly string[],
   input = ''
 ): Promise<unknown> {
-  const { env } = await sealStructuredSessionChildAsync({
+  const { env } = sealStructuredSessionChild({
     sessionId: conductor,
     spawnToken: '',
     env: inheritedEnv(),

@@ -1,8 +1,8 @@
 import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
-import { PROJECT_FIRST_PARTS } from '@/custom/workspace-card/project-first-parts'
 import { CARD_ACTIVITY_PARTS } from './card-activity-parts'
 import { CARD_IDENTITY_PARTS } from './card-identity-parts'
 import { CARD_PRIMITIVES } from './card-primitives'
+import { PROJECT_FIRST_PARTS } from './project-first-parts'
 import type { CardElementRegistry } from './card-template-compiler'
 
 /** Every element a card template can name: layout and text primitives plus Orca's own parts. */

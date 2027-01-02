@@ -21,7 +21,7 @@ import { findOrchestra, saveOrchestra, type Orchestra } from '../records/orchest
 import { finishOrchestra } from '../run/finish-orchestra.ts'
 import { dropTask, recordResult, startTask } from '../run/start-task.ts'
 import { tidyOrchestra } from '../run/tidy-workers.ts'
-import { finalReview, MAIN_UNIT } from './final-review.ts'
+import { finalReview } from './final-review.ts'
 import { mergeChildren } from './merge-children.ts'
 import { openPullRequest } from './open-pull-request.ts'
 import { reviewTask } from './review-task.ts'
@@ -269,8 +269,8 @@ async function bothApproved(): Promise<void> {
 async function bothFinals(): Promise<void> {
   await startTask(orchestra, task('look'))
   recordResult(orchestra, 'look', 'succeeded', null)
-  await finalReview(orchestra, MAIN_UNIT, final('conductor'))
-  await finalReview(orchestra, MAIN_UNIT, final('look'))
+  await finalReview(orchestra, 'main', final('conductor'))
+  await finalReview(orchestra, 'main', final('look'))
 }
 
 test('from two children to one pull request in my own repository', async () => {
@@ -285,10 +285,10 @@ test('from two children to one pull request in my own repository', async () => {
   await mergeChildren(orchestra)
   assert.ok(existsSync(join(workspace, 'x')) && existsSync(join(workspace, '안내.md')))
 
-  await assert.rejects(openPullRequest(orchestra, MAIN_UNIT, words), RefusedError)
+  await assert.rejects(openPullRequest(orchestra, 'main', words), RefusedError)
   await bothFinals()
   const paths = [child('a'), child('b')]
-  await openPullRequest(orchestra, MAIN_UNIT, words)
+  await openPullRequest(orchestra, 'main', words)
   const create = called('gh').find((args) => args[2] === 'create')
   assert.equal(create?.[create.indexOf('--repo') + 1], 'me/app')
   assert.equal(create?.[create.indexOf('--base') + 1], 'trunk')
@@ -315,8 +315,8 @@ test('a result whose checks fail is neither passed nor pushed, and keeps its wor
   commit(child('b'), 'y', 'b again')
   commit(workspace, 'broken', '')
   await assert.rejects(mergeChildren(orchestra), WorkFailedError)
-  await assert.rejects(finalReview(orchestra, MAIN_UNIT, final('conductor')), NotNowError)
-  await assert.rejects(openPullRequest(orchestra, MAIN_UNIT, words), NotNowError)
+  await assert.rejects(finalReview(orchestra, 'main', final('conductor')), NotNowError)
+  await assert.rejects(openPullRequest(orchestra, 'main', words), NotNowError)
   assert.equal(called('gh').length, 0)
   assert.equal(git(mine, 'branch', '--list', 'topic'), '')
   assert.ok(existsSync(child('a')))
@@ -327,7 +327,7 @@ test('approval covers one commit: anything after it needs checks and reviews aga
   await mergeChildren(orchestra)
   await bothFinals()
   commit(workspace, 'late', '')
-  await assert.rejects(openPullRequest(orchestra, MAIN_UNIT, words), RefusedError)
+  await assert.rejects(openPullRequest(orchestra, 'main', words), RefusedError)
   assert.equal(called('gh').length, 0)
 })
 
@@ -337,11 +337,11 @@ test('nothing is sent to the original repository or to a base branch', async () 
   await bothFinals()
   git(workspace, 'remote', 'add', 'upstream', theirs)
   git(workspace, 'remote', 'set-url', '--push', 'origin', theirs)
-  await assert.rejects(openPullRequest(orchestra, MAIN_UNIT, words), /them\/app is the original/)
+  await assert.rejects(openPullRequest(orchestra, 'main', words), /them\/app is the original/)
   git(workspace, 'remote', 'set-url', '--push', 'origin', mine)
   git(workspace, 'branch', '-m', 'trunk', 'old')
   git(workspace, 'branch', '-m', 'topic', 'trunk')
-  await assert.rejects(openPullRequest(orchestra, MAIN_UNIT, words), /not pushed straight/)
+  await assert.rejects(openPullRequest(orchestra, 'main', words), /not pushed straight/)
   assert.equal(git(theirs, 'branch', '--list'), '')
   assert.equal(called('gh').filter((args) => args[1] === 'pr').length, 0)
 })

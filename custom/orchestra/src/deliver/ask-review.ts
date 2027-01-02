@@ -21,14 +21,7 @@ import { git, headCommit, isClean } from '../run/git.ts'
 import { startTask } from '../run/start-task.ts'
 import { COMMAND } from '../run/worker-brief.ts'
 import { sendToWorker, workerOutcome } from '../run/worker-mail.ts'
-import {
-  isChecked,
-  MAIN_UNIT,
-  passWithOnlyTask,
-  requireFinished,
-  unitTasks,
-  unitWorkspace
-} from './final-review.ts'
+import { isChecked, passWithOnlyTask, requireFinished, unitWorkspace } from './final-review.ts'
 import {
   decidedText,
   finalReviewAgain,
@@ -40,6 +33,7 @@ import {
 import { judgeByChecks, reviewByChecks, type Recorded } from './review-task.ts'
 import { reviewersOf } from './reviewer.ts'
 import { heldError, isHeld, unsentFindings } from './send-findings.ts'
+import { MAIN_UNIT, unitTasks } from './unit-tasks.ts'
 
 type Records = readonly DecisionRecord[]
 

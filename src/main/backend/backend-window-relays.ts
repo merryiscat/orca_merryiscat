@@ -1,3 +1,4 @@
+import { onSpeechWindowFocus } from '../speech/speech-model-warmup'
 import { resumeSyntheticTitleSpinnerTimer } from '../startup/main-window/synthetic-title-runtime'
 import { EventEmitter } from 'node:events'
 import type { BackendRuntimeCoreIpcHostParams } from '#shared/backend/backend-runtime-contract'
@@ -33,6 +34,7 @@ import type {
 } from '../window/runtime-notifier/runtime-notifier-targets'
 import { setWorkspaceOwnerWindowResolver } from '../window/workspace-window-owner'
 import type { BackendCoreIpcHost } from './backend-core-ipc-host'
+import { createStarNagWindows } from './backend-star-nag-windows'
 import type { BackendDesktopWindowSurface } from './backend-terminal-ipc-host'
 
 type WindowEntry = {
@@ -88,6 +90,9 @@ function createWindowDirectory(
   }
   const upsertRow = (row: BackendWindowTableRow): void => {
     const existing = byKey.get(row.windowKey)
+    if (row.focused && !existing?.row.focused) {
+      onSpeechWindowFocus()
+    }
     if (
       existing &&
       existing.row.windowId === row.windowId &&
@@ -239,6 +244,8 @@ function createWindowDirectory(
   }
 }
 
+export type BackendWindowDirectory = ReturnType<typeof createWindowDirectory>
+
 /** Wires backend runtime notifier, desktop window surface, and reveal/sleeping-mail relays. */
 export function installBackendWindowRelays(deps: {
   readonly runtime: OrcaRuntimeService
@@ -304,6 +311,9 @@ export function installBackendWindowRelays(deps: {
       }
       deps.syncLimitsWindows?.(dir.byKey.get(MAIN_WINDOW_KEY)?.window ?? null, dir.byKey.size > 0)
       syncSleepingMail()
+      if (!awaitingRestore) {
+        reminder.sync()
+      }
       resumeSyntheticTitleSpinnerTimer()
     }
   }
@@ -336,6 +346,8 @@ export function installBackendWindowRelays(deps: {
       }
     }
   }
+
+  const reminder = createStarNagWindows(dir, windowsPort)
 
   setWindowSurface({
     isWindowVisible(key) {
@@ -406,6 +418,8 @@ export function installBackendWindowRelays(deps: {
   registrar.on('window:visibility', onVisibility)
 
   return {
+    starNagWindows: reminder.windows,
+    afterFirstWindow: reminder.afterFirstWindow,
     ensureRow: dir.ensureRow,
     onWindowLifecycle: dir.onLifecycle,
     onRestoreFinished(): void {

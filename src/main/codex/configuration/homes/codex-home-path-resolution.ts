@@ -8,6 +8,18 @@ import {
 import { name as merryAppName } from '../../../../shared/custom/merry-app.json'
 
 export const CODEX_GLOBAL_INSTRUCTIONS_ENTRY = 'AGENTS.md'
+export const CODEX_GLOBAL_INSTRUCTIONS_OVERRIDE_ENTRY = 'AGENTS.override.md'
+export const CODEX_GLOBAL_INSTRUCTIONS_ENTRIES = [
+  CODEX_GLOBAL_INSTRUCTIONS_ENTRY,
+  CODEX_GLOBAL_INSTRUCTIONS_OVERRIDE_ENTRY
+] as const
+
+export function isCodexGlobalInstructionsEntry(entryName: string): boolean {
+  return (
+    entryName === CODEX_GLOBAL_INSTRUCTIONS_ENTRY ||
+    entryName === CODEX_GLOBAL_INSTRUCTIONS_OVERRIDE_ENTRY
+  )
+}
 
 // The Codex app installs these under ~/.codex; Codex rejects them from any other home.
 export const CODEX_BUNDLED_MARKETPLACES_ENTRY = join('.tmp', 'bundled-marketplaces')
