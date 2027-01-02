@@ -113,7 +113,7 @@ export type UiViewHistory =
   | 'mobile'
   | 'omapi'
 
-export type DiffNotesSendMenuOpenRequest = {
+type DiffNotesSendMenuOpenRequest = {
   worktreeId: string
   fileId: string
   tabId: string

@@ -3,16 +3,19 @@ import { useCallback, useMemo, useState } from 'react'
 import { Alert } from 'react-native'
 import { ActionSheetModal, type ActionSheetAction } from '../components/sheets/ActionSheetModal'
 import { useTransientToast } from '../components/feedback/TransientToast'
+import { isOpeningUnasked } from '../navigation/open-beside'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useClipboardWriter } from '../platform/clipboard/clipboard'
 import { useOpenMobileSession } from '../session/use-open-mobile-session'
 import type { MobileHomeData } from '../home/use-mobile-home-data'
 import { threadMenuActions } from './threads/thread-row-actions'
+import { markdownPreviewLine } from '../components/markdown/parsing/markdown-preview-line'
 import { rowThreadSubject } from './threads/thread-subject'
 import { useReopenThread } from './threads/use-reopen-thread'
 import { useThreadActions } from './threads/use-thread-actions'
 import type { AgentActivityChange, AgentListRow } from './agent-list-rows'
 import type { AgentListRowHandlers } from './MobileAgentListRows'
+import { failToast } from '../components/feedback/fail-toast'
 
 /**
  * Tap opens the agent's tab and marks it read; long-press offers it, its workspace, its title and
@@ -48,7 +51,17 @@ export function useAgentListRowActions(
       }),
     [openMobileSession]
   )
-  const reopen = useReopenThread(clients, focused, showToast)
+  const { takeOutOfDone } = threads
+  const opened = useCallback(
+    (row: AgentListRow) => {
+      const subject = rowThreadSubject(row)
+      if (subject) {
+        takeOutOfDone(subject)
+      }
+    },
+    [takeOutOfDone]
+  )
+  const reopen = useReopenThread(clients, focused, showToast, opened)
   const change = useCallback(
     (rows: readonly AgentListRow[], next: AgentActivityChange) => {
       if (rows.length === 0) {
@@ -60,7 +73,8 @@ export function useAgentListRowActions(
           return
         }
         const desktop = hosts.find((host) => host.id === failure.hostId)?.name
-        showToast(
+        failToast(
+          showToast,
           failure.needsDesktopWindow && desktop
             ? t('agents.activity.needsWindow', 'Couldn’t update. Open Orca on {{desktop}}.', {
                 desktop
@@ -79,9 +93,10 @@ export function useAgentListRowActions(
           return
         }
         // Like desktop opening a pane; a refusal here isn't worth interrupting the open.
-        if (row.unread || row.thread?.state === 'woke') {
+        if (!isOpeningUnasked() && (row.unread || row.thread?.state === 'woke')) {
           void applyActivity([row], { unread: false })
         }
+        opened(row)
         open(row, true)
       },
       onLongPress: (row, asThread = false) => setHeld({ row, asThread }),
@@ -98,11 +113,13 @@ export function useAgentListRowActions(
         ),
       thread: threads.handlers
     }),
-    [applyActivity, change, open, reopen, threads.handlers]
+    [applyActivity, change, open, opened, reopen, threads.handlers]
   )
 
   const target = held?.row
   const title = target?.title
+  // Without its Markdown marks, as the row has it.
+  const heldTitle = held?.asThread ? markdownPreviewLine(held.row.title) || title : title
   const offlineHint = target?.offline
     ? t('agents.actions.offlineHint', 'Its desktop is offline.')
     : undefined
@@ -192,20 +209,24 @@ export function useAgentListRowActions(
         : [])
     ]
   }
-  const named =
-    held?.asThread && target?.thread
-      ? { title: target.entry.workspaceName, message: title }
-      : { title, message: target?.entry.workspaceName }
   const sheet = (
     <>
       <ActionSheetModal
         visible={held !== null}
-        {...named}
+        title={heldTitle}
+        titleLines={held?.asThread ? 3 : undefined}
+        message={target?.entry.workspaceName}
         actions={target ? actions(target) : []}
         onClose={() => setHeld(null)}
       />
       {threads.sheets}
     </>
   )
-  return { handlers, sheet, message, action }
+  return {
+    handlers,
+    sheet,
+    message,
+    toast: { message, action },
+    showPutAside: threads.showPutAside
+  }
 }

@@ -1,6 +1,6 @@
 import { useContext, type ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import type { OrchestraReport } from '../../../../src/shared/custom/orchestra-chats'
+import type { OrchestraReport } from '#shared/custom/orchestra-chats'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { openExternalLink } from '../../platform/external-links/external-link'
 import { pressedStyle, radii, spacing, type } from '../../theme/mobile-theme'

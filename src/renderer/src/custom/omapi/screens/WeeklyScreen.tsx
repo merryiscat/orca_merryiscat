@@ -116,7 +116,7 @@ export function WeeklyChecks({
                 key={line}
                 variant="outline"
                 size="choice-row"
-                className="min-h-9 has-[>svg]:px-3"
+                className="min-h-9"
                 onClick={() => onWrite(`[${line}] `)}
               >
                 <span className="min-w-0 flex-1 break-words">{line}</span>

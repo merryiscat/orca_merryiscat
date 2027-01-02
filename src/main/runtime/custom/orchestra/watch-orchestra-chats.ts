@@ -1,4 +1,3 @@
-import { watch, type FSWatcher } from 'node:fs'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { OrchestraChat } from '#shared/custom/orchestra-chats'
@@ -14,7 +13,7 @@ const SETTLE_MS = 150
 /** One reader for every window: record files and the orchestration database wake it. */
 class OrchestraChatsWatch {
   private readonly listeners = new Set<Listener>()
-  private readonly watchers: FSWatcher[] = []
+  private watching: AbortController | undefined
   private stopDatabase: (() => void) | undefined
   private timer: ReturnType<typeof setTimeout> | undefined
   private last: { text: string; chats: OrchestraChat[] } | undefined
@@ -29,7 +28,8 @@ class OrchestraChatsWatch {
       this.stopDatabase = this.runtime.parts.orchestration.crewDatabaseWatch.changes.subscribe(
         this.wake
       )
-      void this.watchFolders()
+      this.watching = new AbortController()
+      void this.watchFolders(this.watching.signal)
     }
     if (this.last) {
       listener(this.last.chats)
@@ -47,23 +47,44 @@ class OrchestraChatsWatch {
     clearTimeout(this.timer)
     this.timer = undefined
     this.stopDatabase?.()
-    this.watchers.splice(0).forEach((watcher) => watcher.close())
+    this.watching?.abort()
+    this.watching = undefined
     this.last = undefined
   }
 
-  private async watchFolders(): Promise<void> {
+  private async watchFolders(signal: AbortSignal): Promise<void> {
+    // Lazy, as the watcher child's launch graph is heavy to import.
+    const { subscribeViaWatcherProcess } =
+      await import('../../../filesystem/watcher-process/parcel-watcher-process')
     for (const folder of RECORD_FOLDERS) {
       const path = join(customHome(), folder)
       try {
         await mkdir(path, { recursive: true, mode: 0o700 })
-        if (this.listeners.size === 0) {
+        if (signal.aborted) {
           return
         }
-        const watcher = watch(path, this.wake)
-        watcher.on('error', (error) => console.warn('[custom] record watch failed', error))
-        this.watchers.push(watcher)
+        // Not watchDirectoryEntries: it needs the names beforehand, and every orchestra adds a file.
+        const subscription = await subscribeViaWatcherProcess(
+          path,
+          (error) => {
+            if (error) {
+              console.warn('[custom] record watch failed', error)
+            }
+            this.wake()
+          },
+          {},
+          { onInterruption: this.wake, onOverflow: this.wake, signal }
+        )
+        const stop = (): void => void subscription.unsubscribe().catch(() => {})
+        if (signal.aborted) {
+          stop()
+          return
+        }
+        signal.addEventListener('abort', stop, { once: true })
       } catch (error) {
-        console.warn('[custom] cannot watch the orchestra records', error)
+        if (!signal.aborted) {
+          console.warn('[custom] cannot watch the orchestra records', error)
+        }
       }
     }
     // Lines written while the folders were being opened.

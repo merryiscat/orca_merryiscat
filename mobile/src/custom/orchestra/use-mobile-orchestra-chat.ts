@@ -1,10 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import * as z from 'zod'
-import {
-  OrchestraChatsFrame,
-  type OrchestraChat
-} from '../../../../src/shared/custom/orchestra-chats'
-import { isOrcaSessionId } from '../../../../src/shared/agent-session/identity/orca-session-address'
+import { OrchestraChatsFrame, type OrchestraChat } from '#shared/custom/orchestra-chats'
+import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
