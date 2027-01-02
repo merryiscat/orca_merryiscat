@@ -107,7 +107,7 @@
 ## `orchestra assign [작업 파일]` - 배정만 보고 아무것도 띄우지 않는다
 
 - 넣는 것: JSON `{ "kind", "summary": { "goal", "scope": [경로], "verify", "notes" }, "guess", "seniorModel" }`. `summary.goal`과 `guess`만 필수다. 쓸 수 있는 값은 `plan`의 작업과 같고, `seniorModel`은 `work`에서는 무시된다. `kind`가 `work`나 `integrate`면 `summary`를 외부 판정 서비스 Jev에 보낸다. 비밀 값이 보이면 보내지 않는다.
-- 나오는 것: `judge`(Jev의 판정, 실패하면 `ok: false`와 `reason`, `review`와 `judge`는 `null`), `guess`, `rule`(`agent`, `model`, `effort`, `tier`, `review`, `why`). Jev가 실패해도 `guess`로 배정하고 0으로 끝난다. `start`와 달리 사용 한도는 보지 않는다.
+- 나오는 것: `judge`(Jev의 판정, 실패하면 `ok: false`와 `reason`, `review`와 `judge`는 `null`), `guess`, `rule`(`agent`, `model`, `effort`, `tier`, `review`, `why`). Jev가 실패해도 `guess`로 배정하고 0으로 끝난다(`hard`는 보통 등급에 강도 `high`로 시작한다). `start`와 달리 사용 한도는 보지 않는다.
 - 배정 규칙(모델은 설정의 `models`에 적힌 등급별 값이다):
   - 어려움(`fable`)은 Jev의 어려움 확률이 0.7 이상이거나 `needs_investigation`이 0.7 이상일 때만 준다. 어려움 쪽이지만 0.7에 못 미치면 보통(`opus`)에 두고 강도를 한 단계 올리며 `why`에 `hard_unsure`를 적는다.
   - `irreversible`이 0.7 이상이거나 `verifiable`이 0.3 이하면 강도를 한 단계 올리고 `review`를 `true`로 한다. 그러면 쉬움 등급에 `checks`가 있어도 검토자가 붙는다.

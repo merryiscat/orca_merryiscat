@@ -129,27 +129,23 @@ export function assignFromJudgement(
   return { agent: agentFor(model), model, effort: EFFORTS[step]!, tier, review, why }
 }
 
+/** A guess of hard is no evidence of it, so that work starts on the normal tier too. */
 export function assignFromGuess(guess: Tier, models: TierModels = DEFAULT_MODELS): Assignment {
-  const model = models[guess]
+  const tier = guess === 'hard' ? 'normal' : guess
+  const model = models[tier]
   return {
     agent: agentFor(model),
     model,
     effort: EFFORT_WITHOUT_JUDGEMENT[guess],
-    tier: guess,
+    tier,
     review: false,
-    why: ['judgement_failed']
+    why: guess === 'hard' ? ['judgement_failed', 'hard_unsure'] : ['judgement_failed']
   }
 }
 
 /** A review is as hard as the work it looks at, but never takes the model kept for hard work. */
 export function assignReview(tier: Tier, models: TierModels = DEFAULT_MODELS): Assignment {
-  const model = models[tier === 'hard' ? 'normal' : tier]
-  return {
-    ...assignFromGuess(tier, models),
-    agent: agentFor(model),
-    model,
-    why: ['tier_of_reviewed']
-  }
+  return { ...assignFromGuess(tier, models), tier, why: ['tier_of_reviewed'] }
 }
 
 export function assignSenior(model: Model = 'opus'): Assignment {
